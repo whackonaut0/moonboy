@@ -13,6 +13,46 @@ static SDL_Texture *map_tex;        /* the whole map, rebuilt only when it chang
 
 void apollo_map_changed(void) { map_dirty = 1; A.dirty = 1; }
 
+/* ---- autotiles --------------------------------------------------------------------------------------- */
+/* Which of the four neighbours belong to the same set. Neighbours are a whole brush cell away, not an 8x8
+ * one: at 16x16 the four tiles inside a block are all the same terrain, so counting them would make every
+ * cell look surrounded. Outside the map counts as the same, so terrain running off the edge does not get a
+ * pointless border drawn along it. */
+int autotile_variant(int layer, int x, int y)
+{
+    int me = A.p.map[layer][y][x].autoset;
+    if (!me) return -1;
+    int step = A.scale / 8;
+    static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+    int bits = 0;
+    for (int i = 0; i < 4; i++) {
+        int nx = x + DX[i] * step, ny = y + DY[i] * step;
+        if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) { bits |= 1 << i; continue; }
+        if (A.p.map[layer][ny][nx].autoset == me) bits |= 1 << i;
+    }
+    return bits;
+}
+
+/* Put the right picture in a cell, given its neighbours. Does nothing to a cell that is not autotiled. */
+void autotile_fix(int layer, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+    mapcell_t *c = &A.p.map[layer][y][x];
+    if (!c->autoset) return;
+    autoset_t *a = &A.p.autoset[c->autoset - 1];
+    if (!a->used) { c->autoset = 0; return; }
+    int v = autotile_variant(layer, x, y);
+    if (v < 0) return;
+    int step = A.scale / 8;
+    int bx = a->tx + (v % 4) * step, by = a->ty + (v / 4) * step;
+    for (int j = 0; j < step; j++)
+        for (int i = 0; i < step; i++) {
+            int cx = x + i, cy = y + j, sx = bx + i, sy = by + j;
+            if (cx >= MAP_W || cy >= MAP_H || sx >= A.p.tw || sy >= A.p.th) continue;
+            A.p.map[layer][cy][cx].tile = (unsigned short)(sy * MAX_TILES + sx + 1);
+        }
+}
+
 static void panel_begin(mu_Context *ctx, const char *name, int w, int h)
 {
     mu_begin_window_ex(ctx, name, mu_rect(w - SIDE_W, TOPBAR_H, SIDE_W, h - TOPBAR_H),
@@ -108,6 +148,63 @@ void tab_tileset(mu_Context *ctx, int w, int h)
             int t = choice(ctx, TYPE_NAME, T_COUNT, p->type, 2);
             if (t != p->type) { p->type = (unsigned char)t; p->value = TYPE_DEFAULT[t]; A.dirty = 1; }
             if (TYPE_FIELD[p->type]) int_row(ctx, TYPE_FIELD[p->type], &p->value, 0, 100);
+        }
+    }
+
+    if (mu_header_ex(ctx, "Autotiles", MU_OPT_EXPANDED)) {
+        mu_text(ctx, "An autotile picks its own picture from its neighbours. Draw the 16 variants as a "
+                     "4 x 4 block in your sheet, left to right then down, then pick the block's top-left "
+                     "cell and press Make.");
+        mu_text(ctx, "Order: 0 is alone on all four sides. Add 1 if the tile above is the same terrain, "
+                     "2 for the right, 4 for below, 8 for the left. So 15, the last one, is surrounded.");
+        mu_layout_row(ctx, 2, (int[]){ -1, -1 }, 0);
+        for (int i = 0; i < MAX_AUTO; i++) {
+            if (!A.p.autoset[i].used) continue;
+            mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
+            if (A.cur_auto == i) {
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT] = INK;
+            }
+            mu_push_id(ctx, &i, sizeof i);
+            if (mu_button(ctx, A.p.autoset[i].name)) A.cur_auto = i;
+            mu_pop_id(ctx);
+            ctx->style->colors[MU_COLOR_BUTTON] = sb;
+            ctx->style->colors[MU_COLOR_TEXT] = st;
+        }
+        mu_layout_row(ctx, 1, (int[]){ -1 }, 0);
+        if (mu_button(ctx, "Make one from the selected cell")) {
+            if (A.sel_x < 0) note("Pick the top-left cell of the 4 x 4 block first.");
+            else {
+                int step = A.scale / 8;
+                int tx = A.sel_x * step, ty = A.sel_y * step;
+                if (tx + 4 * step > A.p.tw || ty + 4 * step > A.p.th)
+                    note("A 4 x 4 block of %dx%d tiles will not fit starting there.", A.scale, A.scale);
+                else {
+                    int slot = -1;
+                    for (int i = 0; i < MAX_AUTO; i++) if (!A.p.autoset[i].used) { slot = i; break; }
+                    if (slot < 0) note("All %d autotile slots are used.", MAX_AUTO);
+                    else {
+                        A.p.autoset[slot].used = 1;
+                        A.p.autoset[slot].tx = tx; A.p.autoset[slot].ty = ty;
+                        snprintf(A.p.autoset[slot].name, sizeof A.p.autoset[slot].name, "terrain %d", slot + 1);
+                        A.cur_auto = slot; A.dirty = 1;
+                        note("Autotile %d made from the block at %d, %d. Paint with it on the Map tab.",
+                             slot + 1, tx, ty);
+                    }
+                }
+            }
+        }
+        if (A.p.autoset[A.cur_auto].used) {
+            text_row(ctx, "Name", A.p.autoset[A.cur_auto].name, sizeof A.p.autoset[A.cur_auto].name);
+            if (mu_button(ctx, "Delete this autotile")) {
+                A.p.autoset[A.cur_auto].used = 0;
+                for (int l = 0; l < L_COUNT; l++)
+                    for (int y = 0; y < MAP_H; y++)
+                        for (int x = 0; x < MAP_W; x++)
+                            if (A.p.map[l][y][x].autoset == A.cur_auto + 1) A.p.map[l][y][x].autoset = 0;
+                if (A.brush_auto == A.cur_auto + 1) A.brush_auto = 0;
+                apollo_map_changed();
+            }
         }
     }
 
@@ -265,6 +362,31 @@ void tab_map(mu_Context *ctx, int w, int h)
             if (mu_button(ctx, A.brush_tx < 0 ? "Use tile" : "Use eraser"))
                 A.brush_tx = A.brush_tx < 0 ? 0 : -1;
             mu_layout_row(ctx, 1, (int[]){ -1 }, 0);
+
+            mu_label(ctx, "Autotile brush");
+            mu_layout_row(ctx, 2, (int[]){ -1, -1 }, 0);
+            {
+                mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
+                if (!A.brush_auto) { ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                                     ctx->style->colors[MU_COLOR_TEXT] = INK; }
+                if (mu_button(ctx, "plain tile")) A.brush_auto = 0;
+                ctx->style->colors[MU_COLOR_BUTTON] = sb; ctx->style->colors[MU_COLOR_TEXT] = st;
+            }
+            for (int i = 0; i < MAX_AUTO; i++) {
+                if (!A.p.autoset[i].used) continue;
+                mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
+                if (A.brush_auto == i + 1) { ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                                             ctx->style->colors[MU_COLOR_TEXT] = INK; }
+                mu_push_id(ctx, &i, sizeof i);
+                if (mu_button(ctx, A.p.autoset[i].name)) A.brush_auto = i + 1;
+                mu_pop_id(ctx);
+                ctx->style->colors[MU_COLOR_BUTTON] = sb; ctx->style->colors[MU_COLOR_TEXT] = st;
+            }
+            mu_layout_row(ctx, 1, (int[]){ -1 }, 0);
+            if (A.brush_auto)
+                mu_text(ctx, "Painting terrain. Each cell picks its own picture, and its neighbours redraw "
+                             "themselves to match.");
+
             int_row(ctx, "Painted palette", &A.paint_pal, 0, MB_NUM_PALETTES - 1);
             char pn[80];
             snprintf(pn, sizeof pn, "   %02d  %s", A.paint_pal, mb_palette_name(A.paint_pal));
@@ -1047,14 +1169,22 @@ void click_canvas(int mx, int my, int win_w, int win_h, int down)
                 int tx = bx + i, ty = by + j;
                 if (tx >= MAP_W || ty >= MAP_H) continue;
                 mapcell_t *c = &A.p.map[A.layer][ty][tx];
-                if (A.brush_tx < 0) { c->tile = 0; c->pal = 0; }
+                if (A.brush_auto) {              /* terrain: the picture is chosen below, from neighbours */
+                    c->autoset = (unsigned char)A.brush_auto;
+                    c->pal = (unsigned char)A.paint_pal;
+                } else if (A.brush_tx < 0) { c->tile = 0; c->pal = 0; c->autoset = 0; }
                 else {
+                    c->autoset = 0;
                     int stx = A.brush_tx + i, sty = A.brush_ty + j;
                     if (stx >= A.p.tw || sty >= A.p.th) continue;
                     c->tile = (unsigned short)(sty * MAX_TILES + stx + 1);
                     c->pal = (unsigned char)A.paint_pal;
                 }
             }
+        /* A painted cell and everything it touches redraw themselves, so a coastline closes up as you go. */
+        for (int j = -step; j <= step * 2; j += step)
+            for (int i = -step; i <= step * 2; i += step)
+                autotile_fix(A.layer, bx + i, by + j);
         apollo_map_changed();
         return;
     }

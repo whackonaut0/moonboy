@@ -44,7 +44,25 @@ typedef struct { unsigned char type; int value; } cellprop_t;
  * drawn by the engine from the Actors tab, so painting is disabled on it. */
 enum { L_GROUND, L_DETAIL, L_ACTORS, L_CANOPY, L_COUNT };
 extern const char *LAYER_NAME[L_COUNT];
-typedef struct { unsigned short tile; unsigned char pal; } mapcell_t;   /* tile 0 is empty */
+typedef struct {
+    unsigned short tile;             /* 0 is empty; otherwise sheet cell + 1 */
+    unsigned char pal;
+    unsigned char autoset;           /* 0 none, else which autotile set this cell belongs to, + 1 */
+} mapcell_t;
+
+/* Autotiles. A full 47-piece blob set would cost 188 of the console's 256 tiles at 16x16 -- three quarters
+ * of the budget for one terrain -- so this is the 16-piece cardinal scheme instead: a cell's variant is
+ * decided by which of its four neighbours belong to the same set.
+ *
+ *   bit 0 = north, 1 = east, 2 = south, 3 = west, set when that neighbour is the same terrain.
+ *   variant 0 is alone on all sides, 15 is surrounded. They are laid out as a 4 x 4 block in the sheet,
+ *   read left to right then down, so variant = row * 4 + column.  */
+#define MAX_AUTO 8
+typedef struct {
+    int used;
+    char name[24];
+    int tx, ty;                      /* top-left of the 4 x 4 block, in 8x8 tiles */
+} autoset_t;
 
 /* ---- actors ------------------------------------------------------------------------------------------ */
 enum { MOVE_STILL, MOVE_PATROL_H, MOVE_PATROL_V, MOVE_RANDOM, MOVE_CHASE, MOVE_FLEE, MOVE_COUNT };
@@ -129,6 +147,7 @@ typedef struct {
     placed_t placed[MAX_PLACED];     int nplaced;
     placedtrig_t ptrig[MAX_PLACED];  int nptrig;
 
+    autoset_t autoset[MAX_AUTO];
     actor_t actor[MAX_ACTORS];
     trigger_t trigger[MAX_TRIGGERS];
     uielem_t ui[MAX_UI];
@@ -151,7 +170,8 @@ typedef struct {
     int layer, layer_shown[L_COUNT];
     int brush_tx, brush_ty;          /* which sheet cell the brush paints; -1 is the eraser */
     int map_zoom, map_ox, map_oy, show_grid, paint_pal;
-    int cur_actor, cur_anim, cur_trig, cur_ui, cur_sfx, cur_pat;
+    int cur_actor, cur_anim, cur_trig, cur_ui, cur_sfx, cur_pat, cur_auto;
+    int brush_auto;                  /* 0 = plain tile brush, else autotile set + 1 */
     int place_mode;                  /* 0 tiles, 1 actors, 2 triggers */
     int dirty;
     SDL_Texture *tex;                /* the sheet, through the current palette */
@@ -192,6 +212,8 @@ void canvas_actors(SDL_Renderer *r, int w, int h);
 void canvas_ui(SDL_Renderer *r, int w, int h);
 void click_canvas(int mx, int my, int w, int h, int down);
 void apollo_map_changed(void);
+void autotile_fix(int layer, int x, int y);
+int  autotile_variant(int layer, int x, int y);
 void apollo_audio_init(void);
 void apollo_audio_shutdown(void);
 

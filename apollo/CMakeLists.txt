@@ -29,6 +29,7 @@ endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_budget COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)
+  add_test(NAME apollo_autotile COMMAND ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:apollo>)
   add_test(NAME apollo_engine_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_engine_current.sh)
   if(TARGET moonboy-emu)
     add_test(NAME apollo_export_runs COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_export.sh

@@ -360,9 +360,13 @@ int save_project(const char *path)
             if (!any) continue;
             fprintf(f, "row|%d|%d", l, y);
             for (int x = 0; x < MAP_W; x++)
-                fprintf(f, "|%d:%d", p->map[l][y][x].tile, p->map[l][y][x].pal);
+                fprintf(f, "|%d:%d:%d", p->map[l][y][x].tile, p->map[l][y][x].pal, p->map[l][y][x].autoset);
             fputc('\n', f);
         }
+
+    for (int i = 0; i < MAX_AUTO; i++)
+        if (p->autoset[i].used)
+            fprintf(f, "auto|%d|%d|%d|%s\n", i, p->autoset[i].tx, p->autoset[i].ty, p->autoset[i].name);
 
     for (int i = 0; i < MAX_ACTORS; i++) {
         actor_t *a = &p->actor[i];
@@ -460,11 +464,20 @@ int load_project(const char *path)
             int l = atoi(F[1]), y = atoi(F[2]);
             if (l >= 0 && l < L_COUNT && y >= 0 && y < MAP_H)
                 for (int x = 0; x < MAP_W && 3 + x < n; x++) {
-                    int t = 0, pa = 0;
-                    sscanf(F[3 + x], "%d:%d", &t, &pa);
+                    int t = 0, pa = 0, au = 0;
+                    sscanf(F[3 + x], "%d:%d:%d", &t, &pa, &au);
                     p->map[l][y][x].tile = (unsigned short)t;
                     p->map[l][y][x].pal = (unsigned char)pa;
+                    p->map[l][y][x].autoset = (unsigned char)au;
                 }
+        }
+        else if (!strcmp(F[0], "auto") && n >= 5) {
+            int i = atoi(F[1]);
+            if (i >= 0 && i < MAX_AUTO) {
+                p->autoset[i].used = 1;
+                p->autoset[i].tx = atoi(F[2]); p->autoset[i].ty = atoi(F[3]);
+                snprintf(p->autoset[i].name, sizeof p->autoset[i].name, "%s", F[4]);
+            }
         }
         else if (!strcmp(F[0], "actor") && n >= 12) {
             int i = atoi(F[1]);
@@ -959,7 +972,8 @@ static void new_project(void)
     A.map_zoom = 2; A.map_ox = A.map_oy = 0; A.show_grid = 1;
     for (int i = 0; i < L_COUNT; i++) A.layer_shown[i] = 1;
     A.layer = L_GROUND;
-    A.cur_actor = A.cur_trig = A.cur_ui = A.cur_sfx = A.cur_pat = 0;
+    A.cur_actor = A.cur_trig = A.cur_ui = A.cur_sfx = A.cur_pat = A.cur_auto = 0;
+    A.brush_auto = 0;
     A.proj_path[0] = 0;
 }
 
@@ -982,6 +996,19 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) expdir = argv[++i];
+        else if (!strcmp(argv[i], "--autotile-test")) {
+            /* Paint a solid block of terrain and print the variant each cell chose. Corners, edges and the
+             * middle must all differ, and must differ in the right direction, or the scheme is wrong. */
+            A.scale = 8;
+            A.p.autoset[0].used = 1; A.p.autoset[0].tx = 0; A.p.autoset[0].ty = 0;
+            for (int y = 10; y < 16; y++) for (int x = 10; x < 16; x++) A.p.map[0][y][x].autoset = 1;
+            for (int y = 9; y < 17; y++) for (int x = 9; x < 17; x++) autotile_fix(0, x, y);
+            for (int y = 10; y < 16; y++) {
+                for (int x = 10; x < 16; x++) printf("%3d", autotile_variant(0, x, y));
+                putchar('\n');
+            }
+            return 0;
+        }
         else if (!strcmp(argv[i], "--help")) {
             printf("Apollo Editor\n"
                    "  apollo [FILE.png | FILE.apollo] [options]\n"
