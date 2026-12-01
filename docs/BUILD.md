@@ -24,7 +24,7 @@ The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short 
 | Waveshare ESP32-C6-Touch-LCD-2.8, battery version (SKU 35065) | 1 | $25 | The console. Screen, touch, audio codec, SD slot, battery charger, USB-C |
 | MCP23017 I/O expander board | 1 | $6 | Reads the nine buttons over I2C at address 0x20 |
 | Tactile switches, 6 mm | 9 | $8/pack | D-pad x 4, A, B, X, Y, START |
-| NeoPixel stick, 8 x WS2812B | 1 | $6 | Four of the eight are used, under the screen |
+| LED stick, 8 x **WS2812B-V6** | 1 | $6 | Four of the eight are used, under the screen. **Must be the V6** |
 | MicroSD card, 8-32 GB | 1 | $8 | Carts |
 | Jumper wire and a scrap of perfboard | - | $10 | Wiring the buttons and the LEDs |
 | Red/cyan 3D glasses | 1 | $6 | The anaglyph mode, if you want it |
@@ -104,8 +104,12 @@ Nine switches to the MCP23017, one side of each switch to ground:
 The expander goes on the board's I2C bus at **0x20**, which does not clash with the audio codec (0x18) or the
 board's helper chip (0x24). The firmware turns on the expander's internal pull-ups, so no resistors.
 
-The LED stick wants 5 V. The board is 3.3 V. Either run the stick from the USB 5 V rail and accept that the
-LEDs only work on USB power, or fit a level shifter. **This is not resolved** - see the open questions.
+The LED stick runs on the board's own **3.3 V**, with its data line straight off GPIO4. No level shifter and
+no 5 V rail - but only if it is a **WS2812B-V6**. The original WS2812B wants 3.7-5.3 V and a data line above
+2.7 V, which 3.3 V logic cannot reliably provide; the V6 is rated from 3.3 V and its data threshold is
+0.55-0.6 of the supply, about 1.9 V at 3.3 V, which a 3.3 V pin clears easily. World Semi's own change notice
+says a 3.3 V supply gives the same light output as 5 V and uses about 30% less power. **Check the revision
+before you buy**: a generic "NeoPixel stick" is often the older part and the listing rarely says.
 
 Without the expander the firmware still runs: the BOOT button stands in for A, and holding it stands in for
 holding START.
@@ -157,7 +161,9 @@ Nobody knows the answers to these yet. The first person to build one finds out.
 
 1. **Frame rate.** On paper the screen transfer eats about 15 ms of a 16.7 ms frame. Whether 60 fps survives
    on real hardware is unknown.
-2. **The 5 V LED problem.** No decision between "USB power only" and "fit a level shifter".
+2. ~~**The 5 V LED problem.**~~ **Answered 2026-12-01 from the WS2812B-V6 datasheet**: the V6 runs on 3.3 V
+   with a 3.3 V data line, so there is nothing to shift and nothing extra to buy. Unverified on hardware like
+   everything else here, but it is a datasheet answer rather than a guess.
 3. **Battery and the power key.** Waveshare's own behaviour here is not documented well enough to copy. Do not
    leave a charging battery unattended.
 4. **Button feel.** 6 mm tactile switches under a printed d-pad may be awful. Untried.

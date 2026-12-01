@@ -33,8 +33,9 @@ ROWS = [
      "Adafruit sell one for $6.95. Sits at address 0x20, which does not clash with the audio codec (0x18) or the board's helper chip (0x24)."),
     ("Tactile buttons, 6 mm, pack of ~50", 1, 1, 8.00, "D-pad, A, B, X, Y, START.", "Amazon",
      "Only nine are needed. Buy a pack; you will break some."),
-    ("NeoPixel stick, 8 x WS2812B", 1, 1, 5.95, "The mood strip under the screen.", "Adafruit",
-     "Only four of the eight are used. Wants 5 V, and the board is 3.3 V. See the caveats."),
+    ("LED stick, 8 x <b>WS2812B-V6</b>", 1, 1, 5.95, "The mood strip under the screen.", "Waveshare",
+     "<b>It must be the V6.</b> Only four of the eight are used. The V6 runs straight off the board's 3.3 V; the older "
+     "WS2812B does not. See below before you order."),
     ("MicroSD card, 8-32 GB", 1, 1, 8.00, "Holds the carts.", "Anywhere",
      "The board takes cards up to 64 GB. Small and cheap is fine."),
     ("Jumper wire and a scrap of perfboard", 1, 1, 10.00, "Wiring the buttons and the LED stick.", "Amazon", ""),
@@ -101,9 +102,15 @@ story += [
     Paragraph("Three things to check before ordering", H2),
     Paragraph("<b>1. Do you have a soldering iron?</b> The LED stick and the expander both need wires soldered. If you do not have one, "
               "buy it instead of the second board.", BODY),
-    Paragraph("<b>2. The LED stick wants 5 V and the board runs at 3.3 V.</b> Whether 5 V is reachable on its expansion pads is "
-              "unconfirmed. If it is not, the LEDs will be dim or flaky, and the firmware moves to a part that likes 3.3 V. Not a reason "
-              "to delay the order.", BODY),
+    Paragraph("<b>2. The LED stick must say V6.</b> This was the one open hardware question and it is now settled, so read this "
+              "before you click buy. The original WS2812B wants 3.7-5.3 V and needs its data line above 2.7 V, which a 3.3 V board "
+              "cannot reliably give it - that is the part that needs 5 V and a level shifter. The <b>WS2812B-V6</b> is a different "
+              "silicon revision: it is rated from <b>3.3 V</b>, its data threshold dropped to 0.55-0.6 of the supply (about 1.9 V at "
+              "3.3 V, which a 3.3 V pin clears easily), and the manufacturer's change notice says a 3.3 V supply gives the same light "
+              "output as 5 V while using about 30% less power. So on the V6 there is <b>no level shifter, no 5 V rail and no extra "
+              "part to buy</b> - it runs off the board's own 3.3 V. Buy the wrong revision and you are back to needing both. Waveshare "
+              "sell V6 sticks; a generic 'NeoPixel stick' often is not, and the listing usually does not say, so ask or buy one that "
+              "states the revision.", BODY),
     Paragraph("<b>3. Waveshare ship from China.</b> If you want it this week, check whether Amazon has it from a US seller, even at a few "
               "dollars more.", BODY),
 
