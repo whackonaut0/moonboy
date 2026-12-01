@@ -24,8 +24,11 @@
 
 static const char *TAG = "moonboy";
 
-#define MENU_CHORD ((1u << MB_X) | (1u << MB_Y) | (1u << MB_START))   /* [PROP] hold 1.5 s: back to the menu */
-#define MENU_HOLD_MS 1500
+/* START held for 3 s closes whatever is running and goes back to the home screen, which starts over from its
+ * splash. Ruled 2026-12-01, replacing the X+Y+START chord. START alone is long enough to be deliberate and
+ * short enough to find in a panic; no game can take it away. */
+#define MENU_CHORD (1u << MB_START)
+#define MENU_HOLD_MS 3000
 
 /* ---------------------------------------------------------------------------------------------- shared state */
 static SemaphoreHandle_t g_lock;           /* recursive: guards g_mb against the audio task */
@@ -317,7 +320,7 @@ static void game_task(void *arg)
                     prev = 0;
                 }
             } else if (!home) {
-                /* back to the home screen: X+Y+START held, or the BOOT button held */
+                /* back to the home screen: START held for 3 s, or the BOOT button held */
                 bool leave = mbfw_chord_update(&chord, btn, MENU_CHORD, dt_ms, MENU_HOLD_MS) != 0;
                 if (hal_boot_pressed()) {
                     if (!boot_ignore) { boot_hold_ms += dt_ms; if (boot_hold_ms >= MENU_HOLD_MS && boot_hold_ms - dt_ms < MENU_HOLD_MS) leave = true; }

@@ -87,7 +87,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | I2C speed | 400 kHz | Not checked against all devices |
 | Largest SD-card cart | 128 KB | RAM headroom not measured |
 | 3D colour mix (red from the brightness of the left image) | Luma weights 54/183/19 | Looks plausible in the emulator; the panel's red/cyan separation through real glasses is untested |
-| Cart menu: BOOT tap / hold, leave cart by holding BOOT or X+Y+START for 1.5 s | | Moonboy design choice |
+| Cart menu: BOOT tap / hold, leave cart by holding BOOT or START for 3 s | | Moonboy design choice |
 | Button expander MCP23017 at address 0x20, button-to-pin map | | **Proposed hardware, still awaiting your OK**; without it, only the BOOT button works |
 | LED data pin GPIO4 (header J4 pin 7) | | Proposed wiring |
 | LED timing (T0H 0.3 µs, T0L 0.9 µs, T1H 0.9 µs, T1L 0.6 µs, reset 300 µs) | | Values lie inside the WS2812B-V6 datasheet ranges quoted in the working document; not yet tried |

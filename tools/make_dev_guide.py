@@ -86,7 +86,7 @@ story.append(T([
     ["Constants in Lua", "<font name='Courier'>SCREEN_W</font> = 160 and <font name='Courier'>SCREEN_H</font> = 120."],
     ["Emulator window", "Default 2x scale of the real panel. The window can be resized; pixels stay square. F2 hides the picture of the device and shows only the screen; F3 switches 3D on and off; F9 saves a screenshot (4x)."],
 ], [1.4, 5.7]))
-story.append(P("The console's own home screen (the launcher) is separate from your game. It is not drawn over your game: your cart owns all 160 x 120 pixels. Holding X + Y + START for 1.5 seconds always returns the player to the home screen, and a game cannot disable that. Do not put important things in the very corners without testing: the panel's edges and bezel on the finished shell have not been measured, so leave a small margin of a few pixels for things the player must read.", base))
+story.append(P("The console's own home screen (the launcher) is separate from your game. It is not drawn over your game: your cart owns all 160 x 120 pixels. Holding START for 3 seconds always closes the game and returns the player to the home screen, and a game cannot disable that. A short tap on START is still yours (pause, menus); only the long hold is reserved. Do not put important things in the very corners without testing: the panel's edges and bezel on the finished shell have not been measured, so leave a small margin of a few pixels for things the player must read.", base))
 story.append(P("<b>Coordinates for design work:</b> sprite sizes: 8 x 8 = 1 tile, 16 x 16 = 2 x 2 tiles, 24 x 24 = 3 x 3, 32 x 32 = 4 x 4 (draw a 32 x 32 character as one 4 x 4 block of sprites with <font name='Courier'>spr(n, x, y, 4, 4)</font>). A full-screen background is 20 x 15 tiles; the map is 64 x 64 tiles (512 x 512 pixels) so levels can scroll.", base))
 story.append(P("2  Controls and touch", h1))
 story.append(T([
@@ -96,7 +96,7 @@ story.append(T([
     ["X / Y", "X (6), Y (7)", "A / S"],
     ["START", "START (8)", "Enter"],
     ["Touch screen", "touch(), touchp(), touchr()", "Mouse (left button)"],
-    ["Reserved", "X + Y + START held 1.5 s returns to the home screen. There is no SELECT button.", "Esc also returns to the home screen"],
+    ["Reserved", "START held for 3 s closes your game and returns to the home screen, which starts over from its splash. There is no SELECT button.", "Esc also returns to the home screen"],
 ], [1.3, 3.6, 2.2]))
 story.append(P("<b>Buttons:</b> <font name='Courier'>btn(b)</font> is true while held, <font name='Courier'>btnp(b)</font> is true on the frame it was pressed. <b>Touch:</b> one finger only; <font name='Courier'>local x, y = touch()</font> gives the finger position in game pixels (x 0 to 159, y 0 to 119) while it is down, otherwise nil; <font name='Courier'>touchp()</font> only on the frame the finger lands (use it for taps and on-screen buttons); <font name='Courier'>touchr()</font> only on the frame the finger lifts. Every game should work with the buttons alone. Touch is an extra, so a game that needs it must say so. The touch mapping on the real screen is not verified yet.", base))
 story.append(PageBreak())
@@ -355,7 +355,7 @@ story.append(T([
     ["[  ]", "<font name='Courier'>mem()</font> stays well under 192 KB during play; the cart file is small."],
     ["[  ]", "Saving works: close and reopen the emulator and the save is still there."],
     ["[  ]", "Sound: effects are short and clear, nothing clicks or drones, music leaves a lane free for effects."],
-    ["[  ]", "X + Y + START (hold) and Esc return to the home screen from every screen of the game, including error screens."],
+    ["[  ]", "START (hold 3 s) and Esc return to the home screen from every screen of the game, including error screens."],
 ], [0.5, 6.6]))
 story.append(P("Questions, problems or wishes: write them in the margin of this guide and bring them next session. If anything here disagrees with what the emulator does, the emulator is right and I want to know.", small))
 

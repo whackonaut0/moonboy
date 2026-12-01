@@ -56,5 +56,18 @@ run "launching a cart"             340 "20:A;80:A"
 run "touch: tapping the list"      300 "20:A" "60-70:80,60;120-130:80,40"
 run "touch: settings and back"     420 "20:A;60:START;300:B" "120-130:120,40;200-210:80,70"
 
+# START held for 3 s has to close a running cart and bring the home screen back, splash and all. Checked by
+# cart id: the home screen is one cart and the game is another, so the id says which one is running.
+home_id=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 60 --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
+in_cart=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 200 --input "20:A;80:A" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
+after=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 520 --input "20:A;80:A;150-450:START" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
+if [ "$in_cart" = "$home_id" ]; then
+    echo "FAIL launching a cart did not leave the home screen (id stayed $home_id)"; fails=$((fails + 1))
+elif [ "$after" != "$home_id" ]; then
+    echo "FAIL holding START for 3 s did not return to the home screen (id $after, wanted $home_id)"; fails=$((fails + 1))
+else
+    echo "ok   START held 3 s closes the cart and goes home"
+fi
+
 if [ "$fails" -gt 0 ]; then echo "$fails system-cart run(s) failed"; exit 1; fi
 echo "system cart: all scenes ran clean"

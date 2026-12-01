@@ -263,8 +263,8 @@ static int fit_chars(const char *s, int maxw)
 /* ------------------------------------------------------------------ layout (all in mm, y up, 140 x 72 shell)
  * Measurements come from the owner's shell drawing: body 140.0 x 72.0, screen window 58.6 x 44.2 over an LCD
  * active area of 57.6 x 43.2, LED window 58.6 x 4.0 with four LEDs on a 14 mm pitch, speaker bottom right,
- * printed logo bottom left. The console has nine buttons and no MENU button: X+Y+START held for 1.5 s is
- * what returns to the home screen. */
+ * printed logo bottom left. The console has nine buttons and no MENU button: START held for 3 s is what
+ * closes a cart and returns to the home screen. */
 #define SHELL_W 140.0f
 #define SHELL_H  72.0f
 typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origin (top-left, px), integer screen scale or 0 */
@@ -281,6 +281,8 @@ static float PX(const view_t *v, float x) { return v->ox + x * v->k; }
 static float PY(const view_t *v, float y) { return v->oy + (SHELL_H - y) * v->k; }
 
 static const float SCR_C[2]  = {62.0f, 43.5f};        /* centre of the screen window */
+#define SCR_ACTIVE_W 57.6f                            /* the LCD's active area in mm: 320 x 240 pixels at 0.18 mm */
+#define SCR_ACTIVE_H 43.2f
 static const float LED_Y     = 14.5f;                 /* centre of the LED window */
 static const float LED_XS[4] = {41, 55, 69, 83};      /* 14 mm pitch, centred under the screen */
 static const float DPAD_C[2] = {20.0f, 43.5f};
@@ -327,12 +329,25 @@ static uint32_t touch_mask(const view_t *v, int *menu_hit)
             if (bx * bx + by * by < 6.2f * 6.2f) m |= 1u << BTN_ID[b];
         }
         if (fabsf(mx - START_C[0]) < 8.0f && fabsf(my - START_C[1]) < 4.5f) m |= 1u << MB_START;
-        (void)menu_hit;      /* the device has no MENU button: X+Y+START goes home, Esc opens the emulator's own menu */
+        (void)menu_hit;      /* the device has no MENU button: START held 3 s goes home, Esc opens the emulator's own menu */
     }
     return m;
 }
 
 /* Where the game screen sits in the window (same maths as render_device). */
+/* START held for 3 s closes whatever cart is running and returns to the home screen, which starts over from
+ * its splash (ruled 2026-12-01). Counted in frames, not wall-clock milliseconds, so it behaves the same in a
+ * window, under fast-forward and headless, and matches the firmware, which counts the time of each frame.
+ * Both loops call this, so the windowed and headless builds cannot drift apart. Returns 1 if it fired. */
+static int home_hold_update(uint32_t held, char *msg, size_t msgsz)
+{
+    static int start_frames = 0;
+    if ((held & (1u << MB_START)) && g_have_menu && !g_in_menu && !g_home) {
+        if (++start_frames >= 3 * (g_mb ? mb_fps(g_mb) : 60)) { start_frames = 0; go_home(msg, msgsz); return 1; }
+    } else start_frames = 0;
+    return 0;
+}
+
 static SDL_FRect screen_rect(int w, int h, int show_device)
 {
     SDL_FRect scr;
@@ -342,7 +357,8 @@ static SDL_FRect screen_rect(int w, int h, int show_device)
         scr.x = (w - scr.w) / 2; scr.y = (h - scr.h) / 2;
     } else {
         view_t v = compute_view(w, h);
-        scr.w = 57.6f * v.k; scr.h = 43.2f * v.k; scr.x = PX(&v, 70) - scr.w / 2; scr.y = PY(&v, 40.3f) - scr.h / 2;
+        scr.w = SCR_ACTIVE_W * v.k; scr.h = SCR_ACTIVE_H * v.k;
+        scr.x = PX(&v, SCR_C[0]) - scr.w / 2; scr.y = PY(&v, SCR_C[1]) - scr.h / 2;
     }
     return scr;
 }
@@ -596,8 +612,9 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
       rrect_u(r, PX(&v, SCR_C[0] - bw), PY(&v, SCR_C[1] + bh), PX(&v, SCR_C[0] + bw), PY(&v, SCR_C[1] - bh), 2.5f * v.k);
       set_col(r, 34, 36, 48, 255);
       rrect_u(r, PX(&v, SCR_C[0] - 29.3f), PY(&v, SCR_C[1] + 22.1f), PX(&v, SCR_C[0] + 29.3f), PY(&v, SCR_C[1] - 22.1f), 1.6f * v.k); }
-    scr.w = 57.6f * v.k; scr.h = 43.2f * v.k;
-    scr.x = PX(&v, SCR_C[0]) - scr.w / 2; scr.y = PY(&v, SCR_C[1]) - scr.h / 2;
+    /* The very same rectangle the touch hit-test uses. These must never be worked out in two places: when they
+     * drifted apart on 2026-12-01 the pointer landed several millimetres from where it was pointing. */
+    scr = screen_rect(w, h, 1);
     SDL_RenderCopyF(r, tex, NULL, &scr);
 
     /* LED window: a dark strip with the four LEDs glowing through it */
@@ -771,6 +788,7 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
           mb_set_touch(g_mb, td, tx, ty); }
         mb_set_stereo(g_mb, g_set_3d);
         mb_tick(g_mb, m); g_last_held = m;
+        { char hm[300]; home_hold_update(m, hm, sizeof hm); }
         if (g_home && g_launch_req >= 0) { char lm[300]; do_launch(g_launch_req, lm, sizeof lm); }
         if (wav) { int n = MB_AUDIO_RATE / mb_fps(g_mb); mb_audio_render(g_mb, abuf, n); fwrite(abuf, 2, (size_t)n, wav); nsamp += (uint32_t)n; }
     }
@@ -987,13 +1005,7 @@ int main(int argc, char **argv)
         if (menu_hit && !menu_was && g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
         menu_was = menu_hit;
         uint32_t held = g_keys | g_pad | tm;
-        { /* X + Y + START held for 1.5 s returns to the home screen, like the real console */
-            static Uint32 chord_t0 = 0; const uint32_t chord = (1u << MB_X) | (1u << MB_Y) | (1u << MB_START);
-            if ((held & chord) == chord && g_have_menu && !g_in_menu && !g_home) {
-                if (!chord_t0) chord_t0 = SDL_GetTicks();
-                else if (SDL_GetTicks() - chord_t0 >= 1500) { chord_t0 = 0; go_home(msg, sizeof msg); held = 0; }
-            } else chord_t0 = 0;
-        }
+        if (home_hold_update(held, msg, sizeof msg)) held = 0;
         int tx = 0, ty = 0, scr_touch = touch_on_screen(w, h, show_device, &tx, &ty);
         static uint32_t prev_menu_held = 0; uint32_t menu_press = held & ~prev_menu_held; prev_menu_held = held;
         if (g_in_menu) {

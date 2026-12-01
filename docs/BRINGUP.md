@@ -68,7 +68,7 @@ Choose the cart **diag** (diagnostics). It shows: an arrow marked TOP, an amber 
 | The home screen and Settings move smoothly (60 fps; the monitor line shows the real fps) | [ ] | |
 | After powering off and on again the palette you left is still selected | [ ] | |
 
-**3D (red/cyan).** You need red/cyan glasses (red lens over the left eye). Choose the cart **DEPTH 3D** while 3D is still off: it is flat and says "3D IS OFF". Hold X + Y + START for 1.5 s (or hold BOOT) to return to the home screen, open Settings, switch 3D on, then start DEPTH 3D again.
+**3D (red/cyan).** You need red/cyan glasses (red lens over the left eye). Switch 3D on in Settings and open **MOON SLOPE** (the DEPTH 3D sample no longer ships); while 3D is off: it is flat and says "3D IS OFF". Hold X + Y + START for 1.5 s (or hold BOOT) to return to the home screen, open Settings, switch 3D on, then start DEPTH 3D again.
 
 | Check | OK | Notes |
 |---|---|---|

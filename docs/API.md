@@ -167,7 +167,7 @@ There is no SELECT button.
 | `touchp()` | `x, y` only in the frame in which the touch began, otherwise `nil` (use this for taps and on-screen buttons). |
 | `touchr()` | `x, y` (last position) only in the frame in which the finger was lifted, otherwise `nil`. |
 
-**Reserved by the console:** holding **X + Y + START** for 1.5 seconds (or the BOOT button on the bare board) returns to the cart menu. Games cannot change this.
+**Reserved by the console:** holding **START** for 3 seconds (or the BOOT button on the bare board) returns to the cart menu. Games cannot change this.
 
 ## 6. Sound
 

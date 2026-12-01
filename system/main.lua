@@ -145,6 +145,12 @@ local SP_PROMPT = SP_LAND + 70   -- when "PRESS A TO BEGIN" appears
 local SP_X, SP_Y = 16, 30        -- where the logo comes to rest (the sprite is 128 x 56)
 local SP_H = 56
 local sp_stars, sp_led = {}, { 0, 0, 0, 0 }
+-- The rainbow that rolls through the logo. palorder.lua lists the palettes sorted by hue, so stepping along it
+-- moves red -> orange -> yellow -> green -> blue -> purple and wraps back to red without a seam.
+local SP_CYCLE = include("palorder").cycle
+local SP_NC = #SP_CYCLE
+local SP_SPREAD = 0.8        -- palettes per logo row: 56 rows covers very nearly one whole spectrum
+local SP_ROLL = 0.17         -- palettes per frame: how fast the rainbow travels up the logo
 
 local function sp_place(s, fresh)
   s.x = fresh and (W + irnd(30)) or irnd(W)
@@ -189,13 +195,11 @@ local function draw_splash()
     amp = math.min(2.2, into / 45)                    -- the wave comes up gently once it lands
   end
   depth(3)                                            -- the logo floats in front of the screen
-  if amp <= 0 then
-    spr(0, SP_X, ly, 16, 7)
-  else
-    for r = 0, SP_H - 1 do                            -- one pixel row at a time, each shifted along a sine
-      local dx = math.floor(math.sin(t * 0.055 + r * 0.19) * amp + 0.5)
-      sprrow(0, SP_X + dx, ly + r, 16, 7, r)
-    end
+  local roll = t * SP_ROLL
+  for r = 0, SP_H - 1 do                              -- one pixel row at a time: its own shift and its own palette
+    local dx = amp > 0 and math.floor(math.sin(t * 0.055 + r * 0.19) * amp + 0.5) or 0
+    local p = SP_CYCLE[math.floor(r * SP_SPREAD + roll) % SP_NC + 1]
+    sprrow(0, SP_X + dx, ly + r, 16, 7, r, false, false, p)
   end
 
   depth(1)

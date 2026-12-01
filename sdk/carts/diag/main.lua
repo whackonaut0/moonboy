@@ -10,7 +10,7 @@
 --   * Touch the screen: a white cross follows your finger and the box shows its x,y (0..159, 0..119). The cross must
 --     be exactly under the finger. Touch the four corners to check. If it is mirrored, change
 --     CONFIG_MB_TOUCH_MIRROR_X / CONFIG_MB_TOUCH_MIRROR_Y (menuconfig: Moonboy) and rebuild.
--- Press and hold X + Y + START for 1.5 s to go back to the menu.
+-- Press and hold START for 3 s to go back to the menu.
 
 -- Colours: palette 2 (Ink, greys) draws the page; the bars and highlights borrow shades from other palettes.
 local GREY, ORANGE_P, GREEN_P, BLUE_P, WHITE_P, AMBER_P = 2, 5, 13, 7, 0, 5
