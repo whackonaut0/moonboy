@@ -3,6 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MB_MKDIR(p) _mkdir(p)
+#else
+#define MB_MKDIR(p) mkdir((p), 0700)
+#endif
 #include "moonboy.h"
 #include "mb_pack.h"
 #include "mb_sound.h"
@@ -316,7 +323,15 @@ static void test_cart_art_rules(void)
     mb = new_mb(); CHECK(mb_load_cart(mb, old, sizeof old, err, sizeof err) != 0); CHECK_STR_HAS(err, "16-colour"); mb_free(mb);
 
     /* the packer: palette.txt is refused, map.csv takes "tile" or "tile:palette", and rejects palette 45 */
-    char dir[] = "/tmp/mbtestXXXXXX"; if (!mkdtemp(dir)) { printf("mkdtemp failed\n"); exit(2); }
+    /* a scratch directory, made the same way on every platform (mkdtemp and /tmp are not portable) */
+    char dir[256]; int made = 0;
+    { const char *base = getenv("TMPDIR"); if (!base) base = getenv("TEMP"); if (!base) base = getenv("TMP");
+      if (!base) base = ".";
+      for (int i = 0; i < 200 && !made; i++) {
+          snprintf(dir, sizeof dir, "%s/mbtest_%d_%d", base, (int)getpid(), i);
+          if (MB_MKDIR(dir) == 0) made = 1;
+      } }
+    if (!made) { printf("could not make a scratch directory\n"); exit(2); }
     uint8_t *o; size_t ol; char msg[400];
     write_text(dir, "main.lua", "function _draw() end");
     write_text(dir, "palette.txt", "000000\n");

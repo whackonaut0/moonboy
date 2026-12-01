@@ -7,7 +7,7 @@ get_filename_component(MB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUT
 file(GLOB LUA_SRC ${MB_ROOT}/third_party/lua-5.4.8/*.c)
 add_library(main SHARED
   ${LUA_SRC}
-  ${MB_ROOT}/core/mb_core.c ${MB_ROOT}/core/mb_gfx.c ${MB_ROOT}/core/mb_palettes.c ${MB_ROOT}/core/mb_font.c ${MB_ROOT}/core/mb_audio.c ${MB_ROOT}/core/mb_soundbank.c
+  ${MB_ROOT}/core/mb_core.c ${MB_ROOT}/core/mb_gfx.c ${MB_ROOT}/core/mb_palettes.c ${MB_ROOT}/core/mb_fonts.c ${MB_ROOT}/core/mb_audio.c ${MB_ROOT}/core/mb_soundbank.c
   ${MB_ROOT}/core/mb_cart.c ${MB_ROOT}/core/mb_lua.c
   ${MB_ROOT}/host/mb_pack.c
   ${MB_ROOT}/host/mb_sound.c
