@@ -43,7 +43,7 @@ static int choice(mu_Context *ctx, const char **names, int n, int cur, int per_r
 
 static void int_row(mu_Context *ctx, const char *label, int *v, int lo, int hi)
 {
-    mu_layout_row(ctx, 2, (int[]){ 134, -1 }, 0);
+    mu_layout_row(ctx, 2, (int[]){ 150, -1 }, 0);
     mu_label(ctx, label);
     mu_Real r = (mu_Real)*v;
     if (mu_slider_ex(ctx, &r, (mu_Real)lo, (mu_Real)hi, 1, "%.0f", 0)) { *v = (int)r; A.dirty = 1; }
@@ -52,7 +52,7 @@ static void int_row(mu_Context *ctx, const char *label, int *v, int lo, int hi)
 
 static void text_row(mu_Context *ctx, const char *label, char *buf, int cap)
 {
-    mu_layout_row(ctx, 2, (int[]){ 134, -1 }, 0);
+    mu_layout_row(ctx, 2, (int[]){ 150, -1 }, 0);
     mu_label(ctx, label);
     if (mu_textbox(ctx, buf, cap) & MU_RES_CHANGE) A.dirty = 1;
     mu_layout_row(ctx, 1, (int[]){ -1 }, 0);
@@ -229,9 +229,9 @@ void tab_map(mu_Context *ctx, int w, int h)
 
     if (mu_header_ex(ctx, "Layers", MU_OPT_EXPANDED)) {
         for (int l = 0; l < L_COUNT; l++) {
-            mu_layout_row(ctx, 2, (int[]){ 42, -1 }, 0);
+            mu_layout_row(ctx, 2, (int[]){ 74, -1 }, 0);
             int shown = A.layer_shown[l];
-            if (mu_button(ctx, shown ? "shown" : "hidden")) A.layer_shown[l] = !shown, map_dirty = 1;
+            if (mu_button(ctx, shown ? "eye" : "--")) A.layer_shown[l] = !shown, map_dirty = 1;
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.layer == l) {
                 ctx->style->colors[MU_COLOR_BUTTON] = MINT;
@@ -431,7 +431,7 @@ void tab_actors(mu_Context *ctx, int w, int h)
         mu_label(ctx, pn);
         int_row(ctx, "Health", &a->hp, 0, 50);
         int_row(ctx, "Damage on touch", &a->damage, 0, 20);
-        mu_layout_row(ctx, 2, (int[]){ 134, -1 }, 0);
+        mu_layout_row(ctx, 2, (int[]){ 150, -1 }, 0);
         mu_label(ctx, "Blocks the player");
         if (mu_button(ctx, a->solid ? "yes" : "no")) { a->solid = !a->solid; A.dirty = 1; }
         mu_layout_row(ctx, 1, (int[]){ -1 }, 0);
@@ -576,7 +576,7 @@ void tab_triggers(mu_Context *ctx, int w, int h)
         text_row(ctx, "Name", t->name, sizeof t->name);
         int wn = choice(ctx, WHEN_NAME, WHEN_COUNT, t->when, 2);
         if (wn != t->when) { t->when = wn; A.dirty = 1; }
-        mu_layout_row(ctx, 2, (int[]){ 134, -1 }, 0);
+        mu_layout_row(ctx, 2, (int[]){ 150, -1 }, 0);
         mu_label(ctx, "Only once");
         if (mu_button(ctx, t->once ? "yes" : "no")) { t->once = !t->once; A.dirty = 1; }
         mu_layout_row(ctx, 1, (int[]){ -1 }, 0);

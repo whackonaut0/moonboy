@@ -201,6 +201,6 @@ void apollo_audio_shutdown(void);
 #define INK         mu_color(12, 16, 14, 255)
 
 #define TOPBAR_H 72
-#define SIDE_W   300
+#define SIDE_W   318
 SDL_Rect canvas_area(int win_w, int win_h);
 #endif

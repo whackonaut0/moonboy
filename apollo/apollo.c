@@ -808,14 +808,14 @@ int export_cart(const char *dir)
 static void style_dark(mu_Context *ctx)
 {
     mu_Color *c = ctx->style->colors;
-    c[MU_COLOR_TEXT]        = mu_color(222, 240, 220, 255);
-    c[MU_COLOR_BORDER]      = mu_color(44, 62, 46, 255);
+    c[MU_COLOR_TEXT]        = mu_color(205, 243, 200, 255);
+    c[MU_COLOR_BORDER]      = mu_color(72, 118, 74, 255);
     c[MU_COLOR_WINDOWBG]    = mu_color(18, 24, 20, 255);
     c[MU_COLOR_TITLEBG]     = mu_color(26, 36, 29, 255);
-    c[MU_COLOR_TITLETEXT]   = MINT_DIM;
+    c[MU_COLOR_TITLETEXT]   = MINT;
     c[MU_COLOR_PANELBG]     = mu_color(11, 15, 12, 255);
-    c[MU_COLOR_BUTTON]      = mu_color(27, 37, 30, 255);
-    c[MU_COLOR_BUTTONHOVER] = mu_color(40, 56, 44, 255);
+    c[MU_COLOR_BUTTON]      = mu_color(24, 40, 28, 255);
+    c[MU_COLOR_BUTTONHOVER] = mu_color(44, 78, 50, 255);
     c[MU_COLOR_BUTTONFOCUS] = MINT;
     c[MU_COLOR_BASE]        = mu_color(11, 15, 12, 255);
     c[MU_COLOR_BASEHOVER]   = mu_color(27, 37, 30, 255);
@@ -824,7 +824,7 @@ static void style_dark(mu_Context *ctx)
     c[MU_COLOR_SCROLLTHUMB] = mu_color(54, 76, 58, 255);
     ctx->style->padding = 5;
     ctx->style->spacing = 5;
-    ctx->style->size.y = 21;
+    ctx->style->size.y = 24;
 }
 
 static void topbar(mu_Context *ctx, int win_w)
@@ -834,7 +834,7 @@ static void topbar(mu_Context *ctx, int win_w)
 
         /* row 1: the tabs */
         int widths[TAB_COUNT + 1];
-        for (int i = 0; i < TAB_COUNT; i++) widths[i] = 84;
+        for (int i = 0; i < TAB_COUNT; i++) widths[i] = 104;
         widths[TAB_COUNT] = -1;
         mu_layout_row(ctx, TAB_COUNT + 1, widths, 24);
         for (int i = 0; i < TAB_COUNT; i++) {
@@ -852,7 +852,7 @@ static void topbar(mu_Context *ctx, int win_w)
         mu_label(ctx, hdr);
 
         /* row 2: things that apply everywhere */
-        mu_layout_row(ctx, 8, (int[]){ 52, 58, 230, 150, 70, 70, 86, -1 }, 24);
+        mu_layout_row(ctx, 8, (int[]){ 62, 72, 236, 196, 80, 92, 76, -1 }, 26);
         for (int sc = 8; sc <= 16; sc += 8) {
             char lab[12]; snprintf(lab, sizeof lab, "%dx%d", sc, sc);
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
@@ -882,7 +882,7 @@ static void topbar(mu_Context *ctx, int win_w)
         }
 
         char pal[80];
-        snprintf(pal, sizeof pal, "%02d  %s", A.pal, mb_palette_name(A.pal));
+        snprintf(pal, sizeof pal, "%02d %.14s", A.pal, mb_palette_name(A.pal));
         if (mu_button(ctx, pal)) { A.pal = (A.pal + 1) % MB_NUM_PALETTES; A.tex_dirty = 1; }
 
         if (mu_button(ctx, "Art...")) fb_open("artwork", ".png");
