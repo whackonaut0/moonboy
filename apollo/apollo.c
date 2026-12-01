@@ -803,23 +803,25 @@ int export_cart(const char *dir)
 }
 
 /* ---- the shell --------------------------------------------------------------------------------------- */
+/* The editor wears the console's own colours: the logo's mint on near-black, with the outline-heavy,
+ * slightly toy-like feel of the Moonboy mark rather than a grey tool chrome. */
 static void style_dark(mu_Context *ctx)
 {
     mu_Color *c = ctx->style->colors;
-    c[MU_COLOR_TEXT]        = mu_color(231, 234, 244, 255);
-    c[MU_COLOR_BORDER]      = mu_color(43, 48, 64, 255);
-    c[MU_COLOR_WINDOWBG]    = mu_color(24, 27, 38, 255);
-    c[MU_COLOR_TITLEBG]     = mu_color(30, 34, 48, 255);
-    c[MU_COLOR_TITLETEXT]   = mu_color(141, 148, 171, 255);
-    c[MU_COLOR_PANELBG]     = mu_color(17, 19, 27, 255);
-    c[MU_COLOR_BUTTON]      = mu_color(30, 34, 48, 255);
-    c[MU_COLOR_BUTTONHOVER] = mu_color(42, 48, 68, 255);
-    c[MU_COLOR_BUTTONFOCUS] = mu_color(125, 149, 222, 255);
-    c[MU_COLOR_BASE]        = mu_color(17, 19, 27, 255);
-    c[MU_COLOR_BASEHOVER]   = mu_color(30, 34, 48, 255);
-    c[MU_COLOR_BASEFOCUS]   = mu_color(42, 48, 68, 255);
-    c[MU_COLOR_SCROLLBASE]  = mu_color(17, 19, 27, 255);
-    c[MU_COLOR_SCROLLTHUMB] = mu_color(52, 58, 78, 255);
+    c[MU_COLOR_TEXT]        = mu_color(222, 240, 220, 255);
+    c[MU_COLOR_BORDER]      = mu_color(44, 62, 46, 255);
+    c[MU_COLOR_WINDOWBG]    = mu_color(18, 24, 20, 255);
+    c[MU_COLOR_TITLEBG]     = mu_color(26, 36, 29, 255);
+    c[MU_COLOR_TITLETEXT]   = MINT_DIM;
+    c[MU_COLOR_PANELBG]     = mu_color(11, 15, 12, 255);
+    c[MU_COLOR_BUTTON]      = mu_color(27, 37, 30, 255);
+    c[MU_COLOR_BUTTONHOVER] = mu_color(40, 56, 44, 255);
+    c[MU_COLOR_BUTTONFOCUS] = MINT;
+    c[MU_COLOR_BASE]        = mu_color(11, 15, 12, 255);
+    c[MU_COLOR_BASEHOVER]   = mu_color(27, 37, 30, 255);
+    c[MU_COLOR_BASEFOCUS]   = mu_color(40, 56, 44, 255);
+    c[MU_COLOR_SCROLLBASE]  = mu_color(11, 15, 12, 255);
+    c[MU_COLOR_SCROLLTHUMB] = mu_color(54, 76, 58, 255);
     ctx->style->padding = 5;
     ctx->style->spacing = 5;
     ctx->style->size.y = 21;
@@ -838,8 +840,8 @@ static void topbar(mu_Context *ctx, int win_w)
         for (int i = 0; i < TAB_COUNT; i++) {
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.tab == i) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, TAB_NAME[i])) A.tab = i;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -855,8 +857,8 @@ static void topbar(mu_Context *ctx, int win_w)
             char lab[12]; snprintf(lab, sizeof lab, "%dx%d", sc, sc);
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.scale == sc) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, lab)) { A.scale = sc; A.sel_x = A.sel_y = -1; }
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -870,8 +872,8 @@ static void topbar(mu_Context *ctx, int win_w)
             int over = A.p.distinct > TILE_LIMIT;
             mu_Color fill = over ? mu_color(228, 100, 122, 255)
                           : A.p.distinct > TILE_LIMIT * 4 / 5 ? mu_color(232, 196, 106, 255)
-                          : mu_color(134, 212, 154, 255);
-            mu_draw_rect(ctx, r, mu_color(13, 15, 22, 255));
+                          : MINT;
+            mu_draw_rect(ctx, r, mu_color(8, 11, 9, 255));
             int frac = A.p.distinct >= TILE_LIMIT ? r.w : r.w * A.p.distinct / TILE_LIMIT;
             mu_draw_rect(ctx, mu_rect(r.x, r.y, frac, r.h), fill);
             char lab[72];
@@ -1032,7 +1034,7 @@ int main(int argc, char **argv)
         mu_end(ctx);
 
         if (A.tex_dirty) rebuild_texture(ren);
-        SDL_SetRenderDrawColor(ren, 17, 19, 27, 255);
+        SDL_SetRenderDrawColor(ren, 11, 15, 12, 255);
         SDL_RenderClear(ren);
         switch (A.tab) {
         case TAB_TILESET: canvas_tileset(ren, w, h); break;
@@ -1042,6 +1044,27 @@ int main(int argc, char **argv)
         default: break;
         }
         mus_render(ren, ctx);
+
+        /* The logo is all heavy outline, so the window gets one too: a mint frame, and the four-point stars
+         * from the mark tucked into the corner. Costs nothing and stops it looking like a grey tool. */
+        {
+            SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren, 199, 249, 195, 190);
+            SDL_Rect f = { 0, 0, w, h };
+            SDL_RenderDrawRect(ren, &f);
+            f.x = 1; f.y = 1; f.w = w - 2; f.h = h - 2;
+            SDL_RenderDrawRect(ren, &f);
+            static const int SX[3] = { 14, 30, 22 }, SY[3] = { 0, 0, 10 }, SR[3] = { 4, 3, 2 };
+            for (int i = 0; i < 3; i++) {
+                int cx = w - SX[i], cy = h - 16 - SY[i], rr = SR[i];
+                SDL_SetRenderDrawColor(ren, 231, 255, 229, i == 0 ? 220 : 150);
+                for (int d = -rr; d <= rr; d++) {
+                    int t = rr - (d < 0 ? -d : d);
+                    SDL_Rect hbar = { cx - t, cy + d, t * 2 + 1, 1 };
+                    if (t > 0) SDL_RenderFillRect(ren, &hbar);
+                }
+            }
+        }
 
         if (frames_left > 0 && --frames_left == 0) {
             /* One frame to a file. The editor is a window; without this there is no way to look at what was

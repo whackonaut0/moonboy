@@ -30,8 +30,8 @@ static int choice(mu_Context *ctx, const char **names, int n, int cur, int per_r
     for (int i = 0; i < n; i++) {
         mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
         if (i == cur) {
-            ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-            ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+            ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+            ctx->style->colors[MU_COLOR_TEXT]   = INK;
         }
         if (mu_button(ctx, names[i])) out = i;
         ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -126,9 +126,9 @@ void tab_tileset(mu_Context *ctx, int w, int h)
 void canvas_tileset(SDL_Renderer *r, int win_w, int win_h)
 {
     SDL_Rect area = canvas_area(win_w, win_h);
-    SDL_SetRenderDrawColor(r, 20, 23, 32, 255);
+    SDL_SetRenderDrawColor(r, 16, 21, 17, 255);
     SDL_RenderFillRect(r, &area);
-    SDL_SetRenderDrawColor(r, 43, 48, 64, 255);
+    SDL_SetRenderDrawColor(r, 60, 92, 62, 255);
     SDL_RenderDrawRect(r, &area);
     if (!A.p.shade || !A.tex) return;
 
@@ -166,7 +166,7 @@ void canvas_tileset(SDL_Renderer *r, int win_w, int win_h)
         }
 
     if (A.sel_x >= 0) {
-        SDL_SetRenderDrawColor(r, 125, 149, 222, 255);
+        SDL_SetRenderDrawColor(r, 199, 249, 195, 255);
         SDL_Rect s = { dst.x + A.sel_x * A.scale * z, dst.y + A.sel_y * A.scale * z, A.scale * z, A.scale * z };
         SDL_RenderDrawRect(r, &s);
         s.x--; s.y--; s.w += 2; s.h += 2;
@@ -234,8 +234,8 @@ void tab_map(mu_Context *ctx, int w, int h)
             if (mu_button(ctx, shown ? "shown" : "hidden")) A.layer_shown[l] = !shown, map_dirty = 1;
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.layer == l) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, LAYER_NAME[l])) A.layer = l;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -319,9 +319,9 @@ static SDL_Rect map_dst(int win_w, int win_h)
 void canvas_map(SDL_Renderer *r, int win_w, int win_h)
 {
     SDL_Rect area = canvas_area(win_w, win_h);
-    SDL_SetRenderDrawColor(r, 14, 16, 23, 255);
+    SDL_SetRenderDrawColor(r, 10, 14, 11, 255);
     SDL_RenderFillRect(r, &area);
-    SDL_SetRenderDrawColor(r, 43, 48, 64, 255);
+    SDL_SetRenderDrawColor(r, 60, 92, 62, 255);
     SDL_RenderDrawRect(r, &area);
     if (!A.p.shade) return;
     if (map_dirty) rebuild_map_texture(r);
@@ -330,7 +330,7 @@ void canvas_map(SDL_Renderer *r, int win_w, int win_h)
     SDL_Rect dst = map_dst(win_w, win_h);
     int z = A.map_zoom;
 
-    SDL_SetRenderDrawColor(r, 20, 23, 32, 255);
+    SDL_SetRenderDrawColor(r, 16, 21, 17, 255);
     SDL_RenderFillRect(r, &dst);
     if (map_tex) SDL_RenderCopy(r, map_tex, NULL, &dst);
 
@@ -373,7 +373,7 @@ void canvas_map(SDL_Renderer *r, int win_w, int win_h)
     }
 
     /* the screen the player will actually see, so a room can be composed to fit it */
-    SDL_SetRenderDrawColor(r, 125, 149, 222, 120);
+    SDL_SetRenderDrawColor(r, 199, 249, 195, 120);
     SDL_Rect v = { dst.x, dst.y, SCREEN_W * z, SCREEN_H * z };
     SDL_RenderDrawRect(r, &v);
     SDL_RenderSetClipRect(r, NULL);
@@ -391,8 +391,8 @@ void tab_actors(mu_Context *ctx, int w, int h)
             if (!p->actor[i].used) continue;
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.cur_actor == i) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, p->actor[i].name)) A.cur_actor = i;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -450,7 +450,7 @@ void tab_actors(mu_Context *ctx, int w, int h)
         for (int k = 0; k < a->nanims; k++) {
             mu_layout_row(ctx, 2, (int[]){ -1, 56 }, 0);
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON];
-            if (A.cur_anim == k) ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
+            if (A.cur_anim == k) ctx->style->colors[MU_COLOR_BUTTON] = MINT;
             char s[64]; snprintf(s, sizeof s, "%s  (%d frames)", a->anim[k].name, a->anim[k].nframes);
             if (mu_button(ctx, s)) A.cur_anim = k;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -498,9 +498,9 @@ void tab_actors(mu_Context *ctx, int w, int h)
 void canvas_actors(SDL_Renderer *r, int win_w, int win_h)
 {
     SDL_Rect area = canvas_area(win_w, win_h);
-    SDL_SetRenderDrawColor(r, 20, 23, 32, 255);
+    SDL_SetRenderDrawColor(r, 16, 21, 17, 255);
     SDL_RenderFillRect(r, &area);
-    SDL_SetRenderDrawColor(r, 43, 48, 64, 255);
+    SDL_SetRenderDrawColor(r, 60, 92, 62, 255);
     SDL_RenderDrawRect(r, &area);
     actor_t *a = &A.p.actor[A.cur_actor];
     if (!A.p.shade || !a->used) return;
@@ -518,14 +518,14 @@ void canvas_actors(SDL_Renderer *r, int win_w, int win_h)
     int big = 8;
     int cx = area.x + area.w / 2 - a->w * 8 * big / 2;
     int cy = area.y + area.h / 2 - a->h * 8 * big / 2;
-    SDL_SetRenderDrawColor(r, 28, 32, 44, 255);
+    SDL_SetRenderDrawColor(r, 24, 32, 26, 255);
     SDL_Rect pad = { cx - 12, cy - 12, a->w * 8 * big + 24, a->h * 8 * big + 24 };
     SDL_RenderFillRect(r, &pad);
     if (an && an->nframes > 0) draw_sheet_block(r, tx, ty, a->w, a->h, cx, cy, big, a->pal);
 
     /* and at life size beside it, because an actor that reads at 8x may be mush at 1x */
     int sx = area.x + 24, sy = area.y + 24;
-    SDL_SetRenderDrawColor(r, 28, 32, 44, 255);
+    SDL_SetRenderDrawColor(r, 24, 32, 26, 255);
     SDL_Rect pad2 = { sx - 6, sy - 6, a->w * 8 * 3 + 12, a->h * 8 * 3 + 12 };
     SDL_RenderFillRect(r, &pad2);
     if (an && an->nframes > 0) draw_sheet_block(r, tx, ty, a->w, a->h, sx, sy, 3, a->pal);
@@ -544,8 +544,8 @@ void tab_triggers(mu_Context *ctx, int w, int h)
             if (!p->trigger[i].used) continue;
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.cur_trig == i) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, p->trigger[i].name)) A.cur_trig = i;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -638,8 +638,8 @@ void tab_ui(mu_Context *ctx, int w, int h)
             if (!p->ui[i].used) continue;
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON], st = ctx->style->colors[MU_COLOR_TEXT];
             if (A.cur_ui == i) {
-                ctx->style->colors[MU_COLOR_BUTTON] = mu_color(125, 149, 222, 255);
-                ctx->style->colors[MU_COLOR_TEXT]   = mu_color(17, 19, 27, 255);
+                ctx->style->colors[MU_COLOR_BUTTON] = MINT;
+                ctx->style->colors[MU_COLOR_TEXT]   = INK;
             }
             if (mu_button(ctx, p->ui[i].name)) A.cur_ui = i;
             ctx->style->colors[MU_COLOR_BUTTON] = sb;
@@ -691,9 +691,9 @@ void tab_ui(mu_Context *ctx, int w, int h)
 void canvas_ui(SDL_Renderer *r, int win_w, int win_h)
 {
     SDL_Rect area = canvas_area(win_w, win_h);
-    SDL_SetRenderDrawColor(r, 20, 23, 32, 255);
+    SDL_SetRenderDrawColor(r, 16, 21, 17, 255);
     SDL_RenderFillRect(r, &area);
-    SDL_SetRenderDrawColor(r, 43, 48, 64, 255);
+    SDL_SetRenderDrawColor(r, 60, 92, 62, 255);
     SDL_RenderDrawRect(r, &area);
     SDL_RenderSetClipRect(r, &area);
 
@@ -725,11 +725,11 @@ void canvas_ui(SDL_Renderer *r, int win_w, int win_h)
             SDL_SetRenderDrawColor(r, c[0], c[1], c[2], 160);
             SDL_RenderFillRect(r, &b);
         }
-        SDL_SetRenderDrawColor(r, 125, 149, 222, i == A.cur_ui ? 255 : 90);
+        SDL_SetRenderDrawColor(r, 199, 249, 195, i == A.cur_ui ? 255 : 90);
         SDL_RenderDrawRect(r, &b);
     }
 
-    SDL_SetRenderDrawColor(r, 125, 149, 222, 200);
+    SDL_SetRenderDrawColor(r, 199, 249, 195, 200);
     SDL_RenderDrawRect(r, &screen);
     SDL_RenderSetClipRect(r, NULL);
 }
@@ -859,7 +859,7 @@ static int step_grid(mu_Context *ctx, step_t *s, int n, int tag)
             char lab[12]; note_text(lab, sizeof lab, s[i].note);
             mu_push_id(ctx, &i, sizeof i);
             mu_Color sb = ctx->style->colors[MU_COLOR_BUTTON];
-            if (s[i].note >= 0) ctx->style->colors[MU_COLOR_BUTTON] = mu_color(42, 60, 92, 255);
+            if (s[i].note >= 0) ctx->style->colors[MU_COLOR_BUTTON] = mu_color(40, 70, 44, 255);
             if (mu_button(ctx, lab)) {
                 /* click walks up the scale, right-click would be nicer but one button is enough here */
                 if (s[i].note < 0) { s[i].note = 36; s[i].vol = 10; }

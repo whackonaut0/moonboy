@@ -195,6 +195,11 @@ void apollo_map_changed(void);
 void apollo_audio_init(void);
 void apollo_audio_shutdown(void);
 
+#define MINT        mu_color(199, 249, 195, 255)
+#define MINT_DIM    mu_color(126, 173, 124, 255)
+#define MINT_PALE   mu_color(231, 255, 229, 255)
+#define INK         mu_color(12, 16, 14, 255)
+
 #define TOPBAR_H 72
 #define SIDE_W   300
 SDL_Rect canvas_area(int win_w, int win_h);
