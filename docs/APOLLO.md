@@ -25,16 +25,28 @@ The sheet is 128×128 px — 256 sprites of 8×8. A 16×16 tile is four of them.
 tiles for the whole game**, with nothing left over for actors. One 47-piece blob autotile would eat 188
 sprites, 73% of the sheet, on its own. The brief as written does not fit.
 
-**Ruling: the editor works in 16×16 metatiles and deduplicates the 8×8 subtiles automatically on export.**
+**Ruling: tile scale is a brush setting, not a format. The console only ever stores 8×8.**
 
-Real tilesets reuse subtiles constantly — a grass corner, a wall edge, a blank. The editor lets the artist
-draw 16×16 tiles without thinking about it, then, when packing, finds every distinct 8×8 block and stores
-each one once. This is exactly what GBC games did by hand. A tileset of 120 metatiles routinely fits in
-well under 256 subtiles once the blanks and repeats collapse.
+The director asked (2026-12-01) whether the editor could switch between 8×8 and 16×16, and that is the
+better answer. The map is always a 64×64 grid of 8×8 tiles, because that is what the hardware draws. "16×16
+mode" is a *lens*: the brush paints 2×2 blocks and the Tileset tab groups tiles into metatiles. Same project
+file, same export, switchable at any moment.
+
+Which dissolves the problem rather than working around it. The 8×8 subtiles were never a trick to save
+space — they are simply what a tile *is*. A 16×16 tileset that reuses a grass corner forty times stores that
+corner once because it was always one tile.
+
+It also buys something that was not asked for: since scale is a brush setting, **one map can be painted at
+both scales** — ground laid in fast 16×16 strokes, detail picked out at 8×8 where it matters. That falls out
+free and is worth putting in front of people.
+
+Real tilesets reuse tiles constantly — a grass corner, a wall edge, a blank. The editor finds every distinct
+8×8 block and stores each one once, which is exactly what GBC games did by hand. A tileset of 120 metatiles
+routinely fits well under 256 tiles once the blanks and repeats collapse.
 
 It turns a hard wall into a budget, so the budget has to be **visible**: a live meter in the Tileset tab
-reading *"178 / 256 subtiles used"*, updating as you draw, and going red before you are in trouble. That
-meter is not a nicety. It is the thing that stops someone building a tileset that cannot be exported.
+reading *"178 / 256 tiles used"*, updating as you draw, and going red before you are in trouble. That meter
+is not a nicety. It is the thing that stops someone building a tileset that cannot be exported.
 
 ### 2. Four tile layers against a 128 KB cart
 
