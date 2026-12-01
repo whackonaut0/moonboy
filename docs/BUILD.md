@@ -61,6 +61,9 @@ is 13 mm deep, the back 6 mm. PLA is fine for a first one; PETG if you want it t
 logo is UV printed onto it afterwards. Nothing may be placed there - the generator refuses to write an STL if
 anything, a screw post included, lands on it.
 
+**Do not print the front shell yet.** The speaker grille is currently one merged opening rather than six
+slats; see `docs/STATUS_AND_OPEN_ITEMS.md` section 3a. Everything else is ready to try.
+
 **Untested.** The clearances around the buttons (0.5 mm) and the screen window (0.5 mm each side of the glass)
 are guesses. Print the front first and offer the board up to it before printing anything else.
 

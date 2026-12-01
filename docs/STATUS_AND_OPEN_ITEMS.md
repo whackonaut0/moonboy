@@ -95,12 +95,15 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 
 ## 3a. Known wrong in the printed shell (parked 2026-12-01, director's call)
 
+This is the prototype shell and it is not expected to be perfect. The item below is different: it is a
+**blocker on printing**, not a polish item. Fix it before anyone sends the front shell to a printer.
+
 **The speaker grille is one hole, not a grille.** The slats on the drawing are tilted 22 degrees, and I measured
 their *bounding boxes* rather than the shapes themselves. A tilted 0.3 x 8.6 mm slat has a 3.5 x 8.1 mm bounding
 box, so `SPK_SLAT_W` went in as 3.5 mm on a 3.45 mm pitch: the cuts overlap each other by 0.05 mm and merge into
 a single opening with no material left between them. The true slat is about 0.3 mm wide, which is thinner than a
 nozzle and cannot be printed either, so the fix is a judgement call about how a printable grille should look,
-not a re-measurement. The director wants to come back to it; **do not change it unasked**.
+not a re-measurement. The director wants to come back to it; **do not change it unasked, and do not print the front shell until it is fixed**.
 
 When it is picked up: decide a cut width (1.5 to 2.0 mm reads as a grille and prints), keep the 3.45 mm pitch so
 the overall block still matches the drawing, and check that `SPK_SLAT_W` stays well under the pitch. The layout
