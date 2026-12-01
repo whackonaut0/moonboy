@@ -1,0 +1,169 @@
+# Building a Moonboy
+
+**Status: nothing on this page has been built yet.** The electronics are an unmodified development board, the
+firmware compiles but has never run on one, and the shell has never been printed. Read it as a plan with the
+unknowns marked, not as a recipe someone has followed. Every open question is listed at the end.
+
+---
+
+## 1. What a Moonboy is
+
+A 140 x 72 mm handheld with a 320 x 240 screen, nine buttons, a speaker and four colour LEDs under the screen.
+Games are Lua, carried on a microSD card or flashed in. The whole thing is one commercial board, a printed
+shell, nine tactile switches, an LED stick and an I/O expander. There is no custom circuit board in this
+revision, on purpose: a board is the one part a beginner cannot fix at home.
+
+---
+
+## 2. Parts
+
+The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short version:
+
+| Part | Qty | Roughly | Why |
+|---|---|---|---|
+| Waveshare ESP32-C6-Touch-LCD-2.8, battery version (SKU 35065) | 1 | $25 | The console. Screen, touch, audio codec, SD slot, battery charger, USB-C |
+| MCP23017 I/O expander board | 1 | $6 | Reads the nine buttons over I2C at address 0x20 |
+| Tactile switches, 6 mm | 9 | $8/pack | D-pad x 4, A, B, X, Y, START |
+| NeoPixel stick, 8 x WS2812B | 1 | $6 | Four of the eight are used, under the screen |
+| MicroSD card, 8-32 GB | 1 | $8 | Carts |
+| Jumper wire and a scrap of perfboard | - | $10 | Wiring the buttons and the LEDs |
+| Red/cyan 3D glasses | 1 | $6 | The anaglyph mode, if you want it |
+| Printed shell, front and back | 1 | filament | `hardware/moonboy-shell-front.stl`, `-back.stl` |
+| M2 x 8 mm self-tapping screws | 4 | - | Holding the two halves together |
+
+You also need a soldering iron for the LED stick and the expander. Nothing else is soldered.
+
+---
+
+## 3. The shell
+
+Two printed parts, in `hardware/`:
+
+* `moonboy-shell-front.stl` - the face: screen window, LED window, d-pad and button openings, START, the
+  speaker grille, the USB-C opening and the top-edge cutouts, plus four posts to screw the back on.
+* `moonboy-shell-back.stl` - a plain tray with countersunk screw holes.
+
+Both are generated from `tools/shell_dims.py`, which holds the measured layout in millimetres. That file is
+the single source of truth: the emulator draws its picture of the console from it too, so what you see on
+screen and what comes off the printer are the same object. To change the shell, edit that file and run:
+
+```
+python3 tools/gen_shell.py       # the emulator's layout header
+python3 tools/gen_shell_stl.py   # the two STLs
+```
+
+**Printing.** Face down, no supports, 0.2 mm layers, 3 perimeters. The front is 13 mm deep, the back 6 mm.
+PLA is fine for a first one; PETG if you want it to survive a pocket.
+
+**Untested.** The clearances around the buttons (0.5 mm) and the screen window (0.5 mm each side of the glass)
+are guesses. Print the front first and offer the board up to it before printing anything else.
+
+### Key dimensions
+
+| Feature | Size (mm) | Centre (mm from bottom-left of the face) |
+|---|---|---|
+| Shell | 140.0 x 72.0 | - |
+| Screen window | 58.6 x 44.2 | 69.5, 40.4 |
+| LCD lit area | 57.6 x 43.2 (320 x 240 px at 0.18 mm) | 69.5, 40.4 |
+| LED window | 58.6 x 4.0 | 70.1, 8.8 |
+| LEDs | 4, on a 14 mm pitch | x = 49, 63, 77, 91 |
+| D-pad | 20.0 across, 7.2 arms | 14.5, 46.6 |
+| A / B / X / Y | 8.5 diameter | X 116.0, 47.7 - Y 126.2, 52.1 - A 121.1, 36.9 - B 131.2, 41.2 |
+| START | 10.4 x 4.0 | 118.1, 65.2 |
+| Speaker | 6 slats, 3.45 pitch | 121.1, 11.9 |
+| Logo (UV printed, not cut) | 24.0 wide | 16.5, 9.0 |
+
+There is a **15 mm antenna keep-out** from the left edge of the board: no battery, no speaker, no metal, no
+screw post. The posts in the STL already respect it.
+
+---
+
+## 4. Wiring
+
+Nine switches to the MCP23017, one side of each switch to ground:
+
+| Pin | Button | Pin | Button |
+|---|---|---|---|
+| A0 | UP | A4 | A |
+| A1 | DOWN | A5 | B |
+| A2 | LEFT | A6 | X |
+| A3 | RIGHT | A7 | Y |
+| B0 | START | | |
+
+The expander goes on the board's I2C bus at **0x20**, which does not clash with the audio codec (0x18) or the
+board's helper chip (0x24). The firmware turns on the expander's internal pull-ups, so no resistors.
+
+The LED stick wants 5 V. The board is 3.3 V. Either run the stick from the USB 5 V rail and accept that the
+LEDs only work on USB power, or fit a level shifter. **This is not resolved** - see the open questions.
+
+Without the expander the firmware still runs: the BOOT button stands in for A, and holding it stands in for
+holding START.
+
+---
+
+## 5. Firmware
+
+```
+cd firmware
+idf.py set-target esp32c6
+idf.py build
+idf.py -p <PORT> flash monitor
+```
+
+ESP-IDF v5.5.4 or newer. If flashing fails, hold BOOT while pressing RESET.
+
+The first power-on has its own checklist: **`docs/BRINGUP.md`**. Print it and write on it. It is written to
+catch the things that are wrong on paper - screen orientation, byte order, which pin the audio is on - and it
+expects you to find at least one.
+
+---
+
+## 6. Carts
+
+Games go on the SD card in a folder called `carts`, as `.mbc` files. Pack one on a PC:
+
+```
+moonboy-emu --pack mygame.mbc path/to/cart-folder
+```
+
+Three samples ship in flash: **MOON SLOPE**, **STORM** and **DIAGNOSTICS**. Write your own against
+`docs/API.md`, or hand `docs/LLM_GUIDE.md` to a language model and have it write one.
+
+---
+
+## 7. Using it
+
+* **START held 3 seconds** closes whatever is running and returns to the home screen.
+* Settings holds volume, brightness, the LED strip, 3D, the system palette (45 of them) and the system font
+  (8 of them). Everything is remembered across a power cycle.
+* The splash waits for a button press. It never advances on its own.
+
+---
+
+## 8. Open questions
+
+Nobody knows the answers to these yet. The first person to build one finds out.
+
+1. **Frame rate.** On paper the screen transfer eats about 15 ms of a 16.7 ms frame. Whether 60 fps survives
+   on real hardware is unknown.
+2. **The 5 V LED problem.** No decision between "USB power only" and "fit a level shifter".
+3. **Battery and the power key.** Waveshare's own behaviour here is not documented well enough to copy. Do not
+   leave a charging battery unattended.
+4. **Button feel.** 6 mm tactile switches under a printed d-pad may be awful. Untried.
+5. **Shell fit.** Printed clearances are guesses, as above.
+6. **Audio pin.** GPIO2 or GPIO20 depending on the board revision; `menuconfig` has both, and bring-up tells
+   you which.
+7. **Cart size limit on the device.** 512 KB in the emulator, 128 KB proposed in flash. Not settled.
+
+---
+
+## 9. Safety
+
+This is the part that matters when other people build one.
+
+* Lithium batteries: use only the one that came with the board, charge it as Waveshare says, never leave it
+  unattended while charging, and never run a damaged or swollen cell.
+* Do not enclose the battery against the antenna keep-out or under the speaker magnet.
+* Check your LED wiring twice before power-up; a NeoPixel stick wired backwards gets hot.
+* The board is the only part carrying mains-derived power, through USB. Nothing in this build opens a mains
+  supply, and nothing here should be modified to.

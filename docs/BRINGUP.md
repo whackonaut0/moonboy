@@ -27,7 +27,7 @@ The firmware prints a hardware report between `---- hardware report ----` lines.
 
 | Expected line | OK | Value / notes |
 |---|---|---|
-| `Moonboy firmware 0.2.0` | [ ] | |
+| `Moonboy firmware 0.3.0` | [ ] | |
 | `I2C scan: N device(s)` with devices at 0x18 (audio codec) and 0x24 (board helper chip) | [ ] | N = ____ ; addresses: __________ |
 | `CH32V003 reg 0x02 (direction)` and `reg 0x03 (output)` printed | [ ] | 0x02 = ____  0x03 = ____ |
 | `battery ADC raw ... -> ... mV` | [ ] | raw ____ mV ____ (measure the battery with a multimeter: ____ mV) |
@@ -59,6 +59,25 @@ Choose the cart **diag** (diagnostics). It shows: an arrow marked TOP, an amber 
 | The page background is black with grey text, with no stray colour cast | (tell me) | [ ] |
 | Image fills the whole panel, no shifted edge | (tell me) | [ ] |
 
+**Splash.** The console shows its own splash before the menu.
+
+| Check | OK | Notes |
+|---|---|---|
+| The logo pans down from above the screen and settles in the middle | [ ] | |
+| Once it lands it waves gently, like a flag | [ ] | |
+| The logo fades smoothly through colours, the whole wordmark at once, with no bands or stripes | [ ] | |
+| Stars stream right to left behind it, each one a different colour | [ ] | |
+| The LED strip twinkles along with them (needs the strip connected) | [ ] | |
+| It waits there until you press a button, however long you leave it | [ ] | |
+
+**System font.** Settings > FONT lists eight fonts.
+
+| Check | OK | Notes |
+|---|---|---|
+| Every font is readable on the panel at arm's length | [ ] | the hard ones: |
+| No font runs off the right edge or crowds the rows together anywhere in Settings | [ ] | |
+| The chosen font is still selected after powering off and on | [ ] | |
+
 **System palette.** On the home screen open Settings, go to THEME and press RIGHT a few times.
 
 | Check | OK | Notes |
@@ -68,14 +87,13 @@ Choose the cart **diag** (diagnostics). It shows: an arrow marked TOP, an amber 
 | The home screen and Settings move smoothly (60 fps; the monitor line shows the real fps) | [ ] | |
 | After powering off and on again the palette you left is still selected | [ ] | |
 
-**3D (red/cyan).** You need red/cyan glasses (red lens over the left eye). Switch 3D on in Settings and open **MOON SLOPE** (the DEPTH 3D sample no longer ships); while 3D is off: it is flat and says "3D IS OFF". Hold X + Y + START for 1.5 s (or hold BOOT) to return to the home screen, open Settings, switch 3D on, then start DEPTH 3D again.
+**3D (red/cyan).** You need red/cyan glasses (red lens over the left eye). Open **MOON SLOPE** with 3D switched off: it is flat. Hold START for 3 s (or hold BOOT, which stands in for START until the buttons are wired) to return to the home screen, open Settings, switch 3D on, then start MOON SLOPE again.
 
 | Check | OK | Notes |
 |---|---|---|
 | With 3D off the cart is flat and readable | [ ] | |
-| With 3D on and glasses on, the stars sit behind the screen, the moon on it and the ring in front | [ ] | |
+| With 3D on and glasses on, the far scenery sits behind the screen and the sledge in front of it | [ ] | |
 | Without glasses the 3D picture is a readable red/cyan double image (no wrong colours, no garbage) | [ ] | |
-| X brings the ship toward you, Y pushes it back, A resets it | [ ] | |
 | Frame rate with 3D on is acceptable (the monitor line shows fps; drawing is done twice) | [ ] | |
 
 After changing a setting: `idf.py build flash monitor` again. Final settings that worked: orientation ____ byte swap ____
@@ -87,22 +105,21 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 | Press BOOT in the diag cart (acts as A): a marimba note is heard | [ ] | |
 | If silent: set "Audio data line" to the schematic option, rebuild, test again | [ ] | worked with: GPIO2 / GPIO20 |
 | Volume comfortable, no loud clicks or hiss | [ ] | |
-| Jukebox cart, SOUNDS tab: MALLET SONG (marimba, vibraphone, bass, drums) plays steadily | [ ] | |
-| Jukebox cart, SOUNDS tab: BAND SONG (piano, strings, bass, drums) plays without crackle or dropouts | [ ] | |
-| Jukebox cart, INSTRUMENTS tab: every instrument plays its demo phrase; no instrument is much louder than the rest | [ ] | loud / quiet ones: |
-| While BAND SONG plays, the screen and buttons stay smooth (12 sample voices reading from flash: CPU and flash speed are unmeasured) | [ ] | fps shown in the monitor line: |
+| The boot sound plays on the splash screen: a shooting star, falling fast | [ ] | |
+| STORM: thunder (drum-kit crash) and wind play without crackle or dropouts | [ ] | |
+| While STORM plays, the screen and buttons stay smooth (12 sample voices reading from flash: CPU and flash speed are unmeasured) | [ ] | fps shown in the monitor line: |
 
 ## E. Speed and memory
 
-Start each cart in turn: **walk** (scrolling tile map, the most drawing work of the samples), **snake**, **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. After about 4 seconds of running, the monitor prints a line every 240 frames:
+Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most drawing work of the samples), **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. After about 4 seconds of running, the monitor prints a line every 240 frames:
 `240 frames in ... ms (... fps); core ... ms, present ... ms per frame; lua ... B (peak); free heap ... (min ...)`
 
 | Cart | fps | core ms | present ms | Lua bytes | free heap min |
 |---|---|---|---|---|---|
+| home screen (splash + menu) | | | | | |
 | diag | | | | | |
-| walk | | | | | |
+| slope | | | | | |
 | storm | | | | | |
-| snake | | | | | |
 
 If a cart does not start and the monitor says "out of memory", write down the message. That tells us the Lua heap limit has to be lowered.
 
@@ -110,7 +127,8 @@ If a cart does not start and the monitor says "out of memory", write down the me
 
 | Check | OK |
 |---|---|
-| Holding BOOT for 1.5 s returns to the menu | [ ] |
+| Holding START for 3 s closes the cart and returns to the home screen, with the boot sound and the splash | [ ] |
+| Holding BOOT for 1.5 s does the same (BOOT stands in for START until the buttons are wired) | [ ] |
 | After returning, another cart can be started | [ ] |
 
 ## G. Optional: SD card
