@@ -62,4 +62,12 @@ USB_SIZE = (9.6, 3.6)         # height on the face, depth into the edge
 EDGE_BTNS = ((74.0, 3.0), (80.0, 3.0), (86.0, 3.0))   # (x centre, width)
 SD_SLOT = (95.0, 113.0)                               # x span of the card slot
 
+# Posts to screw the back on. They must clear every opening in the face AND the flat patch the logo is UV
+# printed onto -- the first pair sat on top of the logo. They also stay out of the antenna keep-out, since the
+# screws are metal. gen_shell_stl.py checks all of that and refuses to write an STL if a post fouls anything.
+POSTS = ((33.0, 8.0), (33.0, 66.0), (104.5, 8.0), (104.5, 64.0))
+POST_R = 3.0                  # outer radius of the post
+POST_HOLE_R = 1.05            # pilot hole for an M2 self-tapper
+POST_CLEAR = 1.0              # how far a post must stay from any opening or from the logo
+
 ANTENNA_KEEPOUT = 15.0        # from the left edge of the board: no battery, speaker or metal

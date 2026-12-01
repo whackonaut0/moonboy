@@ -110,44 +110,85 @@ THROUGH = unary_union([
     speaker_holes(),
 ])
 
+# --- does anything foul anything? -----------------------------------------------------------------------------
+# A post went straight through the patch the logo is printed on, and nothing caught it. The logo is not a cut,
+# so it never appeared in the list of openings; it is checked here by name.
+LOGO_PATCH = centred(d.LOGO_C[0], d.LOGO_C[1], d.LOGO_W, d.LOGO_W * 66.0 / 168.0)
+
+def check():
+    named = [
+        ('screen window', centred(*d.SCR_C, *d.BEZEL, 2.5)),
+        ('LED window',    centred(*d.LED_C, *d.LED_WIN, d.LED_WIN[1] / 2)),
+        ('d-pad',         dpad_hole()),
+        ('START',         centred(*d.START_C, *d.START_SIZE, d.START_SIZE[1] / 2)),
+        ('speaker',       speaker_holes()),
+        ('logo patch',    LOGO_PATCH),
+    ]
+    for k in d.BTN:
+        (x, y) = d.BTN[k]
+        named.append(('button ' + k, centred(x, y, 2 * d.PILL_R, 2 * d.PILL_R, d.PILL_R)))
+    bad = []
+    for px, py in d.POSTS:
+        post = Polygon(arc(px, py, d.POST_R + d.POST_CLEAR, 0, 2 * math.pi, SEG))
+        if not OUTER.buffer(-WALL).contains(post):
+            bad.append('post (%g, %g) is not clear of the side wall' % (px, py))
+        for nm, geom in named:
+            if post.intersects(geom):
+                bad.append('post (%g, %g) fouls the %s' % (px, py, nm))
+    for i, (ax, ay) in enumerate(d.POSTS):
+        for bx, by in d.POSTS[i + 1:]:
+            if math.hypot(ax - bx, ay - by) < 2 * (d.POST_R + d.POST_CLEAR):
+                bad.append('posts (%g, %g) and (%g, %g) run into each other' % (ax, ay, bx, by))
+    if LOGO_PATCH.intersects(THROUGH):
+        bad.append('the logo patch has an opening in it; it is printed on, so it must stay flat')
+    if bad:
+        raise SystemExit('shell layout: ' + '; '.join(bad))
+    print('layout clear: %d posts, %d features, logo patch flat' % (len(d.POSTS), len(named)))
+
+check()
+
 # --- the front shell -------------------------------------------------------------------------------------------
+# Built with the outer face at the TOP (z = DEPTH) and the shell going down from it. That matters: with the
+# face at z = 0 the only way to look at it is from behind, and the part reads as a mirror image of the console
+# -- d-pad on the right, buttons on the left. Built this way up, the view straight down is the face you hold.
+# To print it, turn it over in the slicer: 180 degrees about X, face to the bed, no supports.
+def z(d0, d1):
+    """A layer given as depths below the outer face, returned as absolute z."""
+    return (d.DEPTH - d1, d.DEPTH - d0)
+
 def front():
     cavity = OUTER.buffer(-WALL, join_style=1)
-    body = union(solid(OUTER, 0, d.THICK),                     # the face
-                 solid(OUTER.difference(cavity), 0, d.DEPTH))  # the side walls behind it
+    body = union(solid(OUTER, *z(0, d.THICK)),                       # the face
+                 solid(OUTER.difference(cavity), *z(0, d.DEPTH)))    # the side walls behind it
 
-    cuts = [solid(THROUGH, -1, d.THICK + 1)]
+    cuts = [solid(THROUGH, *z(-1, d.THICK + 1))]
     # the glass sits in a shallow recess so it finishes flush with the face
-    cuts.append(solid(centred(*d.SCR_C, *d.BEZEL, 2.5), -1, d.BEZEL_DEPTH))
+    cuts.append(solid(centred(*d.SCR_C, *d.BEZEL, 2.5), *z(-1, d.BEZEL_DEPTH)))
     # each pair of buttons sits in a sunken pill, as on the drawing
     for a, b in (('X', 'Y'), ('A', 'B')):
         (x0, y0), (x1, y1) = d.BTN[a], d.BTN[b]
-        seg = LineString([(x0, y0), (x1, y1)]).buffer(d.PILL_R, resolution=16)
-        cuts.append(solid(seg, -1, d.PILL_DEPTH))
+        cuts.append(solid(LineString([(x0, y0), (x1, y1)]).buffer(d.PILL_R, resolution=16), *z(-1, d.PILL_DEPTH)))
     # USB-C on the right edge, and the top edge: BOOT, RST, BAT_PWR, then the microSD slot
     cuts.append(solid(box(d.W - WALL - 1, d.USB_C - d.USB_SIZE[0] / 2,
-                          d.W + 1,        d.USB_C + d.USB_SIZE[0] / 2), d.THICK + 1.0, d.THICK + 1.0 + d.USB_SIZE[1]))
+                          d.W + 1,        d.USB_C + d.USB_SIZE[0] / 2), *z(d.THICK + 1.0, d.THICK + 1.0 + d.USB_SIZE[1])))
     for x, w in d.EDGE_BTNS:
-        cuts.append(solid(box(x - w / 2, d.H - WALL - 1, x + w / 2, d.H + 1), d.THICK + 1.5, d.THICK + 4.5))
-    cuts.append(solid(box(d.SD_SLOT[0], d.H - WALL - 1, d.SD_SLOT[1], d.H + 1), d.THICK + 1.0, d.THICK + 3.0))
+        cuts.append(solid(box(x - w / 2, d.H - WALL - 1, x + w / 2, d.H + 1), *z(d.THICK + 1.5, d.THICK + 4.5)))
+    cuts.append(solid(box(d.SD_SLOT[0], d.H - WALL - 1, d.SD_SLOT[1], d.H + 1), *z(d.THICK + 1.0, d.THICK + 3.0)))
     body = diff(body, *cuts)
 
-    # four posts to screw the back on, kept out of the antenna keep-out on the left
     posts = []
-    for px, py in ((d.ANTENNA_KEEPOUT + 6, 7.0), (d.ANTENNA_KEEPOUT + 6, d.H - 7.0),
-                   (d.W - 9.0, d.H - 7.0), (d.W - 13.0, 7.0)):
-        c = Polygon(arc(px, py, 3.0, 0, 2 * math.pi, SEG))
-        posts.append(diff(solid(c, d.THICK, d.DEPTH),
-                          solid(Polygon(arc(px, py, 1.05, 0, 2 * math.pi, SEG)), d.THICK, d.DEPTH + 1)))
-    return union(body, *posts) if posts else body
+    for px, py in d.POSTS:
+        c = Polygon(arc(px, py, d.POST_R, 0, 2 * math.pi, SEG))
+        h = Polygon(arc(px, py, d.POST_HOLE_R, 0, 2 * math.pi, SEG))
+        posts.append(diff(solid(c, *z(d.THICK, d.DEPTH)), solid(h, *z(d.THICK, d.DEPTH + 1))))
+    return union(body, *posts)
 
 # --- the back tray ----------------------------------------------------------------------------------------------
 def back():
     cavity = OUTER.buffer(-WALL, join_style=1)
     body = union(solid(OUTER, 0, d.THICK), solid(OUTER.difference(cavity), 0, BACK_DEPTH))
     cuts = []
-    for px, py in ((d.ANTENNA_KEEPOUT + 6, 7.0), (d.ANTENNA_KEEPOUT + 6, d.H - 7.0),
-                   (d.W - 9.0, d.H - 7.0), (d.W - 13.0, 7.0)):
+    for px, py in d.POSTS:
         cuts.append(solid(Polygon(arc(px, py, 1.7, 0, 2 * math.pi, SEG)), -1, d.THICK + 1))       # screw shank
         cuts.append(solid(Polygon(arc(px, py, 3.2, 0, 2 * math.pi, SEG)), -1, 1.2))               # countersink
     cuts.append(solid(box(d.W - WALL - 1, d.USB_C - d.USB_SIZE[0] / 2,

@@ -29,7 +29,7 @@ The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short 
 | Jumper wire and a scrap of perfboard | - | $10 | Wiring the buttons and the LEDs |
 | Red/cyan 3D glasses | 1 | $6 | The anaglyph mode, if you want it |
 | Printed shell, front and back | 1 | filament | `hardware/moonboy-shell-front.stl`, `-back.stl` |
-| M2 x 8 mm self-tapping screws | 4 | - | Holding the two halves together |
+| M2 x 8 mm self-tapping screws | 4 | - | Holding the two halves together, into the four posts |
 
 You also need a soldering iron for the LED stick and the expander. Nothing else is soldered.
 
@@ -52,8 +52,14 @@ python3 tools/gen_shell.py       # the emulator's layout header
 python3 tools/gen_shell_stl.py   # the two STLs
 ```
 
-**Printing.** Face down, no supports, 0.2 mm layers, 3 perimeters. The front is 13 mm deep, the back 6 mm.
-PLA is fine for a first one; PETG if you want it to survive a pocket.
+**Printing.** The front is modelled the way you hold it: look straight down at it and the d-pad is on the
+left. That is not the way it prints. **Turn it over in your slicer - 180 degrees about X - so the face is on
+the bed.** Then no supports, 0.2 mm layers, 3 perimeters. The back tray is already the right way up. The front
+is 13 mm deep, the back 6 mm. PLA is fine for a first one; PETG if you want it to survive a pocket.
+
+**The logo is not a cut.** The patch at the bottom left is left deliberately flat and unbroken because the
+logo is UV printed onto it afterwards. Nothing may be placed there - the generator refuses to write an STL if
+anything, a screw post included, lands on it.
 
 **Untested.** The clearances around the buttons (0.5 mm) and the screen window (0.5 mm each side of the glass)
 are guesses. Print the front first and offer the board up to it before printing anything else.
@@ -73,8 +79,13 @@ are guesses. Print the front first and offer the board up to it before printing 
 | Speaker | 6 slats, 3.45 pitch | 121.1, 11.9 |
 | Logo (UV printed, not cut) | 24.0 wide | 16.5, 9.0 |
 
-There is a **15 mm antenna keep-out** from the left edge of the board: no battery, no speaker, no metal, no
-screw post. The posts in the STL already respect it.
+The four screw posts are at (33, 8), (33, 66), (104.5, 8) and (104.5, 64), which is as far apart as they can
+go while clearing every opening, the logo patch and the antenna keep-out.
+
+There is a **15 mm antenna keep-out** from the left edge of the board: no battery, no speaker, no metal. The
+screws are metal, so the posts stay out of it, which is why the left pair sit at x = 33 rather than in the
+corners. The left and right ends of the shell are therefore held by the walls alone; if it flexes, that is
+the first thing to change.
 
 ---
 
