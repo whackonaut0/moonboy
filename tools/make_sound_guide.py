@@ -56,6 +56,8 @@ S += [P("Moonboy sound and music", TITLE),
         "never built a sample bank before. You need Audacity and nothing else.", SUB)]
 
 S += [P("The one rule", H1),
+      P("<b>This console is a sampler, not a chiptune machine.</b> It plays recordings of real instruments, "
+        "twelve at a time, with envelopes \u2014 the SNES model, not the Game Boy one. Aim your bank there.", NOTE),
       P("<b>Every sound on the Moonboy comes from the console's own instrument bank.</b> A game cannot "
         "import an audio file, cannot synthesise a beep, cannot ship a WAV. It picks an instrument, a note, "
         "a volume and an effect, and the console plays it.", BODY),
@@ -82,9 +84,24 @@ S += [P("The three layers", H1),
         "in the editor, and you can do those without ever opening an audio program.", BODY)]
 
 S += [PageBreak(), P("Part 1 — Making a sound in Audacity", H1),
-      P("The console plays 8-bit samples at 22050 Hz. That is deliberately crude: it is a Game Boy Color's "
-        "great-grandchild, not a phone. A sound that is too clean will sound wrong next to everything else. "
-        "Do not fight the limits, aim at them.", BODY),
+      P("The console plays 8-bit samples at 22050 Hz, twelve at once. <b>Aim at a SNES, not a Game Boy.</b> "
+        "The Game Boy and Game Boy Color could not play samples at all \u2014 two square waves, one 4-bit "
+        "wavetable and a noise channel. Bleeps. The Moonboy is a different machine entirely: it plays "
+        "recordings of real instruments with envelopes, which is exactly what the SNES did.", BODY),
+      table([["", "SNES", "Moonboy"],
+             ["Voices at once", "8", "<b>12</b>"],
+             ["Output rate", "32 kHz", "22.05 kHz"],
+             ["Sample format", "4-bit BRR, decoded to 15-bit", "8-bit"],
+             ["Envelopes", "ADSR per channel", "ADSR per instrument"],
+             ["What it plays", "recorded instruments", "recorded instruments"]],
+            [1.5*inch, 2.9*inch, 2.82*inch]),
+      P("So you have <i>more</i> voices than a SNES and a somewhat lower rate. Think Chrono Trigger and "
+        "Donkey Kong Country \u2014 real strings, real drums, real choirs, squeezed. Not chip bleeps. The "
+        "Constitution says it outright: no beeps, no audio import, every sound is an instrument.", BODY),
+      P("The limits still shape the sound, and that is fine \u2014 22 kHz rolls the top end off, and 8-bit "
+        "adds a faint grain. That is the character. Aim at it rather than fighting it: a pristine 48 kHz "
+        "recording will just get squashed into the same place anyway, and a slightly warm, slightly soft "
+        "source will land better than a clinical one.", BODY),
 
       P("Recording or finding the raw sound", H2),
       P("Anything will do — a real instrument, your voice, a kitchen drawer, a free sample from the list "
