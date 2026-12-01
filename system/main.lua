@@ -123,6 +123,19 @@ local function cart_face(i, cx, cy, big)
   end
 end
 
+-- One line of hint text, centred near the bottom of the screen.
+local function draw_hint(s) ctext(s, W // 2, H - 10, L) end
+
+-- A line that holds still if it fits and scrolls sideways if it does not, looping with a gap.
+local function marquee(s, y)
+  local w = textw(s)
+  if w <= W - 12 then ctext(s, W // 2, y, L); return end
+  clip(6, 0, W - 12, H)
+  local x = 6 - math.floor(math.max(0, ticker_x / 2 - 45) % (w + 24))     -- holds still for 0.75 s, then scrolls and loops
+  text(s, x, y, L); text(s, x + w + 24, y, L)
+  clip()
+end
+
 -- ---------------------------------------------------------------------------------------------- scenes
 -- SPLASH. The logo pans down from above the screen to the middle, the way the Game Boy's does, then hangs
 -- there waving like a flag while the stars keep streaming past behind it. It never moves on by itself:
