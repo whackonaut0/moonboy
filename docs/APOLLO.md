@@ -114,13 +114,25 @@ exists, costs nothing; doing it after costs every game.
 
 ## What the editor is built as
 
-A **web app**, running in a browser, nothing to install. That is what "my dad could use it" demands, it is
-the same reach on every machine, and it means a new version is a link rather than a download.
+**A native Windows and Linux program**, in C with SDL2, built by the same CMake project as the emulator and
+linked against the console's own core.
 
-Live play inside the editor wants the console's C core compiled to WebAssembly. That toolchain is not in
-this workspace yet, so the first pass previews maps and sprites by drawing them in JavaScript against the
-same palette and shade rules, and real play happens by exporting and opening the cart in the emulator.
-Nothing in the design has to change when the WASM core lands; the preview just gets replaced by the real thing.
+The first pass of this document said a web app, and the director overruled it the same day. He was right,
+for reasons that are worth writing down so nobody revisits it:
+
+* An editor's whole job is reading and writing the user's project and cart folders. A browser page cannot
+  touch the disk. Export would have been copy-and-paste.
+* The console's core is already C, already built for both platforms by this project. Linking it means the
+  editor can eventually **run the game being made, inside the editor, exactly as the console would** — the
+  single most valuable thing an editor of this kind can do. A web page would have needed that core compiled
+  to WebAssembly, and that toolchain is not here.
+* The palettes, the PNG loader, the shade rules and the cart packer already exist in this repo. Native reuses
+  them. A web app would have been a second implementation of each, free to drift from the console.
+
+The UI is microui (MIT, vendored), which is about a thousand lines and draws through SDL, so the editor's
+look is the editor's own rather than a toolkit's. File dialogs are built in rather than native: SDL2 has no
+file dialog, and one that needs GTK on Linux and COM on Windows is two more ways to fail on someone else's
+machine.
 
 ---
 

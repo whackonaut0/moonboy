@@ -62,3 +62,8 @@ endif()
 if(MB_BUILD_EMU)
   add_subdirectory(emu)
 endif()
+
+option(MB_BUILD_APOLLO "Build the Apollo editor" ON)
+if(MB_BUILD_APOLLO)
+  add_subdirectory(apollo)
+endif()
