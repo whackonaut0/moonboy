@@ -144,7 +144,7 @@ local SP_LAND   = 150            -- frames the logo takes to come down (2.5 s at
 local SP_PROMPT = SP_LAND + 70   -- when "PRESS A TO BEGIN" appears
 local SP_X, SP_Y = 16, 30        -- where the logo comes to rest (the sprite is 128 x 56)
 local SP_H = 56
-local sp_stars, sp_led = {}, { 0, 0, 0, 0 }
+local sp_stars, sp_big, sp_led = {}, {}, { 0, 0, 0, 0 }
 -- The logo's colour. Every other thing on the console draws from the 45 fixed palettes; the logo alone is
 -- allowed its own, and it is the only exception on the device. It uses the live palette, whose five shades
 -- the system cart re-tints every frame, so the whole wordmark fades evenly through the spectrum the way an
@@ -166,24 +166,46 @@ local function hsv(h, sat, val)
   elseif i == 4 then return w, p, v else return v, p, q end
 end
 
+-- The director drew the big stars: four frames of a five-pointed star, 16 x 16, one step of a spin each.
+-- They sit on tile rows 14-15 of the sheet, so the frames are 2 x 2 sprites starting at 224, 226, 228, 230.
+local SP_STAR = 224
+local SP_BIG = 9                         -- big stars on screen at once; the rest of the field is dust
+
 local function sp_place(s, fresh)
-  s.x = fresh and (W + irnd(30)) or irnd(W)
+  s.x = fresh and (W + 2 + irnd(40)) or irnd(W)
   s.y = irnd(H)
   s.z = 1 + irnd(3)                      -- 1 far and slow .. 3 near and fast
   s.pal = irnd(PALETTES)                 -- its own colour, taken from any of the console's palettes
   s.sh = SHADES - 2 + irnd(3)            -- one of the three lightest shades of that palette
 end
 
+local function sp_place_big(s, fresh)
+  s.x = fresh and (W + 4 + irnd(70)) or irnd(W + 16) - 16
+  s.y = irnd(H + 16) - 8
+  s.z = 1 + irnd(3)
+  s.pal = irnd(PALETTES)
+  s.f = irnd(4)                          -- which frame of the spin it starts on
+  s.sp = (irnd(2) == 0 and 1 or -1) * (0.035 + irnd(5) * 0.012)   -- how fast it tumbles, and which way
+end
+
 local function sp_init()
-  sp_stars = {}
+  sp_stars, sp_big = {}, {}
   srand(3)
-  for i = 1, 54 do sp_stars[i] = {}; sp_place(sp_stars[i], false) end
+  for i = 1, 40 do sp_stars[i] = {}; sp_place(sp_stars[i], false) end
+  for i = 1, SP_BIG do sp_big[i] = {}; sp_place_big(sp_big[i], false) end
+end
+
+-- One big star, tumbling as it goes. Drawn twice over the splash: the far ones before the logo and the near
+-- ones after it, so the field has the logo inside it rather than pasted on top.
+local function sp_draw_big(s, near)
+  if (s.z == 3) ~= near then return end
+  spr(SP_STAR + 2 * (s.f // 1 % 4), s.x // 1, s.y // 1, 2, 2, false, false, s.pal)
 end
 
 local function draw_splash()
   if #sp_stars == 0 then sp_init() end
   cls(1)
-  -- the starfield: right to left, each star in its own palette, the near ones faster and brighter
+  -- the dust: single pixels, right to left, each in its own palette, the near ones faster and brighter
   depth(-3)
   for _, s in ipairs(sp_stars) do
     s.x = s.x - s.z * 0.22
@@ -195,6 +217,16 @@ local function draw_splash()
     end
   end
   palette(home_pal)
+
+  -- the big stars, tumbling as they cross. They move every frame here; the drawing is split either side of
+  -- the logo so the near ones pass in front of it and the far ones behind.
+  for _, s in ipairs(sp_big) do
+    s.x = s.x - (0.28 + s.z * 0.34)
+    s.f = s.f + s.sp
+    if s.x < -17 then sp_place_big(s, true) end
+  end
+  depth(-2)
+  for _, s in ipairs(sp_big) do sp_draw_big(s, false) end
 
   -- the logo: down from above the screen, easing into place, then a slow flag wave
   local ly, amp
@@ -218,6 +250,9 @@ local function draw_splash()
     local dx = amp > 0 and math.floor(math.sin(t * 0.055 + r * 0.19) * amp + 0.5) or 0
     sprrow(0, SP_X + dx, ly + r, 16, 7, r, false, false, LIVE_PALETTE)
   end
+
+  depth(5)                                            -- the nearest stars cross in front of the logo
+  for _, s in ipairs(sp_big) do sp_draw_big(s, true) end
 
   depth(1)
   if scene_t > SP_PROMPT then
