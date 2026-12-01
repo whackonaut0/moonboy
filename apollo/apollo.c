@@ -788,6 +788,34 @@ int export_cart(const char *dir)
         fclose(f);
     }
 
+    /* music.txt: one pattern a line per lane, in the console's own syntax. Four lanes play at once. */
+    snprintf(path, sizeof path, "%s/music.txt", dir);
+    f = fopen(path, "wb");
+    if (f) {
+        static const char *N[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+        fprintf(f, "; Written by the Apollo Editor.\n");
+        int any = 0;
+        for (int i = 0; i < MAX_PATTERNS; i++) {
+            pattern_t *q = &p->pat[i];
+            if (!q->used) continue;
+            any = 1;
+            fprintf(f, "pattern %d speed=%d\n; %s\n", i, q->speed ? q->speed : 8, q->name);
+            for (int l = 0; l < 4; l++) {
+                fprintf(f, "  lane %d inst=%d  ", l, q->instrument[l]);
+                for (int k = 0; k < q->nsteps; k++) {
+                    step_t *st = &q->lane[l][k];
+                    if (st->note < 0) { fprintf(f, "- "); continue; }
+                    fprintf(f, "%s%d:%d", N[st->note % 12], st->note / 12 + 1, st->vol ? st->vol : 10);
+                    if (st->fx) fprintf(f, ":%s", FX_NAME[st->fx]);
+                    fputc(' ', f);
+                }
+                fputc('\n', f);
+            }
+        }
+        if (!any) fprintf(f, "; no patterns yet\n");
+        fclose(f);
+    }
+
     snprintf(path, sizeof path, "%s/meta.txt", dir);
     f = fopen(path, "wb");
     if (f) {
