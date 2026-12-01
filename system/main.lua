@@ -145,6 +145,11 @@ local SP_PROMPT = SP_LAND + 70   -- when "PRESS A TO BEGIN" appears
 local SP_X, SP_Y = 16, 30        -- where the logo comes to rest (the sprite is 128 x 56)
 local SP_H = 56
 local sp_stars, sp_big, sp_led = {}, {}, { 0, 0, 0, 0 }
+-- LEFT and RIGHT drive the starfield on the splash. They are the two buttons that do not move the screen on
+-- (that is A, B, X, Y, START or a tap), so they are free for this. The throttle runs from a slow drift the
+-- other way, through a dead stop, up to four times normal; it is only ever a toy, and it resets at every boot.
+local sp_rate = 1.0
+local SP_RATE_MIN, SP_RATE_MAX, SP_RATE_STEP = -1.5, 4.0, 0.045
 -- The logo's colour. Every other thing on the console draws from the 45 fixed palettes; the logo alone is
 -- allowed its own, and it is the only exception on the device. It uses the live palette, whose five shades
 -- the system cart re-tints every frame, so the whole wordmark fades evenly through the spectrum the way an
@@ -171,21 +176,38 @@ end
 local SP_STAR = 224
 local SP_BIG = 9                         -- big stars on screen at once; the rest of the field is dust
 
-local function sp_place(s, fresh)
-  s.x = fresh and (W + 2 + irnd(40)) or irnd(W)
+local function sp_place(s, fresh, back)
+  s.x = fresh and (back and (-2 - irnd(40)) or (W + 2 + irnd(40))) or irnd(W)
   s.y = irnd(H)
   s.z = 1 + irnd(3)                      -- 1 far and slow .. 3 near and fast
   s.pal = irnd(PALETTES)                 -- its own colour, taken from any of the console's palettes
   s.sh = SHADES - 2 + irnd(3)            -- one of the three lightest shades of that palette
 end
 
-local function sp_place_big(s, fresh)
-  s.x = fresh and (W + 4 + irnd(70)) or irnd(W + 16) - 16
+local function sp_place_big(s, fresh, back)
+  s.x = fresh and (back and (-20 - irnd(70)) or (W + 4 + irnd(70))) or irnd(W + 16) - 16
   s.y = irnd(H + 16) - 8
   s.z = 1 + irnd(3)
   s.pal = irnd(PALETTES)
   s.f = irnd(4)                          -- which frame of the spin it starts on
-  s.sp = (irnd(2) == 0 and 1 or -1) * (0.035 + irnd(5) * 0.012)   -- how fast it tumbles, and which way
+  -- How fast it tumbles, and which way. In frames of the spin per screen frame: the sheet's four frames
+  -- cover a fifth of a turn, because a five-pointed star repeats every 72 degrees, so a whole revolution is
+  -- twenty of them. This range turns a star right round in about one to three seconds.
+  s.sp = (irnd(2) == 0 and 1 or -1) * (0.12 + irnd(6) * 0.035)
+end
+
+-- Send a star back round when it leaves. It may only wrap off the edge it is travelling towards: a star just
+-- placed beyond the right edge is, by definition, off the right edge, so an unconditional test teleported it
+-- straight back to the left and the field emptied. The last clause is the catch for a star that was placed
+-- off one side and then had the throttle reversed under it, leaving it drifting away for ever.
+local function sp_wrap(s, place, margin)
+  if sp_rate > 0 then
+    if s.x < -margin then place(s, true, false) end
+  elseif sp_rate < 0 then
+    if s.x > W + 1 then place(s, true, true) end
+  end
+  if s.x < -margin - 90 then place(s, true, sp_rate < 0)
+  elseif s.x > W + 91 then place(s, true, sp_rate < 0) end
 end
 
 local function sp_init()
@@ -208,8 +230,8 @@ local function draw_splash()
   -- the dust: single pixels, right to left, each in its own palette, the near ones faster and brighter
   depth(-3)
   for _, s in ipairs(sp_stars) do
-    s.x = s.x - s.z * 0.22
-    if s.x < -1 then sp_place(s, true) end
+    s.x = s.x - s.z * 0.22 * sp_rate
+    sp_wrap(s, sp_place, 1)
     palette(s.pal)
     pset(s.x // 1, s.y, s.sh)
     if s.z == 3 and (t // 16 + s.y) % 7 == 0 then     -- the nearest ones twinkle
@@ -221,9 +243,9 @@ local function draw_splash()
   -- the big stars, tumbling as they cross. They move every frame here; the drawing is split either side of
   -- the logo so the near ones pass in front of it and the far ones behind.
   for _, s in ipairs(sp_big) do
-    s.x = s.x - (0.28 + s.z * 0.34)
-    s.f = s.f + s.sp
-    if s.x < -17 then sp_place_big(s, true) end
+    s.x = s.x - (0.28 + s.z * 0.34) * sp_rate
+    s.f = s.f + s.sp                                  -- the tumble is its own; the throttle does not touch it
+    sp_wrap(s, sp_place_big, 17)
   end
   depth(-2)
   for _, s in ipairs(sp_big) do sp_draw_big(s, false) end
@@ -613,6 +635,8 @@ function _update()
   t = t + 1; scene_t = scene_t + 1
   if scene == S_SPLASH then
     if scene_t == SP_LAND then sfx(7) end                       -- a sparkle as the logo settles
+    if btn(RIGHT) then sp_rate = math.min(SP_RATE_MAX, sp_rate + SP_RATE_STEP)
+    elseif btn(LEFT) then sp_rate = math.max(SP_RATE_MIN, sp_rate - SP_RATE_STEP) end
     -- the splash never moves on by itself: the player presses a button (ruled 2026-11-30)
     if scene_t > 10 and (btnp(A) or btnp(START) or btnp(B) or btnp(X) or btnp(Y) or touchp()) then
       scene = S_HOME; scene_t = 0; ledall(0, 0, 0); sfx(3)
