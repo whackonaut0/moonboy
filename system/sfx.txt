@@ -1,0 +1,21 @@
+; Moonboy system sounds (boot jingle, home screen clicks), all played by the console's built-in instruments
+sfx 0 inst=2 speed=4
+; Boot: magical stardust. PLACEHOLDER - the owner will replace this. Glass Bell sparkles climbing in a
+; pentatonic scatter, so there is no tune to get tired of, just a shimmer that settles.
+  C5:7 - D5:8 - G5:9 A5:10 - C6:11 - D6:12 - C6:10 G5:9 - D6:13 - - C6:9:fadeout - - -
+sfx 1 inst=5 speed=4
+; the harp underneath the sparkles: one slow rising sweep, quiet, so the bells sit on top of it
+  C4:5 E4:5 G4:6 A4:6 C5:7 D5:7 G5:8 A5:8 C6:9 - - - - - - -
+sfx 2 inst=3 speed=2
+  A5:8 -
+sfx 3 inst=3 speed=2
+  C5:11 G5:11
+sfx 4 inst=3 speed=2
+  G5:9 C5:9
+sfx 5 inst=2 speed=3
+  C5:12 G5:12 C6:12:slide
+sfx 6 inst=3 speed=1
+  C6:6
+sfx 7 inst=4 speed=3
+; the logo settling: a short vibraphone shimmer, two notes a fifth apart
+  G5:10 - D6:12 - - C6:8:fadeout - -

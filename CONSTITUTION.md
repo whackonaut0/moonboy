@@ -1,0 +1,77 @@
+# Moonboy Constitution
+
+Read this first, every session. It is short on purpose. Direction comes from the director (whacko); when this file and an older document disagree, this file wins. Technical details live in `docs/API.md` and the Developer Starter Guide; this file says what is settled.
+
+Last updated 2026-11-30 (afternoon): Pivot Directive v1.0 plus the director's four rulings that day (60 fps, 5 colours, credits page, touch, editor renamed). If any of this contradicts working code, the code adapts or the contradiction is reported to the director. Nobody resolves it silently.
+
+## 1. Mission
+
+Moonboy is the Game Boy Advance that should have been: a beefed-up Game Boy Color that keeps continuity with the GBC. Chunky, whimsical, familiar but more. It is not a mini-PC and not an emulation box.
+
+Test for every design decision: **"Would this feel natural in the hand of someone who loved their GBC?"**
+
+Moonbase is the planned TV console (a beefed-up SNES). It is not specified yet and is not to be designed until after Moonboy v1. See section 3 for the one rule that matters now.
+
+## 2. Settled (frozen: extend, do not rebuild or argue)
+
+| Item | Spec |
+|---|---|
+| Board | ESP32-C6 family (Waveshare ESP32-C6-Touch-LCD-2.8), as scoped in the repo |
+| Screen | 2.8 in panel, 320x240 physical, **160x120 logical**, integer 2x scaling, sharp square pixels. Panel-locked; 24 rows fewer than the GBC's 160x144. Accepted on purpose. |
+| Colour | Exactly **45 console palettes x 5 colours + transparency (shade 0)** (ruled 2026-11-30: the system should look like the GBC with a few upgrades). Games cannot define, mix or change colours (the packer and runtime refuse). Art is drawn in guide greys (five of them; the code still uses four until the 5-colour palettes arrive, see section 6). Palette 0 is the system default. The director supplies the palettes with credits; the list may change before launch. |
+| Buttons | D-pad (4), A, B, X, Y, START = 9 buttons. **No SELECT.** X+Y+START held 1.5 s always returns to the home screen; games cannot change it. |
+| Touch | Players may use touch to navigate the console's menus; they never have to (buttons always work). Developers may use touch in their games. The director personally dislikes touch for gaming, but the console is not made only for him. The Apollo Editor must have simple touch controls. Developers can build any game they want: a game **may require touch** (ruled 2026-11-30). Whether that is a good idea is up to the players. No safeguard, no warning: a game that needs touch cannot be played on a build without touch. |
+| LEDs | Four RGB LEDs under the screen (the "mood strip"): `led(i,r,g,b)`, `ledall(r,g,b)`. Firmware caps brightness and turns them off on low battery. The shell needs a light window for them. Games should use them for atmosphere. |
+| 3D | Red/cyan anaglyph. `depth()` -8..8, `stereo()`, red lens over the LEFT eye. Off by default, a per-player setting. Games must be fully readable flat; essentials at depth 0. |
+| Sound | Text files `sfx.txt` and `music.txt`. 4 lanes, 64 effects x 32 steps, 64 patterns. Every sound is an instrument of the console's built-in bank (no beeps, no audio import). Mono, 22050 Hz, integer maths, identical on every platform. **The 23-instrument bank is a PLACEHOLDER**; mark it so everywhere. The final bank is a launch deliverable. |
+| Cart | Plain folder: `main.lua` (plus other `.lua` files via `include`, up to 52), `sheet.png` (max 128x128 = 256 sprites of 8x8), `map.csv` (max 64x64, cell `tile:palette`), `flags.txt`, `sfx.txt`, `music.txt`, `icon.png` (24x24), `meta.txt`. Packed to `.mbc` (format MBC2): 64 files and 512 KB at most in the emulator; 128 KB proposed for the device. `palette.txt` is refused. |
+| Save | One string per cart, 4096 bytes, keyed by the `id:` line in `meta.txt`. The id never changes after release. |
+| Lua | 5.4, 32-bit integers and floats, no `io`, `os`, `require`, `load`. 192 KB Lua memory (proposed). 5,000,000 VM instructions per callback (runaway guard). `_init`, `_update`, `_draw`. `setfps(60)` is the **default** (ruled: "smooth as butter"), including the home screen; `setfps(30)` stays available. Whether the board holds 60 is unproven. |
+| Home screen | Owned by the console. Settings > CREDITS is a small starfield app: each palette author's name is shown in that palette's own colours (every letter one of its three lightest), then software and sound credits. Credits are never shown on the THEME row. Everyone credited is honoured there. The cart owns the full 160x120 in game. Cards show the 24x24 icon at 2x (selected, 60x60 frame, bobbing) and 1x (neighbours, 36x36 frame). Title up to 23 characters, description up to 63, scrolling. Icon palette from `palette:` in `meta.txt`. |
+| Emulator | `moonboy-emu` (Windows and Linux): `--watch --carts-dir --pack --info --headless --png --wav --input --touch --3d`; keys F2 F3 F5 F9 F11 Tab Esc. Ships with the SDK. |
+| Text | Font "Moonboy Round", mixed case: capitals 7 px, lower case 5 px, 10 px line spacing, about 27 capitals per line, 12 lines per screen. Measure with `textw()`; never count characters. |
+
+## 3. Moonbase and what is shared
+
+| Rule | Detail |
+|---|---|
+| Direction of compatibility | The Moonboy never runs Moonbase games. The Moonbase can run Moonboy games. |
+| How | The Moonbase plays a Moonboy game **exactly as it is on the Moonboy**, on the TV, minus the LED strip. Same cart, unchanged. |
+| What we do NOT do | Nothing extra is designed into Moonboy games, the cart format or the tools to look fancy or run differently on the Moonbase. No Moonbase fields, versions or reserved keys. (Ruled 2026-11-30: the director is not interested in that.) |
+| One cart format, one palette grammar | Falls out of the rule above: the Moonbase runs the Moonboy's own carts with the Moonboy's own 45 palettes. |
+| One editor | **Apollo Editor** (formerly called Lunar Base): free, for everyone, menu-based, drag-and-drop, no programming needed. It reads and writes the same plain folders and `.mbc` carts the SDK uses. No hidden format. The text formats are its storage format, so they stay simple and human-readable. Built around Moonboy's limits. |
+| One personality | Crescent-moon character logo with a pie-cut eye, star motifs, whimsical. |
+
+## 4. Open rulings (the director decides; do not assume)
+
+| # | Question | State |
+|---|---|---|
+| 1 | ~~4 shades or 5 colours per palette~~ | **Ruled 2026-11-30: 5 colours + transparency. DONE 2026-11-30 evening:** 45 palettes x 5 colours are in the code, the art, the docs and the guides. |
+| 6 | ~~May a game require touch?~~ | **Ruled 2026-11-30: yes, it is the developer's choice.** The directive's "must declare it" and "playable with buttons" rules no longer apply. |
+| 2 | Final instrument bank | Placeholder in place. Needs the real bank and a frozen `docs/INSTRUMENTS.md`. |
+| 3 | Final palette list | **Supplied 2026-11-30 (Color Palettes PDF): 45 palettes, palette 0 (Sadness, by finn) is the system default.** Palette 1 keeps its artist's order; palette 3 has its last two colours swapped (director's ruling). Lock before any game ships publicly. |
+| 4 | Cartridge / SD physical format and shell | Not specified. |
+| 5 | Moonbase scope | Vision only. Not designed until after Moonboy v1. |
+
+## 5. Not verified on real hardware
+
+The board has not arrived. Untested: 60 fps, speaker loudness and bass, touch accuracy, LED brightness, anaglyph appearance on the panel, display orientation and colour order, button map, audio pins, battery readings, RAM fit, speed of 12 instrument voices, the Windows emulator, the Android build. Say so in every document. When hardware arrives: measure first, amend documents second.
+
+## 6. Not built yet (decided in direction, absent from the code)
+
+| Item | State |
+|---|---|
+| Palette numbers as named constants in Lua | Only `PALETTES` (= 45) exists. Games still use bare numbers. |
+| Startup animation | Ruled 2026-11-30 22:26, not built. The logo smears into the centre while stars fly behind it, then a GBA-style gleam sweeps across it with the palettes playing out as a rainbow. The screen then holds, stars still flying, palettes still cycling, and "Press A to Begin" appears under the logo. The rainbow must be as smooth as possible. |
+| Font | Open. Current: Moonboy Round, proportional, 7 px capitals, about 27 capitals per line. The director is weighing an 8x8 fixed font (20 per line, the GBC's own tile grid) and 7pxMONOkeychain 'n' at 16 px (22 per line, monospaced). Both candidate fonts tried on 2026-11-30 have licence problems: BoldPixels is CC BY-SA in the file and CC BY on its page, and 7pxMONOkeychain names no licence at all. Nothing ships until a font's terms allow redistribution inside the console. |
+| Apollo Editor | Not started. Build order, once the director agrees: data viewers (sprites, map, sfx) -> scene and object editing -> music and effects editor -> pack to `.mbc`. |
+
+## 7. Working rules
+
+* Minimal changes. No speculative refactors and no rewrites of settled systems. Ask before creating a file that duplicates an existing document.
+* Never delete earlier work. Mark superseded files or move them to an archive folder. Commit messages in plain language.
+* The director decides art direction, the palette list, game design, hardware limits and branding. Builders propose.
+* Plain language. Lists over jargon; offer simpler step-by-step forms when instructions get complex.
+* When asked to verify: re-derive, cross-check against the documents, and report uncertainty instead of guessing.
+* Public-facing text must not read as AI-written. No cutesy banter. Do not use the word "honestly".
+* Do not work on Moonbase or the editor without the director's go.

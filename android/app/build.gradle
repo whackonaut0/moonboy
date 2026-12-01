@@ -1,0 +1,66 @@
+// Moonboy Android app: the emulator (SDL2) with the device's core compiled in.
+// Needs: JDK 17, Android SDK 35, NDK + CMake (Android Studio installs these), and the SDL sources in app/jni/SDL
+// (run tools/android_prepare.sh first - it fetches SDL 2.30.9 and packs the sample carts into the app's assets).
+apply plugin: 'com.android.application'
+
+// GitHub Actions passes its run number so each new APK installs over the last one
+// (Android only updates to a higher version code).
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int
+
+android {
+    namespace "org.libsdl.app"
+    compileSdk 35
+    defaultConfig {
+        applicationId "net.wildnaturegames.moonboy"
+        minSdkVersion 21
+        targetSdkVersion 34
+        versionCode buildNumber
+        versionName "0.3." + buildNumber
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static"
+                abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            }
+        }
+    }
+    // A fixed, PUBLIC test key (password is right here) so every build can update the one already on a
+    // phone without losing saves. It only proves "built from this repo's workflow", nothing more.
+    signingConfigs {
+        shared {
+            storeFile file("../moonboy-test.keystore")
+            storePassword "moonboy"
+            keyAlias "moonboy"
+            keyPassword "moonboy"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.shared
+        }
+        release {
+            signingConfig signingConfigs.shared
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    sourceSets.main {
+        jniLibs.srcDir 'libs'
+    }
+    externalNativeBuild {
+        cmake {
+            path 'jni/CMakeLists.txt'
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+}

@@ -1,0 +1,1044 @@
+/* Moonboy emulator (SDL2): Linux, Windows and Android.
+ * Runs the exact same core (Lua VM, graphics, audio synth) as the device firmware.
+ * The window draws the real device layout (positions from the 144 x 72 mm shell drawing, geom2 v0.3), and
+ * the on-screen buttons double as touch / mouse controls. */
+#if !defined(__ANDROID__)
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <strings.h>
+#include <dirent.h>
+
+#include "moonboy.h"
+#include "mb_pack.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+#define SCREEN_PX_PER_MM_X (160.0 / 57.6)   /* game pixels per mm of the real 57.6 mm wide active area */
+
+/* ------------------------------------------------------------------ host services */
+static SDL_mutex *g_audio_mutex;
+static char g_pref_dir[600];
+static void h_lock(void *u)   { (void)u; if (g_audio_mutex) SDL_LockMutex(g_audio_mutex); }
+static void h_unlock(void *u) { (void)u; if (g_audio_mutex) SDL_UnlockMutex(g_audio_mutex); }
+static uint32_t h_millis(void *u) { (void)u; return SDL_GetTicks(); }
+static int g_verbose = 1;
+static void h_log(void *u, const char *m) { (void)u; if (g_verbose) { fprintf(stderr, "[cart] %s\n", m); fflush(stderr); } }
+static uint8_t g_led[MB_NUM_LEDS][3];
+static void h_led(void *u, const uint8_t rgb[MB_NUM_LEDS][3]) { (void)u; memcpy(g_led, rgb, sizeof g_led); }
+
+static void save_path(char *out, size_t n, uint32_t id) { snprintf(out, n, "%s%08x.sav", g_pref_dir, id); }
+static int h_save_read(void *u, uint32_t id, uint8_t *buf, int max)
+{
+    (void)u; char p[700]; save_path(p, sizeof p, id);
+    FILE *f = fopen(p, "rb"); if (!f) return -1;
+    int n = (int)fread(buf, 1, (size_t)max, f); fclose(f); return n;
+}
+static int h_save_write(void *u, uint32_t id, const uint8_t *buf, int len)
+{
+    (void)u; char p[700]; save_path(p, sizeof p, id);
+    FILE *f = fopen(p, "wb"); if (!f) return -1;
+    size_t w = fwrite(buf, 1, (size_t)len, f); fclose(f); return w == (size_t)len ? 0 : -1;
+}
+
+/* ------------------------------------------------------------------ cart session */
+typedef struct { char name[64]; char path[512]; mb_meta_t meta; int has_meta; } entry_t;
+static entry_t g_entries[96]; static int g_nentries;
+static mb_t *g_mb;
+static uint8_t *g_blob; static size_t g_bloblen;
+static char g_cart_path[512]; static int g_cart_is_dir;
+static const char *g_carts_dir;   /* --carts-dir */
+static int g_have_menu;        /* launcher available (started without a cart argument) */
+static int g_in_menu;
+
+static int cmp_entry(const void *a, const void *b) { return strcmp(((const entry_t *)a)->name, ((const entry_t *)b)->name); }
+
+static uint8_t *read_any(const char *path, size_t *len)    /* SDL_RWops so Android APK assets work too */
+{
+    SDL_RWops *rw = SDL_RWFromFile(path, "rb"); if (!rw) return NULL;
+    Sint64 n = SDL_RWsize(rw); if (n <= 0 || n > MB_CART_MAX_BYTES) { SDL_RWclose(rw); return NULL; }
+    uint8_t *b = malloc((size_t)n);
+    if (!b || SDL_RWread(rw, b, 1, (size_t)n) != (size_t)n) { free(b); SDL_RWclose(rw); return NULL; }
+    SDL_RWclose(rw); *len = (size_t)n; return b;
+}
+
+static int load_cart(const char *path, char *msg, size_t msgsz)
+{
+    uint8_t *nb = NULL; size_t nl = 0; msg[0] = 0;
+    int is_dir = mb_is_dir(path);
+    if (is_dir) {
+        if (mb_pack_dir(path, &nb, &nl, msg, msgsz) != 0) return -1;
+        if (msg[0]) fprintf(stderr, "%s\n", msg);
+    } else {
+        nb = read_any(path, &nl);
+        if (!nb) { snprintf(msg, msgsz, "cannot read cart '%s'", path); return -1; }
+    }
+    char err[200];
+    if (mb_load_cart(g_mb, nb, nl, err, sizeof err) != 0) { snprintf(msg, msgsz, "%s", err); free(nb); return -1; }
+    free(g_blob); g_blob = nb; g_bloblen = nl;
+    snprintf(g_cart_path, sizeof g_cart_path, "%s", path); g_cart_is_dir = is_dir;
+    return 0;
+}
+
+/* Read the cart's own information (title, author, icon ...) for the list. */
+static void entry_use_title(entry_t *e)
+{
+    mb_meta_t *m = &e->meta; memset(m, 0, sizeof *m); e->has_meta = 0;
+    uint8_t *b = NULL; size_t n = 0;
+    if (mb_is_dir(e->path)) { char msg[512]; if (mb_pack_dir(e->path, &b, &n, msg, sizeof msg) != 0) b = NULL; }
+    else {
+#ifdef __ANDROID__
+        b = read_any(e->path, &n);
+#else
+        b = mb_read_file(e->path, &n);
+#endif
+    }
+    if (b) { e->has_meta = mb_cart_meta_blob(b, n, m) == 0; free(b); }
+    if (e->has_meta && m->title[0]) snprintf(e->name, sizeof e->name, "%s", m->title);
+}
+
+static void scan_carts(void)
+{
+    g_nentries = 0;
+#ifdef __ANDROID__
+    size_t n; uint8_t *idx = read_any("carts/index.txt", &n);
+    if (idx) {
+        char *copy = malloc(n + 1); memcpy(copy, idx, n); copy[n] = 0; free(idx);
+        for (char *line = strtok(copy, "\r\n"); line && g_nentries < 96; line = strtok(NULL, "\r\n")) {
+            size_t l = strlen(line); if (l < 5 || strcmp(line + l - 4, ".mbc")) continue;
+            entry_t *e = &g_entries[g_nentries++]; snprintf(e->path, sizeof e->path, "carts/%s", line);
+            snprintf(e->name, sizeof e->name, "%.*s", (int)(l - 4), line); entry_use_title(e);
+        }
+        free(copy);
+    }
+#else
+    char *base = SDL_GetBasePath(); char cand[5][600]; int nc = 0;
+    if (g_carts_dir) snprintf(cand[nc++], 600, "%s", g_carts_dir);      /* an explicit --carts-dir is the only place searched */
+    if (base && !g_carts_dir) { snprintf(cand[nc++], 600, "%scarts", base); snprintf(cand[nc++], 600, "%s../carts", base); snprintf(cand[nc++], 600, "%s../sdk/carts", base); }
+    SDL_free(base);
+    if (!g_carts_dir) snprintf(cand[nc++], 600, "carts");
+    for (int c = 0; c < nc && g_nentries == 0; c++) {
+        DIR *d = opendir(cand[c]); if (!d) continue;
+        struct dirent *e;
+        while ((e = readdir(d)) && g_nentries < 96) {
+            if (e->d_name[0] == '.') continue;
+            char p[512]; if (snprintf(p, sizeof p, "%s/%s", cand[c], e->d_name) >= (int)sizeof p) continue;
+            size_t l = strlen(e->d_name);
+            if (mb_is_dir(p)) { char m[600]; snprintf(m, sizeof m, "%s/main.lua", p); FILE *f = fopen(m, "rb"); if (!f) continue; fclose(f); }
+            else if (l < 5 || strcmp(e->d_name + l - 4, ".mbc")) continue;
+            entry_t *en = &g_entries[g_nentries++];
+            snprintf(en->path, sizeof en->path, "%s", p);
+            snprintf(en->name, sizeof en->name, "%.*s", (int)(l > 4 && !mb_is_dir(p) ? l - 4 : l), e->d_name); entry_use_title(en);
+        }
+        closedir(d);
+    }
+#endif
+    qsort(g_entries, (size_t)g_nentries, sizeof g_entries[0], cmp_entry);
+}
+
+
+/* ------------------------------------------------------------------ home screen (the system cart) and its host services */
+#include "system_cart.h"
+#include "shell_logo.h"
+static int g_menu_sel;
+static uint32_t g_keys;             /* keyboard bits */
+static int g_home;                    /* the console currently runs the home screen */
+static int g_launch_req = -1;         /* sys.launch() asked for this entry (0-based), done after the frame */
+static const char *g_system_dir;      /* --system-dir: run the home screen from a folder (live development) */
+static uint8_t *g_sys_blob;           /* packed from g_system_dir; embedded otherwise */
+static int g_set_volume = 100, g_set_brightness = 100, g_set_leds = 1, g_set_3d = 0, g_set_theme = 0, g_set_font = 0, g_fake_batt_mv;
+
+static void settings_path(char *o, size_t n) { snprintf(o, n, "%ssettings.cfg", g_pref_dir); }
+static void settings_load(void)
+{
+    char p[700]; settings_path(p, sizeof p);
+    FILE *f = fopen(p, "r"); if (!f) return;
+    int v, b, l, t3 = 0, th = 0, fo = 0; int n = fscanf(f, "%d %d %d %d %d %d", &v, &b, &l, &t3, &th, &fo);   /* the 4th (3D), 5th (system palette) and 6th (system font) are missing in older files */
+    if (n >= 3) { g_set_volume = v < 0 ? 0 : v > 100 ? 100 : v; g_set_brightness = b < 0 ? 0 : b > 100 ? 100 : b; g_set_leds = l ? 1 : 0; if (n >= 4) g_set_3d = t3 ? 1 : 0; if (n >= 5) g_set_theme = (th < 0 || th >= MB_NUM_PALETTES) ? 0 : th; if (n >= 6) g_set_font = (fo < 0 || fo >= MB_NUM_FONTS) ? 0 : fo; }
+    fclose(f);
+}
+static void settings_save(void)
+{
+    char p[700]; settings_path(p, sizeof p);
+    FILE *f = fopen(p, "w"); if (!f) return;
+    fprintf(f, "%d %d %d %d %d %d\n", g_set_volume, g_set_brightness, g_set_leds, g_set_3d, g_set_theme, g_set_font); fclose(f);
+}
+
+static int sys_cart_count(void *u) { (void)u; return g_nentries; }
+static int sys_cart_info(void *u, int i, mb_meta_t *out)
+{
+    (void)u; if (i < 0 || i >= g_nentries) return -1;
+    *out = g_entries[i].meta;
+    if (!out->title[0]) snprintf(out->title, sizeof out->title, "%.23s", g_entries[i].name);
+    return 0;
+}
+static int sys_launch(void *u, int i) { (void)u; if (i < 0 || i >= g_nentries) return -1; g_launch_req = i; return 0; }
+static int sys_get(void *u, int k)
+{
+    (void)u;
+    switch (k) { case MB_SET_VOLUME: return g_set_volume; case MB_SET_BRIGHTNESS: return g_set_brightness; case MB_SET_LEDS: return g_set_leds; case MB_SET_SD_PRESENT: return 1; case MB_SET_3D: return g_set_3d; case MB_SET_THEME: return g_set_theme; case MB_SET_FONT: return g_set_font; }
+    return 0;
+}
+static void sys_set(void *u, int k, int v)
+{
+    (void)u;
+    if (k == MB_SET_VOLUME) g_set_volume = v; else if (k == MB_SET_BRIGHTNESS) g_set_brightness = v; else if (k == MB_SET_LEDS) g_set_leds = v; else if (k == MB_SET_3D) g_set_3d = v ? 1 : 0; else if (k == MB_SET_THEME) g_set_theme = v; else if (k == MB_SET_FONT) g_set_font = v;
+    settings_save();
+}
+static int sys_battery(void *u) { (void)u; return g_fake_batt_mv; }
+static const mb_sys_host_t g_syshost = { sys_cart_count, sys_cart_info, sys_launch, sys_get, sys_set, sys_battery, NULL };
+
+/* Start the home screen. Returns 0, or -1 with a message (the caller then falls back to the plain list). */
+static int enter_home(char *msg, size_t msgsz)
+{
+    const uint8_t *blob = k_system_mbc; size_t len = k_system_mbc_len; uint8_t *fresh = NULL;
+    if (g_system_dir) {
+        if (mb_pack_dir(g_system_dir, &fresh, &len, msg, msgsz) != 0) return -1;
+        blob = fresh;
+    } else if (len == 0) { snprintf(msg, msgsz, "this build has no home screen built in (run tools/pack_system.sh)"); return -1; }
+    scan_carts();
+    mb_set_system(g_mb, &g_syshost);
+    char err[200];
+    if (mb_load_cart(g_mb, blob, len, err, sizeof err) != 0) { mb_set_system(g_mb, NULL); snprintf(msg, msgsz, "home screen: %s", err); free(fresh); return -1; }
+    free(g_sys_blob); g_sys_blob = fresh;
+    free(g_blob); g_blob = NULL; g_bloblen = 0; g_cart_path[0] = 0; g_cart_is_dir = 0;
+    g_home = 1; g_launch_req = -1; msg[0] = 0;
+    return 0;
+}
+
+/* Back to the home screen (or the plain list when the home screen can't start). */
+static void go_home(char *msg, size_t msgsz)
+{
+    if (enter_home(msg, msgsz) == 0) g_in_menu = 0;
+    else { fprintf(stderr, "%s\n", msg); g_in_menu = 1; scan_carts(); if (g_menu_sel >= g_nentries) g_menu_sel = 0; }
+    g_keys = 0;
+}
+
+static int do_launch(int i, char *msg, size_t msgsz)
+{
+    mb_set_system(g_mb, NULL);
+    if (load_cart(g_entries[i].path, msg, msgsz) != 0) {
+        char m2[300]; fprintf(stderr, "cannot start %s: %s\n", g_entries[i].path, msg);
+        if (enter_home(m2, sizeof m2) != 0) g_home = 0;
+        return -1;
+    }
+    g_home = 0; g_launch_req = -1; msg[0] = 0;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ text helpers (Moonboy Round font from the core) */
+extern const uint16_t *mb_font_rows(int ch);
+extern int mb_font_width(int ch);
+extern int mb_font_rowcount(void);
+extern int mb_font_lineheight(void);
+static void draw_text(SDL_Renderer *r, float x, float y, float s, const char *str, SDL_Color c)
+{
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    for (; *str; str++) {
+        const uint16_t *g = mb_font_rows((unsigned char)*str);
+        int w = mb_font_width((unsigned char)*str);
+        for (int ry = 0; ry < mb_font_rowcount(); ry++) for (int k = 0; k < w; k++)
+            if (g[ry] & (0x8000u >> k)) { SDL_FRect fr = {x + k * s, y + ry * s, s, s}; SDL_RenderFillRectF(r, &fr); }
+        x += (w + 1) * s;
+    }
+}
+static float text_w(const char *s, float sc)
+{
+    int w = 0;
+    for (; *s; s++) w += mb_font_width((unsigned char)*s) + 1;
+    return w ? (float)(w - 1) * sc : 0;
+}
+/* how many characters of s fit in maxw pixels */
+static int fit_chars(const char *s, int maxw)
+{
+    int w = 0, n = 0;
+    for (; s[n]; n++) { int cw = mb_font_width((unsigned char)s[n]); if (w + cw > maxw) break; w += cw + 1; }
+    return n;
+}
+
+/* ------------------------------------------------------------------ layout (all in mm, y up, 140 x 72 shell)
+ * Measurements come from the owner's shell drawing: body 140.0 x 72.0, screen window 58.6 x 44.2 over an LCD
+ * active area of 57.6 x 43.2, LED window 58.6 x 4.0 with four LEDs on a 14 mm pitch, speaker bottom right,
+ * printed logo bottom left. The console has nine buttons and no MENU button: X+Y+START held for 1.5 s is
+ * what returns to the home screen. */
+#define SHELL_W 140.0f
+#define SHELL_H  72.0f
+typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origin (top-left, px), integer screen scale or 0 */
+static view_t compute_view(int w, int h)
+{
+    view_t v; double kfit = fmin(w / (SHELL_W + 8.0), h / (SHELL_H + 8.0));
+    int s = (int)floor(kfit * 57.6 / 160.0 + 0.01);
+    v.s = s >= 1 ? s : 0;
+    v.k = v.s ? (float)(v.s * 160.0 / 57.6) : (float)kfit;
+    v.ox = (w - SHELL_W * v.k) / 2; v.oy = (h - SHELL_H * v.k) / 2;
+    return v;
+}
+static float PX(const view_t *v, float x) { return v->ox + x * v->k; }
+static float PY(const view_t *v, float y) { return v->oy + (SHELL_H - y) * v->k; }
+
+static const float SCR_C[2]  = {62.0f, 43.5f};        /* centre of the screen window */
+static const float LED_Y     = 14.5f;                 /* centre of the LED window */
+static const float LED_XS[4] = {41, 55, 69, 83};      /* 14 mm pitch, centred under the screen */
+static const float DPAD_C[2] = {20.0f, 43.5f};
+static const float BTN_P[4][2] = {                    /* X, Y, A, B: two parallel pills angled up to the right */
+    {108.0f, 46.5f}, {118.5f, 51.0f}, {113.0f, 35.5f}, {123.5f, 40.0f}};
+static const float START_C[2] = {116.0f, 63.5f};
+static const float SPK_C[2]   = {120.0f, 12.0f};
+static const float LOGO_C[2]  = {21.0f, 10.0f};
+static const int   BTN_ID[4] = {MB_X, MB_Y, MB_A, MB_B};
+static const char *BTN_LABEL[4] = {"X", "Y", "A", "B"};
+
+/* ------------------------------------------------------------------ input */
+#define MAXTOUCH 12
+typedef struct { int active; long id; float x, y; } touch_t;     /* x,y in pixels */
+static touch_t g_touch[MAXTOUCH];
+static uint32_t g_pad;              /* gamepad bits */
+static SDL_GameController *g_ctrl;
+
+static void touch_set(long id, int on, float x, float y)
+{
+    int free_i = -1;
+    for (int i = 0; i < MAXTOUCH; i++) {
+        if (g_touch[i].active && g_touch[i].id == id) { if (on) { g_touch[i].x = x; g_touch[i].y = y; } else g_touch[i].active = 0; return; }
+        if (!g_touch[i].active && free_i < 0) free_i = i;
+    }
+    if (on && free_i >= 0) { g_touch[free_i].active = 1; g_touch[free_i].id = id; g_touch[free_i].x = x; g_touch[free_i].y = y; }
+}
+
+static uint32_t touch_mask(const view_t *v, int *menu_hit)
+{
+    uint32_t m = 0; *menu_hit = 0;
+    for (int i = 0; i < MAXTOUCH; i++) {
+        if (!g_touch[i].active) continue;
+        float mx = (g_touch[i].x - v->ox) / v->k, my = 72 - (g_touch[i].y - v->oy) / v->k;       /* to mm, y up */
+        float dx = mx - DPAD_C[0], dy = my - DPAD_C[1], d = sqrtf(dx * dx + dy * dy);
+        if (d < 16.0f && d > 2.5f) {
+            if (dx < -0.38f * d) m |= 1u << MB_LEFT;
+            if (dx >  0.38f * d) m |= 1u << MB_RIGHT;
+            if (dy >  0.38f * d) m |= 1u << MB_UP;
+            if (dy < -0.38f * d) m |= 1u << MB_DOWN;
+        }
+        for (int b = 0; b < 4; b++) {
+            float bx = mx - BTN_P[b][0], by = my - BTN_P[b][1];
+            if (bx * bx + by * by < 6.2f * 6.2f) m |= 1u << BTN_ID[b];
+        }
+        if (fabsf(mx - START_C[0]) < 8.0f && fabsf(my - START_C[1]) < 4.5f) m |= 1u << MB_START;
+        (void)menu_hit;      /* the device has no MENU button: X+Y+START goes home, Esc opens the emulator's own menu */
+    }
+    return m;
+}
+
+/* Where the game screen sits in the window (same maths as render_device). */
+static SDL_FRect screen_rect(int w, int h, int show_device)
+{
+    SDL_FRect scr;
+    if (!show_device) {
+        double kk = fmin(w / 160.0, h / 120.0); if (kk >= 1.0) kk = floor(kk);
+        scr.w = (float)(160 * kk); scr.h = (float)(120 * kk);
+        scr.x = (w - scr.w) / 2; scr.y = (h - scr.h) / 2;
+    } else {
+        view_t v = compute_view(w, h);
+        scr.w = 57.6f * v.k; scr.h = 43.2f * v.k; scr.x = PX(&v, 70) - scr.w / 2; scr.y = PY(&v, 40.3f) - scr.h / 2;
+    }
+    return scr;
+}
+
+/* The first active mouse click / finger that is on the game screen becomes the cart's touch point (game pixels). */
+static int touch_on_screen(int w, int h, int show_device, int *gx, int *gy)
+{
+    SDL_FRect scr = screen_rect(w, h, show_device);
+    for (int i = 0; i < MAXTOUCH; i++) {
+        if (!g_touch[i].active) continue;
+        float fx = (g_touch[i].x - scr.x) / scr.w, fy = (g_touch[i].y - scr.y) / scr.h;
+        if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) continue;
+        *gx = (int)(fx * MB_SCREEN_W); *gy = (int)(fy * MB_SCREEN_H);
+        return 1;
+    }
+    return 0;
+}
+
+static uint32_t key_bit(SDL_Keycode k)
+{
+    switch (k) {
+    case SDLK_LEFT: return 1u << MB_LEFT;   case SDLK_RIGHT: return 1u << MB_RIGHT;
+    case SDLK_UP: return 1u << MB_UP;       case SDLK_DOWN: return 1u << MB_DOWN;
+    case SDLK_z: return 1u << MB_A;         case SDLK_x: return 1u << MB_B;
+    case SDLK_a: return 1u << MB_X;         case SDLK_s: return 1u << MB_Y;
+    case SDLK_RETURN: case SDLK_KP_ENTER: return 1u << MB_START;
+    default: return 0;
+    }
+}
+
+static void pad_update(void)
+{
+    g_pad = 0; if (!g_ctrl) return;
+    static const struct { SDL_GameControllerButton b; int mb; } map[] = {
+        {SDL_CONTROLLER_BUTTON_DPAD_LEFT, MB_LEFT}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, MB_RIGHT},
+        {SDL_CONTROLLER_BUTTON_DPAD_UP, MB_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, MB_DOWN},
+        {SDL_CONTROLLER_BUTTON_A, MB_A}, {SDL_CONTROLLER_BUTTON_B, MB_B},
+        {SDL_CONTROLLER_BUTTON_X, MB_X}, {SDL_CONTROLLER_BUTTON_Y, MB_Y}, {SDL_CONTROLLER_BUTTON_START, MB_START}};
+    for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (SDL_GameControllerGetButton(g_ctrl, map[i].b)) g_pad |= 1u << map[i].mb;
+    int lx = SDL_GameControllerGetAxis(g_ctrl, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(g_ctrl, SDL_CONTROLLER_AXIS_LEFTY);
+    if (lx < -16000) { g_pad |= 1u << MB_LEFT; }
+    if (lx > 16000)  { g_pad |= 1u << MB_RIGHT; }
+    if (ly < -16000) { g_pad |= 1u << MB_UP; }
+    if (ly > 16000)  { g_pad |= 1u << MB_DOWN; }
+}
+
+/* ------------------------------------------------------------------ audio */
+static void audio_cb(void *ud, Uint8 *stream, int len)
+{
+    int16_t *o = (int16_t *)stream; int n = len / 2;
+    mb_audio_render((mb_t *)ud, o, n);
+    if (g_set_volume < 100) for (int i = 0; i < n; i++) o[i] = (int16_t)(o[i] * g_set_volume / 100);
+}
+
+/* ------------------------------------------------------------------ screen texture + launcher menu */
+static uint32_t g_argb[MB_SCREEN_W * MB_SCREEN_H];
+
+/* Turn what the core drew into RGB. With 3D active the left image supplies the red channel and the right image green and blue. */
+static void compose_rgb(uint8_t (*out)[3], int brightness_pct)
+{
+    uint8_t lib[MB_NUM_COLORS][3]; mb_library_rgb(lib);
+    const uint8_t *l = mb_pixels(g_mb), *r = mb_pixels_right(g_mb);
+    int st = mb_stereo_active(g_mb);
+    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) {
+        uint8_t px[3];
+        if (st) mb_anaglyph_rgb(lib[l[i] % MB_NUM_COLORS], lib[r[i] % MB_NUM_COLORS], px);
+        else { const uint8_t *c = lib[l[i] % MB_NUM_COLORS]; px[0] = c[0]; px[1] = c[1]; px[2] = c[2]; }
+        for (int k = 0; k < 3; k++) out[i][k] = (uint8_t)(px[k] * brightness_pct / 100);
+    }
+}
+static void fill_frame(void)
+{
+    static uint8_t rgb[MB_SCREEN_W * MB_SCREEN_H][3];
+    compose_rgb(rgb, 30 + g_set_brightness * 70 / 100);                 /* the backlight never goes fully dark */
+    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) g_argb[i] = 0xff000000u | (uint32_t)rgb[i][0] << 16 | (uint32_t)rgb[i][1] << 8 | rgb[i][2];
+}
+
+static void menu_px(int x, int y, uint32_t c) { if (x >= 0 && x < MB_SCREEN_W && y >= 0 && y < MB_SCREEN_H) g_argb[y * MB_SCREEN_W + x] = c; }
+static void menu_text(int x, int y, const char *s, uint32_t c)
+{
+    for (; *s; s++) {
+        const uint16_t *g = mb_font_rows((unsigned char)*s);
+        int w = mb_font_width((unsigned char)*s);
+        for (int r = 0; r < mb_font_rowcount(); r++) for (int k = 0; k < w; k++) if (g[r] & (0x8000u >> k)) menu_px(x + k, y + r, c);
+        x += w + 1;
+    }
+}
+static void draw_menu(const char *msg)
+{
+    uint8_t pal[MB_NUM_COLORS][3]; mb_library_rgb(pal);
+    const int ui = MB_UI_PALETTE * MB_PAL_COLORS - 1;                    /* colour id = ui + shade */
+    uint32_t bg = 0xff000000u | pal[ui + 1][0] << 16 | pal[ui + 1][1] << 8 | pal[ui + 1][2];
+    uint32_t hd = 0xff000000u | pal[ui + 2][0] << 16 | pal[ui + 2][1] << 8 | pal[ui + 2][2];
+    uint32_t fg = 0xff000000u | pal[ui + 5][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
+    uint32_t hi = 0xff000000u | pal[ui + 4][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
+    uint32_t er = 0xff000000u | pal[ui + 4][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
+    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) g_argb[i] = bg;
+    for (int y = 0; y < 11; y++) for (int x = 0; x < MB_SCREEN_W; x++) menu_px(x, y, hd);
+    menu_text(3, 2, "MOONBOY " MB_VERSION_STR, fg);
+    if (g_nentries == 0) { menu_text(3, 14, "NO CARTS FOUND", er); menu_text(3, 24, "PUT CART FOLDERS IN", fg); menu_text(3, 34, "A CARTS FOLDER", fg); }
+    int rows = 9, first = g_menu_sel >= rows ? g_menu_sel - rows + 1 : 0;
+    for (int i = first; i < g_nentries && i < first + rows; i++) {
+        int y = 14 + (i - first) * mb_font_lineheight(); char line[64];
+        snprintf(line, sizeof line, "%s", g_entries[i].name); line[fit_chars(line, MB_SCREEN_W - 9 - 3)] = 0;
+        if (i == g_menu_sel) { menu_text(3, y, ">", hi); menu_text(9, y, line, hi); } else menu_text(9, y, line, fg);
+    }
+    if (msg && msg[0]) { for (int y = MB_SCREEN_H - 33; y < MB_SCREEN_H - 11; y++) for (int x = 0; x < MB_SCREEN_W; x++) menu_px(x, y, er);
+        char l1[96]; int n1 = fit_chars(msg, MB_SCREEN_W - 6); snprintf(l1, sizeof l1, "%.*s", n1, msg); menu_text(3, MB_SCREEN_H - 31, l1, fg);
+        if (msg[n1]) { snprintf(l1, sizeof l1, "%.*s", fit_chars(msg + n1, MB_SCREEN_W - 6), msg + n1); menu_text(3, MB_SCREEN_H - 21, l1, fg); } }
+    menu_text(3, MB_SCREEN_H - 10, "UP/DOWN  A: PLAY", hi);
+}
+
+/* ------------------------------------------------------------------ rendering of the device */
+static void fill_circle(SDL_Renderer *r, float cx, float cy, float rad)
+{
+    for (int iy = (int)floorf(cy - rad); iy <= (int)ceilf(cy + rad); iy++) {      /* whole pixel rows: no gaps */
+        float dy = (float)iy + 0.5f - cy, q = rad * rad - dy * dy; if (q < 0) continue;
+        float hw = sqrtf(q); SDL_RenderDrawLineF(r, cx - hw, (float)iy, cx + hw, (float)iy);
+    }
+}
+static void set_col(SDL_Renderer *r, int R, int G, int B, int A) { SDL_SetRenderDrawColor(r, (Uint8)R, (Uint8)G, (Uint8)B, (Uint8)A); }
+static void frect(SDL_Renderer *r, float x0, float y0, float x1, float y1) { SDL_FRect f = {x0, y0, x1 - x0, y1 - y0}; SDL_RenderFillRectF(r, &f); }
+
+/* The left and right edge of a rounded rectangle on one scanline. Corner radii are per corner, so the shell can
+ * keep its big bottom-right sweep. Returns 0 when the scanline misses the shape. */
+static int rrect_row(float cy, float x0, float y0, float x1, float y1,
+                     float tl, float tr, float br, float bl, float *lo, float *hi)
+{
+    if (cy < y0 || cy > y1) return 0;
+    float l = x0, rr = x1;
+    if (cy < y0 + tl) { float d = y0 + tl - cy; l  = fmaxf(l,  x0 + tl - sqrtf(fmaxf(0, tl * tl - d * d))); }
+    if (cy < y0 + tr) { float d = y0 + tr - cy; rr = fminf(rr, x1 - tr + sqrtf(fmaxf(0, tr * tr - d * d))); }
+    if (cy > y1 - bl) { float d = cy - (y1 - bl); l  = fmaxf(l,  x0 + bl - sqrtf(fmaxf(0, bl * bl - d * d))); }
+    if (cy > y1 - br) { float d = cy - (y1 - br); rr = fminf(rr, x1 - br + sqrtf(fmaxf(0, br * br - d * d))); }
+    if (rr <= l) return 0;
+    *lo = l; *hi = rr; return 1;
+}
+static void rrect(SDL_Renderer *r, float x0, float y0, float x1, float y1, float tl, float tr, float br, float bl)
+{
+    for (int iy = (int)floorf(y0); iy <= (int)ceilf(y1); iy++) {
+        float l, rr;
+        if (rrect_row((float)iy + 0.5f, x0, y0, x1, y1, tl, tr, br, bl, &l, &rr))
+            SDL_RenderDrawLineF(r, l, (float)iy, rr, (float)iy);
+    }
+}
+static void rrect_u(SDL_Renderer *r, float x0, float y0, float x1, float y1, float rad)
+{ rrect(r, x0, y0, x1, y1, rad, rad, rad, rad); }
+
+/* A capsule between two centres of the same radius: the pill the face buttons sit on. */
+static void pill(SDL_Renderer *r, float ax, float ay, float bx, float by, float rad)
+{
+    float dx = bx - ax, dy = by - ay, len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.001f) { fill_circle(r, ax, ay, rad); return; }
+    float nx = -dy / len * rad, ny = dx / len * rad;
+    float lo = fminf(fminf(ay - rad, by - rad), fminf(ay + rad, by + rad));
+    float hi = fmaxf(fmaxf(ay + rad, by + rad), fmaxf(ay - rad, by - rad));
+    for (int iy = (int)floorf(lo); iy <= (int)ceilf(hi); iy++) {
+        float cy = (float)iy + 0.5f, l = 1e9f, rr = -1e9f;
+        /* the body: a parallelogram between the two offset edges */
+        float ex[4] = {ax + nx, bx + nx, bx - nx, ax - nx}, ey[4] = {ay + ny, by + ny, by - ny, ay - ny};
+        for (int e = 0; e < 4; e++) {
+            int f = (e + 1) & 3;
+            float y1e = ey[e], y2e = ey[f];
+            if ((cy >= y1e && cy <= y2e) || (cy >= y2e && cy <= y1e)) {
+                if (fabsf(y2e - y1e) < 0.0001f) continue;
+                float xx = ex[e] + (ex[f] - ex[e]) * (cy - y1e) / (y2e - y1e);
+                l = fminf(l, xx); rr = fmaxf(rr, xx);
+            }
+        }
+        /* the round ends */
+        for (int e = 0; e < 2; e++) {
+            float ccx = e ? bx : ax, ccy = e ? by : ay, d = cy - ccy;
+            if (fabsf(d) <= rad) { float hw = sqrtf(rad * rad - d * d); l = fminf(l, ccx - hw); rr = fmaxf(rr, ccx + hw); }
+        }
+        if (rr > l) SDL_RenderDrawLineF(r, l, (float)iy, rr, (float)iy);
+    }
+}
+
+static void shell_logo_draw(SDL_Renderer *r, const view_t *v, float cx, float cy, float wmm)
+{
+    float sc = wmm * v->k / SHELL_LOGO_W;
+    float x0 = PX(v, cx) - wmm * v->k / 2, y0 = PY(v, cy) - SHELL_LOGO_H * sc / 2;
+    static const Uint8 col[4][3] = {{0,0,0}, {56, 60, 70}, {168, 226, 176}, {226, 248, 226}};
+    for (int y = 0; y < SHELL_LOGO_H; y++) {
+        int run = -1; float rx0 = 0;
+        for (int x = 0; x <= SHELL_LOGO_W; x++) {
+            int t = 0;
+            if (x < SHELL_LOGO_W) { int i = y * SHELL_LOGO_W + x; t = (shell_logo[i >> 2] >> (6 - 2 * (i & 3))) & 3; }
+            if (t != run) {
+                if (run > 0) { set_col(r, col[run][0], col[run][1], col[run][2], 255);
+                               frect(r, rx0, y0 + y * sc, x0 + x * sc, y0 + (y + 1) * sc + 0.5f); }
+                run = t; rx0 = x0 + x * sc;
+            }
+        }
+    }
+}
+
+static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint32_t held, int show_device, int flash_on, float fps)
+{
+    view_t v = compute_view(w, h);
+    /* background: a soft vignette rather than a flat fill, so the device reads as an object sitting on something */
+    for (int y = 0; y < h; y++) {
+        float f = (float)y / (h ? h : 1);
+        set_col(r, (int)(26 + 10 * (1 - f)), (int)(28 + 10 * (1 - f)), (int)(38 + 12 * (1 - f)), 255);
+        SDL_RenderDrawLine(r, 0, y, w, y);
+    }
+    SDL_FRect scr;
+    if (!show_device) {                                     /* screen only: as large as fits, whole-pixel scale when possible */
+        double kk = fmin(w / 160.0, h / 120.0); if (kk >= 1.0) kk = floor(kk);
+        scr.w = (float)(160 * kk); scr.h = (float)(120 * kk);
+        scr.x = (w - scr.w) / 2; scr.y = (h - scr.h) / 2;
+        SDL_RenderCopyF(r, tex, NULL, &scr);
+        return;
+    }
+    float X0 = PX(&v, 0), X1 = PX(&v, SHELL_W), Y0 = PY(&v, SHELL_H), Y1 = PY(&v, 0);
+    float R_SM = 5 * v.k, R_BIG = 16 * v.k;
+
+    /* a soft drop shadow under the whole shell */
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int i = 6; i >= 1; i--) {
+        set_col(r, 0, 0, 0, 10);
+        rrect(r, X0 - i, Y0 - i + 2.5f * i, X1 + i, Y1 + i + 2.5f * i, R_SM + i, R_SM + i, R_BIG + i, R_SM + i);
+    }
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+
+    /* body: a light case with a gentle top-to-bottom gradient */
+    for (int iy = (int)floorf(Y0); iy <= (int)ceilf(Y1); iy++) {
+        float l, rr;
+        if (!rrect_row((float)iy + 0.5f, X0, Y0, X1, Y1, R_SM, R_SM, R_BIG, R_SM, &l, &rr)) continue;
+        float f = (Y1 - Y0) > 0 ? ((float)iy - Y0) / (Y1 - Y0) : 0;
+        set_col(r, (int)(230 - 24 * f), (int)(230 - 24 * f), (int)(238 - 24 * f), 255);
+        SDL_RenderDrawLineF(r, l, (float)iy, rr, (float)iy);
+    }
+    /* top-edge furniture, drawn as notches on the upper edge: the board's own controls and the card slot */
+    set_col(r, 120, 122, 134, 255);
+    { const float tx[3] = {46, 54, 62};                               /* BOOT, RST and the battery switch */
+      for (int i = 0; i < 3; i++) {
+          set_col(r, 150, 152, 164, 255);
+          rrect_u(r, PX(&v, tx[i] - 1.5f), Y0 - 0.5f, PX(&v, tx[i] + 1.5f), PY(&v, SHELL_H - 1.5f), 0.5f * v.k);
+      }
+      set_col(r, 120, 122, 134, 255);                                 /* the microSD slot */
+      rrect_u(r, PX(&v, 74), Y0 - 0.5f, PX(&v, 86), PY(&v, SHELL_H - 1.3f), 0.5f * v.k);
+      set_col(r, 120, 122, 134, 255);                                 /* USB-C on the right edge */
+      rrect_u(r, PX(&v, SHELL_W - 1.3f), PY(&v, 46), X1 + 0.5f, PY(&v, 38), 0.5f * v.k);
+    }
+
+    /* bezel and screen */
+    { float bw = 32.5f, bh = 25.5f;
+      set_col(r, 96, 98, 110, 255);
+      rrect_u(r, PX(&v, SCR_C[0] - bw), PY(&v, SCR_C[1] + bh), PX(&v, SCR_C[0] + bw), PY(&v, SCR_C[1] - bh), 2.5f * v.k);
+      set_col(r, 34, 36, 48, 255);
+      rrect_u(r, PX(&v, SCR_C[0] - 29.3f), PY(&v, SCR_C[1] + 22.1f), PX(&v, SCR_C[0] + 29.3f), PY(&v, SCR_C[1] - 22.1f), 1.6f * v.k); }
+    scr.w = 57.6f * v.k; scr.h = 43.2f * v.k;
+    scr.x = PX(&v, SCR_C[0]) - scr.w / 2; scr.y = PY(&v, SCR_C[1]) - scr.h / 2;
+    SDL_RenderCopyF(r, tex, NULL, &scr);
+
+    /* LED window: a dark strip with the four LEDs glowing through it */
+    set_col(r, 26, 28, 36, 255);
+    rrect_u(r, PX(&v, 62 - 29.3f), PY(&v, LED_Y + 2), PX(&v, 62 + 29.3f), PY(&v, LED_Y - 2), 0.8f * v.k);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
+    for (int i = 0; i < MB_NUM_LEDS; i++) {
+        int br = g_led[i][0] > g_led[i][1] ? g_led[i][0] : g_led[i][1];
+        if (g_led[i][2] > br) br = g_led[i][2];
+        if (!br) continue;
+        for (int g = 7; g >= 0; g--) {                       /* a halo that fades out, so a dim LED is a glow and not a box */
+            float sp = 0.6f + g * 1.5f, f = (8 - g) / 8.0f; f = f * f * f;
+            set_col(r, (int)(g_led[i][0] * f * 0.55f), (int)(g_led[i][1] * f * 0.55f), (int)(g_led[i][2] * f * 0.55f), 255);
+            rrect_u(r, PX(&v, LED_XS[i] - 2.5f - sp), PY(&v, LED_Y + 1.6f + sp * 0.45f),
+                       PX(&v, LED_XS[i] + 2.5f + sp), PY(&v, LED_Y - 1.6f - sp * 0.45f), (0.6f + sp * 0.4f) * v.k);
+        }
+        set_col(r, g_led[i][0], g_led[i][1], g_led[i][2], 255);
+        rrect_u(r, PX(&v, LED_XS[i] - 2.5f), PY(&v, LED_Y + 1.6f), PX(&v, LED_XS[i] + 2.5f), PY(&v, LED_Y - 1.6f), 0.6f * v.k);
+    }
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+
+    /* speaker: angled slats, bottom right */
+    for (int i = 0; i < 6; i++) {
+        float cx = SPK_C[0] + (i - 2.5f) * 3.2f, a = 22 * 3.14159f / 180;
+        float dx = 4.6f * sinf(a), dy = 4.6f * cosf(a);
+        set_col(r, 196, 196, 206, 255);
+        pill(r, PX(&v, cx - dx) + 1, PY(&v, SPK_C[1] - dy) + 1, PX(&v, cx + dx) + 1, PY(&v, SPK_C[1] + dy) + 1, 0.75f * v.k);
+        set_col(r, 108, 110, 124, 255);
+        pill(r, PX(&v, cx - dx), PY(&v, SPK_C[1] - dy), PX(&v, cx + dx), PY(&v, SPK_C[1] + dy), 0.75f * v.k);
+    }
+
+    /* the printed logo, bottom left */
+    shell_logo_draw(r, &v, LOGO_C[0], LOGO_C[1], 30.0f);
+
+    /* D-pad: a cross with a soft edge, lighting up per direction */
+    { float cx = DPAD_C[0], cy = DPAD_C[1], arm = 10.0f, wdt = 3.6f;
+      set_col(r, 206, 208, 218, 255);                                    /* the shallow recess it sits in */
+      rrect_u(r, PX(&v, cx - arm - 2.2f), PY(&v, cy + arm + 2.2f), PX(&v, cx + arm + 2.2f), PY(&v, cy - arm - 2.2f), 5.0f * v.k);
+      set_col(r, 48, 50, 64, 255);
+      rrect_u(r, PX(&v, cx - arm), PY(&v, cy + wdt), PX(&v, cx + arm), PY(&v, cy - wdt), 1.0f * v.k);
+      rrect_u(r, PX(&v, cx - wdt), PY(&v, cy + arm), PX(&v, cx + wdt), PY(&v, cy - arm), 1.0f * v.k);
+      set_col(r, 212, 96, 96, 255);
+      if (held & (1u << MB_LEFT))  rrect_u(r, PX(&v, cx - arm), PY(&v, cy + wdt), PX(&v, cx - wdt), PY(&v, cy - wdt), 1.0f * v.k);
+      if (held & (1u << MB_RIGHT)) rrect_u(r, PX(&v, cx + wdt), PY(&v, cy + wdt), PX(&v, cx + arm), PY(&v, cy - wdt), 1.0f * v.k);
+      if (held & (1u << MB_UP))    rrect_u(r, PX(&v, cx - wdt), PY(&v, cy + arm), PX(&v, cx + wdt), PY(&v, cy + wdt), 1.0f * v.k);
+      if (held & (1u << MB_DOWN))  rrect_u(r, PX(&v, cx - wdt), PY(&v, cy - wdt), PX(&v, cx + wdt), PY(&v, cy - arm), 1.0f * v.k);
+      set_col(r, 96, 98, 112, 255);                                      /* a dimple in the middle */
+      fill_circle(r, PX(&v, cx), PY(&v, cy), 1.6f * v.k); }
+
+    /* the two button pills, then the buttons themselves */
+    set_col(r, 182, 184, 196, 255);
+    pill(r, PX(&v, BTN_P[0][0]), PY(&v, BTN_P[0][1]), PX(&v, BTN_P[1][0]), PY(&v, BTN_P[1][1]), 6.4f * v.k);
+    pill(r, PX(&v, BTN_P[2][0]), PY(&v, BTN_P[2][1]), PX(&v, BTN_P[3][0]), PY(&v, BTN_P[3][1]), 6.4f * v.k);
+    for (int b = 0; b < 4; b++) {
+        int on = (held >> BTN_ID[b]) & 1;
+        float bx = PX(&v, BTN_P[b][0]), by = PY(&v, BTN_P[b][1]), rad = 4.6f * v.k;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        set_col(r, 0, 0, 0, 46); fill_circle(r, bx, by + 0.10f * rad, rad);   /* the shadow in its well */
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+        if (on) set_col(r, 212, 96, 96, 255);
+        else if (b < 2) set_col(r, 186, 126, 214, 255);                       /* X and Y: purple, like the mockup */
+        else set_col(r, 150, 222, 160, 255);                                  /* A and B: green */
+        fill_circle(r, bx, by, rad);
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);                   /* a soft highlight on the upper left */
+        set_col(r, 255, 255, 255, 70); fill_circle(r, bx - rad * 0.28f, by - rad * 0.32f, rad * 0.34f);
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+        SDL_Color wc = {52, 48, 64, 255}; float sc = fmaxf(1.0f, v.k * 0.34f);
+        draw_text(r, bx - text_w(BTN_LABEL[b], sc) / 2, by - 3.5f * sc, sc, BTN_LABEL[b], wc);
+    }
+
+    /* START */
+    { int on = (held >> MB_START) & 1;
+      float sx0 = PX(&v, START_C[0] - 6), sx1 = PX(&v, START_C[0] + 6);
+      float sy0 = PY(&v, START_C[1] + 1.9f), sy1 = PY(&v, START_C[1] - 1.9f);
+      SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+      set_col(r, 0, 0, 0, 40); rrect_u(r, sx0, sy0 + 1, sx1, sy1 + 1, 1.6f * v.k);
+      SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+      set_col(r, on ? 212 : 46, on ? 96 : 48, on ? 96 : 62, 255);
+      rrect_u(r, sx0, sy0, sx1, sy1, 1.6f * v.k);
+      SDL_Color gc = {120, 120, 136, 255}; float sc = fmaxf(1.0f, v.k * 0.24f);
+      draw_text(r, PX(&v, START_C[0]) - text_w("START", sc) / 2, PY(&v, START_C[1] - 2.4f) + 2, sc, "START", gc); }
+    (void)flash_on; (void)fps;
+}
+
+/* ------------------------------------------------------------------ headless mode */
+typedef struct { int a, b; uint32_t mask; } span_t;
+static span_t g_spans[64]; static int g_nspans;
+
+static uint32_t parse_btns(const char *s, int *ok)
+{
+    uint32_t m = 0; *ok = 1;
+    static const struct { const char *n; int b; } names[] = {{"LEFT", MB_LEFT}, {"RIGHT", MB_RIGHT}, {"UP", MB_UP}, {"DOWN", MB_DOWN},
+        {"A", MB_A}, {"B", MB_B}, {"X", MB_X}, {"Y", MB_Y}, {"START", MB_START}};
+    char tok[16]; int n = 0;
+    for (const char *p = s;; p++) {
+        if (*p == '+' || *p == 0) {
+            tok[n] = 0;
+            if (n) { int f = 0; for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) if (!strcasecmp(tok, names[i].n)) { m |= 1u << names[i].b; f = 1; } if (!f && strcmp(tok, "0")) *ok = 0; }
+            n = 0; if (!*p) break;
+        } else if (n < 15) tok[n++] = *p;
+    }
+    return m;
+}
+typedef struct { int a, b, x, y; } tspan_t;
+static tspan_t g_tspans[64]; static int g_ntspans;
+/* "10-20:80,60;30:20,20" = finger down at game pixel (80,60) for frames 10..20, then at (20,20) on frame 30 */
+static int parse_touch_script(const char *s)
+{
+    char *copy = strdup(s); int ok = 1;
+    for (char *seg = strtok(copy, ";"); seg && g_ntspans < 64; seg = strtok(NULL, ";")) {
+        int a, b, x, y;
+        if (sscanf(seg, "%d-%d:%d,%d", &a, &b, &x, &y) != 4) { if (sscanf(seg, "%d:%d,%d", &a, &x, &y) != 3) { ok = 0; break; } b = a; }
+        g_tspans[g_ntspans].a = a; g_tspans[g_ntspans].b = b; g_tspans[g_ntspans].x = x; g_tspans[g_ntspans].y = y; g_ntspans++;
+    }
+    free(copy); return ok;
+}
+static int parse_input_script(const char *s)
+{
+    char *copy = strdup(s); int ok = 1;
+    for (char *seg = strtok(copy, ";"); seg && g_nspans < 64; seg = strtok(NULL, ";")) {
+        char *colon = strchr(seg, ':'); if (!colon) { ok = 0; break; }
+        *colon = 0; int a, b; if (strchr(seg, '-')) { if (sscanf(seg, "%d-%d", &a, &b) != 2) { ok = 0; break; } } else { a = b = atoi(seg); }
+        int bok; uint32_t m = parse_btns(colon + 1, &bok); if (!bok) { ok = 0; break; }
+        g_spans[g_nspans].a = a; g_spans[g_nspans].b = b; g_spans[g_nspans].mask = m; g_nspans++;
+    }
+    free(copy); return ok;
+}
+static void write_png_scaled(const char *path, int scale)
+{
+    static uint8_t frame[MB_SCREEN_W * MB_SCREEN_H][3];
+    compose_rgb(frame, 100);
+    int w = MB_SCREEN_W * scale, h = MB_SCREEN_H * scale; uint8_t *rgb = malloc((size_t)w * h * 3);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const uint8_t *c = frame[(y / scale) * MB_SCREEN_W + x / scale]; uint8_t *o = rgb + ((size_t)y * w + x) * 3; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; }
+    stbi_write_png(path, w, h, 3, rgb, w * 3); free(rgb);
+}
+static void wav_header(FILE *f, uint32_t nsamples)
+{
+    uint32_t data = nsamples * 2, riff = 36 + data, rate = MB_AUDIO_RATE, byterate = rate * 2; uint16_t fmt = 1, ch = 1, align = 2, bits = 16; uint32_t sixteen = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&sixteen, 4, 1, f); fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f);
+    fwrite(&rate, 4, 1, f); fwrite(&byterate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f);
+}
+
+static uint32_t g_last_held;
+static void write_ui_png(const char *path, int scale, int show_device)
+{
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    int w = (int)lround((scale * 160.0 / 57.6) * 146.0), h = (int)lround((scale * 160.0 / 57.6) * 74.0);
+    if (!show_device) { w = 160 * scale; h = 120 * scale; }
+    SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *ren = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
+    if (!ren) { fprintf(stderr, "ui png: %s\n", SDL_GetError()); return; }
+    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, MB_SCREEN_W, MB_SCREEN_H);
+    fill_frame();
+    SDL_UpdateTexture(tex, NULL, g_argb, MB_SCREEN_W * 4);
+    render_device(ren, tex, w, h, g_last_held, show_device, 0, 0);
+    uint8_t *rgb = malloc((size_t)w * h * 3);
+    uint8_t *px = malloc((size_t)w * h * 4);
+    SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, px, w * 4);
+    for (int i = 0; i < w * h; i++) { uint32_t v = ((uint32_t *)px)[i]; rgb[i * 3] = (uint8_t)(v >> 16); rgb[i * 3 + 1] = (uint8_t)(v >> 8); rgb[i * 3 + 2] = (uint8_t)v; }
+    stbi_write_png(path, w, h, 3, rgb, w * 3);
+    free(rgb); free(px); SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_FreeSurface(surf);
+}
+
+static int run_headless(int frames, const char *png_out, const char *wav_out, int png_scale, const char *ui_png, int ui_scale, int screen_only)
+{
+    FILE *wav = NULL; if (wav_out) { wav = fopen(wav_out, "wb"); if (!wav) { fprintf(stderr, "cannot write %s\n", wav_out); return 2; } wav_header(wav, 0); }
+    uint32_t nsamp = 0; int16_t abuf[MB_AUDIO_RATE / 30 + 8];
+    for (int f = 0; f < frames; f++) {
+        uint32_t m = 0; for (int i = 0; i < g_nspans; i++) if (f >= g_spans[i].a && f <= g_spans[i].b) m |= g_spans[i].mask;
+        { int td = 0, tx = 0, ty = 0; for (int i = 0; i < g_ntspans; i++) if (f >= g_tspans[i].a && f <= g_tspans[i].b) { td = 1; tx = g_tspans[i].x; ty = g_tspans[i].y; }
+          mb_set_touch(g_mb, td, tx, ty); }
+        mb_set_stereo(g_mb, g_set_3d);
+        mb_tick(g_mb, m); g_last_held = m;
+        if (g_home && g_launch_req >= 0) { char lm[300]; do_launch(g_launch_req, lm, sizeof lm); }
+        if (wav) { int n = MB_AUDIO_RATE / mb_fps(g_mb); mb_audio_render(g_mb, abuf, n); fwrite(abuf, 2, (size_t)n, wav); nsamp += (uint32_t)n; }
+    }
+    if (wav) { fseek(wav, 0, SEEK_SET); wav_header(wav, nsamp); fclose(wav); }
+    if (png_out) write_png_scaled(png_out, png_scale);
+    if (ui_png) write_ui_png(ui_png, ui_scale, !screen_only);
+    printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
+           mb_state(g_mb) == MB_STATE_RUNNING ? "running" : mb_state(g_mb) == MB_STATE_ERROR ? "ERROR" : "empty",
+           mb_hash32(mb_pixels(g_mb), MB_SCREEN_W * MB_SCREEN_H), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_cart_id(g_mb));
+    if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), MB_SCREEN_W * MB_SCREEN_H));
+    if (mb_state(g_mb) == MB_STATE_ERROR) printf("error: %s\n", mb_error(g_mb));
+    return mb_state(g_mb) == MB_STATE_ERROR ? 1 : 0;
+}
+
+/* ------------------------------------------------------------------ main */
+static void usage(void)
+{
+    printf("Moonboy emulator %s\n"
+           "usage: moonboy-emu [options] [cart-folder | cart.mbc]\n"
+           "  (no cart)             start at the home screen\n"
+           "  --pack <out.mbc>      pack the cart folder into a .mbc file and exit\n"
+           "  --scale N             start window at screen scale N (default 2 = the real 320x240 panel)\n"
+           "  --fullscreen          start fullscreen, screen only (for a Steam Deck or a handheld PC)\n"
+           "  --screen-only         start with only the game screen (F2 toggles)\n"
+           "  --no-audio            disable sound\n"
+           "  --watch               reload automatically when the cart folder changes\n"
+           "  --quiet               hide print() output\n"
+           "  --3d                  switch the 3D (anaglyph) setting on for this run (F3 toggles it and saves it)\n"
+           "headless (no window; for tests and screenshots):\n"
+           "  --info                 show title, author, id, icon and save key of a cart folder or .mbc\n"
+           "  --home [--carts-dir DIR] [--system-dir DIR] [--battery MV]   start at the home screen (default when no cart is given)\n"
+           "  --headless --frames N [--input \"10-20:A+RIGHT;30:START\"] [--touch \"10-20:80,60\"] [--png out.png] [--png-scale 4] [--ui-png out.png] [--wav out.wav] [--save-dir dir]\n"
+           "keys: arrows = D-pad, Z=A, X=B, A=X, S=Y, Enter=START, F5=restart/reload, F2=screen only, F3=3D on/off, F9=screenshot,\n"
+           "      F2=show/hide the shell, F11=fullscreen (screen only), Tab=fast forward, Esc=menu/quit\n", MB_VERSION_STR);
+}
+
+int main(int argc, char **argv)
+{
+    int info = 0;
+    const char *cart = NULL, *pack_out = NULL, *png_out = NULL, *wav_out = NULL, *input_script = NULL, *touch_script = NULL, *save_dir = NULL, *ui_png = NULL; int want_home = 0;
+    int force_3d = 0, scale = 2, fullscreen = 0, screen_only = 0, no_audio = 0, watch = 0, headless = 0, frames = 60, png_scale = 4;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+#define NEXT (i + 1 < argc ? argv[++i] : (usage(), exit(2), (char *)0))
+        if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; }
+        else if (!strcmp(a, "--pack")) pack_out = NEXT;
+        else if (!strcmp(a, "--info")) info = 1;
+        else if (!strcmp(a, "--scale")) scale = atoi(NEXT);
+        else if (!strcmp(a, "--fullscreen")) fullscreen = 1;
+        else if (!strcmp(a, "--screen-only")) screen_only = 1;
+        else if (!strcmp(a, "--no-audio")) no_audio = 1;
+        else if (!strcmp(a, "--watch")) watch = 1;
+        else if (!strcmp(a, "--quiet")) g_verbose = 0;
+        else if (!strcmp(a, "--3d")) force_3d = 1;
+        else if (!strcmp(a, "--headless")) headless = 1;
+        else if (!strcmp(a, "--frames")) frames = atoi(NEXT);
+        else if (!strcmp(a, "--input")) input_script = NEXT;
+        else if (!strcmp(a, "--touch")) touch_script = NEXT;
+        else if (!strcmp(a, "--png")) png_out = NEXT;
+        else if (!strcmp(a, "--png-scale")) png_scale = atoi(NEXT);
+        else if (!strcmp(a, "--wav")) wav_out = NEXT;
+        else if (!strcmp(a, "--ui-png")) ui_png = NEXT;
+        else if (!strcmp(a, "--save-dir")) save_dir = NEXT;
+        else if (!strcmp(a, "--carts-dir")) g_carts_dir = NEXT;
+        else if (!strcmp(a, "--system-dir")) g_system_dir = NEXT;
+        else if (!strcmp(a, "--home")) want_home = 1;
+        else if (!strcmp(a, "--battery")) g_fake_batt_mv = atoi(NEXT);
+        else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(); return 2; }
+        else cart = a;
+    }
+    if (scale < 1) scale = 1;
+    if (png_scale < 1) png_scale = 1;
+    if (info) {                                   /* moonboy-emu --info folder-or-.mbc : what the console will show for this cart */
+        if (!cart) { fprintf(stderr, "--info needs a cart folder or .mbc file\n"); return 2; }
+        uint8_t *b = NULL; size_t n = 0; char msg[512] = "";
+        if (mb_is_dir(cart)) { if (mb_pack_dir(cart, &b, &n, msg, sizeof msg) != 0) { fprintf(stderr, "pack failed: %s\n", msg); return 1; } }
+        else { b = mb_read_file(cart, &n); if (!b) { fprintf(stderr, "cannot read %s\n", cart); return 1; } }
+        mb_meta_t *m = calloc(1, sizeof *m);
+        if (mb_cart_meta_blob(b, n, m) != 0) { fprintf(stderr, "%s is not a Moonboy cart\n", cart); return 1; }
+        printf("title:       %s\nauthor:      %s\nversion:     %s\ndescription: %s\n", m->title, m->author, m->version, m->description);
+        printf("id:          %s\nsave key:    %s (%08x)\nicon:        %s\nsize:        %zu bytes\n", m->has_id ? m->id : "(none)",
+               m->has_id ? "from id" : "from the whole cart file", m->has_id ? m->save_id : mb_hash32(b, n), m->has_icon ? "yes, 24x24" : "no", n);
+        if (msg[0]) printf("\npacker messages:\n%s\n", msg);
+        return 0;
+    }
+    if (pack_out) {
+        if (!cart || !mb_is_dir(cart)) { fprintf(stderr, "--pack needs a cart folder\n"); return 2; }
+        uint8_t *b; size_t n; char msg[512];
+        if (mb_pack_dir(cart, &b, &n, msg, sizeof msg) != 0) { fprintf(stderr, "pack failed: %s\n", msg); return 1; }
+        if (msg[0]) fprintf(stderr, "%s\n", msg);
+        FILE *f = fopen(pack_out, "wb"); if (!f) { fprintf(stderr, "cannot write %s\n", pack_out); return 1; }
+        fwrite(b, 1, n, f); fclose(f); printf("packed %s -> %s (%zu bytes)\n", cart, pack_out, n); free(b); return 0;
+    }
+#ifdef SDL_MAIN_HANDLED
+    SDL_SetMainReady();
+#endif
+    if (headless) {
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+        if (ui_png) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+        if (SDL_Init(SDL_INIT_TIMER | (ui_png ? SDL_INIT_VIDEO : 0)) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 2; }
+    } else if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 2;
+    }
+    if (save_dir) snprintf(g_pref_dir, sizeof g_pref_dir, "%s/", save_dir);
+    else { char *p = SDL_GetPrefPath("WildNatureGames", "Moonboy"); snprintf(g_pref_dir, sizeof g_pref_dir, "%s", p ? p : "./"); if (p) SDL_free(p); }
+    g_audio_mutex = SDL_CreateMutex();
+
+    mb_host_t host = {0};
+    host.millis = h_millis; host.log = h_log; host.led_write = h_led; host.save_read = h_save_read; host.save_write = h_save_write;
+    host.audio_lock = h_lock; host.audio_unlock = h_unlock;
+    g_mb = mb_new(&host);
+    if (!g_mb) { fprintf(stderr, "out of memory\n"); return 2; }
+
+    char msg[512] = {0};
+    if (cart) {
+        if (load_cart(cart, msg, sizeof msg) != 0) { fprintf(stderr, "cannot start cart: %s\n", msg); return 2; }
+    } else if (headless && !want_home) { fprintf(stderr, "--headless needs a cart (or --home)\n"); return 2; }
+    settings_load();
+    if (force_3d) g_set_3d = 1;
+    if (!cart) {                                     /* no cart given: the console starts at its home screen */
+        g_have_menu = 1;
+        if (enter_home(msg, sizeof msg) != 0) {
+            fprintf(stderr, "%s\n", msg);
+            if (headless) return 2;
+            g_in_menu = 1; scan_carts();             /* plain list so the emulator is still usable */
+        }
+    }
+    if (headless) {
+        if (touch_script && !parse_touch_script(touch_script)) { fprintf(stderr, "bad --touch script (example: \"10-20:80,60;30:20,20\")\n"); return 2; }
+        if (input_script && !parse_input_script(input_script)) { fprintf(stderr, "bad --input script (example: \"10-20:A+RIGHT;30:START\")\n"); return 2; }
+        return run_headless(frames, png_out, wav_out, png_scale, ui_png, scale, screen_only);
+    }
+
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    int ww = (int)lround((scale * 160.0 / 57.6) * 146.0), wh = (int)lround((scale * 160.0 / 57.6) * 74.0);
+    SDL_Window *win = SDL_CreateWindow("Moonboy", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+                                       SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!win) { fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError()); return 2; }
+    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    if (!ren) { fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError()); return 2; }
+    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, MB_SCREEN_W, MB_SCREEN_H);
+    if (fullscreen) { SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP); screen_only = 1; }
+
+    SDL_AudioDeviceID adev = 0;
+    if (!no_audio) {
+        SDL_AudioSpec want; SDL_zero(want); want.freq = MB_AUDIO_RATE; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+        want.callback = audio_cb; want.userdata = g_mb;
+        SDL_AudioSpec have; adev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+        if (adev && have.freq == MB_AUDIO_RATE && have.channels == 1 && have.format == AUDIO_S16SYS) SDL_PauseAudioDevice(adev, 0);
+        else { if (adev) SDL_CloseAudioDevice(adev); adev = 0; fprintf(stderr, "audio unavailable (%s); continuing without sound\n", SDL_GetError()); }
+    }
+
+    int show_device = !screen_only, was_showing_device = !screen_only, running = 1, fast = 0;
+    Uint64 freq = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter(); double acc = 0;
+    Uint32 last_watch = SDL_GetTicks(); int shot_n = 0;
+    char title[800]; Uint32 last_title = 0; int frames_in_sec = 0; float fps_shown = 0; Uint32 fps_t0 = SDL_GetTicks();
+    for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { g_ctrl = SDL_GameControllerOpen(i); break; }
+
+    while (running) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            int w, h; SDL_GetRendererOutputSize(ren, &w, &h);
+            switch (e.type) {
+            case SDL_QUIT: running = 0; break;
+            case SDL_KEYDOWN: case SDL_KEYUP: {
+                int down = e.type == SDL_KEYDOWN;
+                uint32_t b = key_bit(e.key.keysym.sym);
+                if (b) { if (down) g_keys |= b; else g_keys &= ~b; }
+                if (!down) break;
+                SDL_Keycode k = e.key.keysym.sym;
+                if (g_in_menu) {
+                    if (k == SDLK_UP && g_menu_sel > 0) g_menu_sel--;
+                    if (k == SDLK_DOWN && g_menu_sel < g_nentries - 1) g_menu_sel++;
+                    if ((k == SDLK_z || k == SDLK_RETURN) && g_nentries) { if (load_cart(g_entries[g_menu_sel].path, msg, sizeof msg) == 0) { g_in_menu = 0; msg[0] = 0; g_keys = 0; } }
+                }
+                if (k == SDLK_F5 && !g_in_menu && g_blob) { if (g_cart_is_dir) { if (load_cart(g_cart_path, msg, sizeof msg) != 0) fprintf(stderr, "%s\n", msg); } else mb_reset(g_mb); }
+                if (k == SDLK_F2) show_device = !show_device;
+                if (k == SDLK_F3) { g_set_3d = !g_set_3d; settings_save(); printf("3D %s\n", g_set_3d ? "on" : "off"); }
+                if (k == SDLK_F11 || (k == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT))) {
+                    /* Fullscreen shows the Moonboy screen alone, filling the display: that is what a handheld
+                     * like a Steam Deck wants. F2 brings the shell back if you want it there too. */
+                    Uint32 fl = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+                    SDL_SetWindowFullscreen(win, fl ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                    if (!fl) { was_showing_device = show_device; show_device = 0; }
+                    else show_device = was_showing_device;
+                }
+                if (k == SDLK_F9) { char p[64]; snprintf(p, sizeof p, "moonboy-%03d.png", shot_n++); write_png_scaled(p, 4); printf("saved %s\n", p); }
+                if (k == SDLK_TAB) fast = 1;
+                if (k == SDLK_ESCAPE || k == SDLK_AC_BACK) {
+                    if (g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
+                    else running = 0;                       /* at the home screen (or the plain list), Esc/Back leaves the emulator */
+                }
+                break; }
+            case SDL_CONTROLLERDEVICEADDED: if (!g_ctrl) g_ctrl = SDL_GameControllerOpen(e.cdevice.which); break;
+            case SDL_CONTROLLERDEVICEREMOVED: if (g_ctrl && e.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_ctrl))) { SDL_GameControllerClose(g_ctrl); g_ctrl = NULL; } break;
+            case SDL_FINGERDOWN: touch_set((long)e.tfinger.fingerId, 1, e.tfinger.x * w, e.tfinger.y * h); break;
+            case SDL_FINGERMOTION: touch_set((long)e.tfinger.fingerId, 1, e.tfinger.x * w, e.tfinger.y * h); break;
+            case SDL_FINGERUP: touch_set((long)e.tfinger.fingerId, 0, 0, 0); break;
+            case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: if (e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT) {
+                int sx, sy; SDL_GetWindowSize(win, &sx, &sy); touch_set(-2, e.type == SDL_MOUSEBUTTONDOWN, e.button.x * (float)w / sx, e.button.y * (float)h / sy); } break;
+            case SDL_MOUSEMOTION: if (e.motion.which != SDL_TOUCH_MOUSEID && (e.motion.state & SDL_BUTTON_LMASK)) {
+                int sx, sy; SDL_GetWindowSize(win, &sx, &sy); touch_set(-2, 1, e.motion.x * (float)w / sx, e.motion.y * (float)h / sy); } break;
+            }
+            if (e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_TAB) fast = 0;
+        }
+        if (!running) break;
+        int w, h; SDL_GetRendererOutputSize(ren, &w, &h);
+        pad_update();
+        view_t vw = compute_view(w, h); int menu_hit; uint32_t tm = show_device ? touch_mask(&vw, &menu_hit) : (menu_hit = 0);
+        static int menu_was = 0;
+        if (menu_hit && !menu_was && g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
+        menu_was = menu_hit;
+        uint32_t held = g_keys | g_pad | tm;
+        { /* X + Y + START held for 1.5 s returns to the home screen, like the real console */
+            static Uint32 chord_t0 = 0; const uint32_t chord = (1u << MB_X) | (1u << MB_Y) | (1u << MB_START);
+            if ((held & chord) == chord && g_have_menu && !g_in_menu && !g_home) {
+                if (!chord_t0) chord_t0 = SDL_GetTicks();
+                else if (SDL_GetTicks() - chord_t0 >= 1500) { chord_t0 = 0; go_home(msg, sizeof msg); held = 0; }
+            } else chord_t0 = 0;
+        }
+        int tx = 0, ty = 0, scr_touch = touch_on_screen(w, h, show_device, &tx, &ty);
+        static uint32_t prev_menu_held = 0; uint32_t menu_press = held & ~prev_menu_held; prev_menu_held = held;
+        if (g_in_menu) {
+            if (menu_press & (1u << MB_UP) && g_menu_sel > 0) g_menu_sel--;
+            if (menu_press & (1u << MB_DOWN) && g_menu_sel < g_nentries - 1) g_menu_sel++;
+            if ((menu_press & ((1u << MB_A) | (1u << MB_START))) && g_nentries) { if (load_cart(g_entries[g_menu_sel].path, msg, sizeof msg) == 0) { g_in_menu = 0; msg[0] = 0; } }
+        }
+        /* fixed-timestep game loop */
+        Uint64 now = SDL_GetPerformanceCounter(); acc += (double)(now - last) / (double)freq; last = now;
+        double step = 1.0 / (double)mb_fps(g_mb) / (fast ? 4.0 : 1.0);
+        if (acc > 0.25) acc = 0.25;
+        int ticks = 0;
+        while (acc >= step && ticks < 8) {
+            if (!g_in_menu) {
+                mb_set_touch(g_mb, scr_touch, tx, ty); mb_set_stereo(g_mb, g_set_3d); mb_tick(g_mb, held);
+                if (g_home && g_launch_req >= 0) { do_launch(g_launch_req, msg, sizeof msg); g_keys = 0; g_in_menu = !g_home && mb_state(g_mb) == MB_STATE_EMPTY; }
+            }
+            acc -= step; ticks++; frames_in_sec++;
+        }
+        if (watch && g_cart_is_dir && !g_in_menu && SDL_GetTicks() - last_watch > 400) {
+            last_watch = SDL_GetTicks();
+            uint8_t *nb; size_t nl; char m2[512];
+            if (mb_pack_dir(g_cart_path, &nb, &nl, m2, sizeof m2) == 0) {
+                if (mb_hash32(nb, nl) != mb_cart_id(g_mb)) { free(nb); if (load_cart(g_cart_path, m2, sizeof m2) == 0) fprintf(stderr, "[reloaded %s]\n", g_cart_path); }
+                else free(nb);
+            }
+        }
+        if (g_in_menu) draw_menu(msg); else fill_frame();
+        SDL_UpdateTexture(tex, NULL, g_argb, MB_SCREEN_W * 4);
+        render_device(ren, tex, w, h, held, show_device, 0, fps_shown);
+        SDL_RenderPresent(ren);
+        if (SDL_GetTicks() - fps_t0 >= 1000) { fps_shown = frames_in_sec * 1000.0f / (SDL_GetTicks() - fps_t0); frames_in_sec = 0; fps_t0 = SDL_GetTicks(); }
+        if (SDL_GetTicks() - last_title > 500) {
+            last_title = SDL_GetTicks();
+            snprintf(title, sizeof title, "Moonboy%s%s  |  %s  |  %.0f fps  |  Lua %zu KB",
+                     g_in_menu ? " launcher" : (g_home ? " home" : " - "), g_in_menu ? "" : (g_cart_path[0] ? g_cart_path + (strlen(g_cart_path) > 200 ? strlen(g_cart_path) - 200 : 0) : ""),
+                     mb_state(g_mb) == MB_STATE_ERROR && !g_in_menu ? "ERROR (A to restart)" : "running", fps_shown, mb_lua_mem_used(g_mb) / 1024);
+            SDL_SetWindowTitle(win, title);
+        }
+        SDL_Delay(1);
+    }
+    if (adev) SDL_CloseAudioDevice(adev);
+    if (g_ctrl) SDL_GameControllerClose(g_ctrl);
+    SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
+    mb_free(g_mb); free(g_blob);
+    SDL_Quit();
+    return 0;
+}

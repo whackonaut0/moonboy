@@ -1,0 +1,13 @@
+build/
+build-*/
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+android/app/jni/SDL/
+android/app/build/
+android/.gradle/
+android/local.properties
+android/app/src/main/assets/carts/
+*.pdb

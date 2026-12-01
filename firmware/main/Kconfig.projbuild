@@ -1,0 +1,98 @@
+menu "Moonboy"
+
+    choice MB_LCD_ORIENTATION
+        prompt "LCD orientation (landscape)"
+        default MB_LCD_ORIENTATION_A
+        help
+            The panel is a portrait 240x320 ST7789. Landscape needs one of two rotations (they differ by 180 degrees).
+            Which one is "up" depends on how the board sits in the shell. UNVERIFIED: run the DIAGNOSTICS cart on the
+            real board. If the word TOP is at the bottom or the text is upside down, choose the other one.
+
+        config MB_LCD_ORIENTATION_A
+            bool "A (swap XY, mirror X)"
+        config MB_LCD_ORIENTATION_B
+            bool "B (swap XY, mirror Y)"
+    endchoice
+
+    config MB_LCD_SWAP_BYTES
+        bool "Swap RGB565 bytes before sending to the panel"
+        default y
+        help
+            An SPI ST7789 expects the high byte of each pixel first. UNVERIFIED on this board: the DIAGNOSTICS cart shows
+            red, green, blue and white bars. If the colours are wrong (for example greenish noise), toggle this.
+
+    choice MB_I2S_DATA_PINS
+        prompt "Audio data line (GPIO2 / GPIO20)"
+        default MB_I2S_PINS_WAVESHARE_CODE
+        help
+            OPEN QUESTION. Waveshare's example code sends audio out on GPIO2 and reads the microphone on GPIO20. The
+            official schematic names GPIO2 "I2S_ASDOUT" (the codec's output) and GPIO20 "I2S_DSDIN" (the codec's input),
+            which is the opposite. The default follows Waveshare's working code. If a cart plays no sound on the real
+            board, try the other choice.
+
+        config MB_I2S_PINS_WAVESHARE_CODE
+            bool "Audio out on GPIO2 (Waveshare example code)"
+        config MB_I2S_PINS_SCHEMATIC
+            bool "Audio out on GPIO20 (schematic net names)"
+    endchoice
+
+    config MB_TOUCH_MIRROR_X
+        int "Touch: mirror the landscape X axis (0 or 1)"
+        default 1 if MB_LCD_ORIENTATION_A
+        default 0
+        range 0 1
+        help
+            UNVERIFIED. The touch panel reports in the panel's native portrait frame. Landscape X is taken from the native
+            Y axis. The default follows the display rotation choice above (derived from the ST7789 scan flags, not
+            confirmed on this board). Run the DIAGNOSTICS cart and touch the corners: the dot must be under your finger.
+
+    config MB_TOUCH_MIRROR_Y
+        int "Touch: mirror the landscape Y axis (0 or 1)"
+        default 1 if MB_LCD_ORIENTATION_B
+        default 0
+        range 0 1
+        help
+            UNVERIFIED, see the X setting above.
+
+    config MB_AUDIO_VOLUME
+        int "Codec output volume (0..100)"
+        default 60
+        range 0 100
+        help
+            PROPOSED default. Not tuned against the real speaker.
+
+    config MB_BACKLIGHT_PERCENT
+        int "Backlight brightness (0..100)"
+        default 100
+        range 0 100
+
+    config MB_LED_BRIGHTNESS_CAP
+        int "LED brightness cap (0..255)"
+        default 128
+        range 0 255
+        help
+            PROPOSED: about 50 percent, as in the working document (LED chain current limit). The LED bar is not part
+            of the Waveshare board.
+
+    config MB_LED_MIN_BATT_MV
+        int "Battery voltage below which the LEDs switch off (mV)"
+        default 3500
+        range 3000 4200
+        help
+            PROPOSED value, to be set after the bench tests in the working document.
+
+    config MB_I2C_FREQ_HZ
+        int "I2C clock (Hz)"
+        default 400000
+        help
+            Waveshare's BSP uses 400 kHz on this bus.
+
+    config MB_CART_MAX_KB
+        int "Largest cart that is loaded from the SD card into RAM (KB)"
+        default 128
+        range 16 512
+        help
+            PROPOSED. The ESP32-C6 has 512 KB of RAM in total and no PSRAM. Carts built into the firmware image are not
+            copied to RAM and are not limited by this. The right value has to be measured on the real board.
+
+endmenu

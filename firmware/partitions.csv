@@ -1,0 +1,5 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Sized to fit an 8 MB flash chip. The board may carry 8 MB or 16 MB (open question O-8); an 8 MB layout works on both.
+nvs,      data, nvs,     0x9000,  0x10000,
+phy_init, data, phy,     0x19000, 0x1000,
+factory,  app,  factory, 0x20000, 0x300000,

@@ -1,0 +1,64 @@
+cmake_minimum_required(VERSION 3.16)
+project(moonboy C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(MB_BUILD_EMU   "Build the SDL2 emulator"        ON)
+option(MB_BUILD_TESTS "Build the core test-suite"      ON)
+option(MB_SANITIZE    "Build with ASan + UBSan (Linux/macOS)" OFF)
+
+# ---- Lua 5.4.8 (vendored, 32-bit int/float so every platform computes identically) ----
+file(GLOB LUA_SRC ${CMAKE_SOURCE_DIR}/third_party/lua-5.4.8/*.c)
+add_library(mb_lua STATIC ${LUA_SRC})
+target_include_directories(mb_lua PUBLIC ${CMAKE_SOURCE_DIR}/third_party/lua-5.4.8)
+target_compile_options(mb_lua PRIVATE -w)
+
+# ---- portable core (also compiled into the ESP32 firmware) ----
+add_library(mb_core STATIC
+  core/mb_core.c core/mb_gfx.c core/mb_palettes.c core/mb_fonts.c core/mb_audio.c core/mb_soundbank.c core/mb_cart.c core/mb_lua.c)
+target_include_directories(mb_core PUBLIC core)
+target_link_libraries(mb_core PUBLIC mb_lua)
+if(NOT MSVC)
+  target_compile_options(mb_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  target_link_libraries(mb_core PUBLIC m)
+endif()
+
+# ---- host tools (packer; not part of the firmware) ----
+add_library(mb_host STATIC host/mb_pack.c host/mb_sound.c)
+target_include_directories(mb_host PUBLIC host core ${CMAKE_SOURCE_DIR}/third_party/stb)
+target_link_libraries(mb_host PUBLIC mb_core)
+if(NOT MSVC)
+  target_compile_options(mb_host PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+if(MB_SANITIZE AND NOT MSVC)
+  foreach(t mb_lua mb_core mb_host)
+    target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+  endforeach()
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+# ---- firmware helpers that have no hardware dependency (compiled here only so they can be tested on a PC) ----
+add_library(mb_fw_pure STATIC firmware/main/mb_fw_pure.c)
+target_include_directories(mb_fw_pure PUBLIC firmware/main core)
+target_link_libraries(mb_fw_pure PUBLIC mb_core)
+if(NOT MSVC)
+  target_compile_options(mb_fw_pure PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+if(MB_BUILD_TESTS)
+  enable_testing()
+  add_executable(mb_tests tests/test_core.c)
+  target_link_libraries(mb_tests PRIVATE mb_host)
+  add_test(NAME core COMMAND mb_tests)
+  add_executable(mb_fw_tests tests/test_fw_pure.c)
+  target_link_libraries(mb_fw_tests PRIVATE mb_fw_pure)
+  add_test(NAME firmware_helpers COMMAND mb_fw_tests)
+endif()
+
+if(MB_BUILD_EMU)
+  add_subdirectory(emu)
+endif()

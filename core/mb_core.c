@@ -1,0 +1,196 @@
+/* Moonboy core: cart lifecycle and per-frame loop. */
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include "mb_internal.h"
+
+int mb_lua_run_main(mb_t *mb);
+
+mb_t *mb_new(const mb_host_t *host)
+{
+    mb_t *mb = calloc(1, sizeof *mb);
+    if (!mb) return NULL;
+    if (host) mb->host = *host;
+    mb->fps = MB_FPS_DEFAULT;
+    mb_gfx_reset(mb);
+    mb_audio_reset(mb);
+    return mb;
+}
+
+void mb_free(mb_t *mb)
+{
+    if (!mb) return;
+    mb_lua_stop(mb);
+    free(mb);
+}
+
+static void set_error(mb_t *mb, const char *msg)
+{
+    snprintf(mb->err, sizeof mb->err, "%s", msg);
+    mb->state = MB_STATE_ERROR;
+}
+
+static void enter_error_state(mb_t *mb)
+{
+    mb->state = MB_STATE_ERROR;
+    if (mb->host.audio_lock) mb->host.audio_lock(mb->host.user);
+    mb_audio_silence(mb, -1);
+    mb_music_stop(mb, 0);
+    if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
+    memset(mb->led, 0, sizeof mb->led); mb->led_dirty = true;
+}
+
+static void flush_leds(mb_t *mb)
+{
+    if (mb->led_dirty && mb->host.led_write) mb->host.led_write(mb->host.user, mb->led);
+    mb->led_dirty = false;
+}
+
+/* (Re)start the cart from its image: reset every piece of state, load assets, run main.lua and _init. */
+void mb_reset(mb_t *mb)
+{
+    if (!mb->cart) return;
+    mb_lua_stop(mb);
+    mb_gfx_reset(mb);
+    if (mb->host.audio_lock) mb->host.audio_lock(mb->host.user);
+    mb_audio_reset(mb);
+    if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
+    memset(mb->fb, 0, sizeof mb->fb);
+    memset(mb->fbr, 0, sizeof mb->fbr);
+    memset(mb->sheet, 0, sizeof mb->sheet);
+    memset(mb->map, 0, sizeof mb->map);
+    memset(mb->mappal, 0, sizeof mb->mappal);
+    memset(mb->flags, 0, sizeof mb->flags);
+    memset(mb->led, 0, sizeof mb->led); mb->led_dirty = true;
+    mb->frame = 0; mb->fps = MB_FPS_DEFAULT; mb->btn = mb->btn_prev = mb->btn_pressed = 0;
+    mb->t_down = mb->t_pressed = mb->t_released = false; mb->t_x = mb->t_y = 0;
+    mb->rng = mb->cart_id ? mb->cart_id : 1;
+    mb->err[0] = 0;
+
+    const mb_file_t *f;
+    char aerr[160];
+    if (mb_cart_find(mb, "palette.bin")) {
+        set_error(mb, "this cart carries its own palette (palette.bin). Moonboy carts cannot define colours any more: every cart uses the console's 45 palettes. Repack it with the current SDK.");
+        enter_error_state(mb); return;
+    }
+    mb_audio_attach_banks(mb);
+    if ((f = mb_cart_find(mb, "sheet.bin"))) {
+        if (f->len != (MB_SHEET_W * MB_SHEET_H) / 2) {
+            snprintf(aerr, sizeof aerr, "sheet.bin is %u bytes, expected %d", (unsigned)f->len, (MB_SHEET_W * MB_SHEET_H) / 2);
+            set_error(mb, aerr); enter_error_state(mb); return;
+        }
+        for (uint32_t i = 0; i < f->len; i++) {            /* 4 bits per pixel, high nibble = left pixel; 0 = transparent, 1..5 = shade */
+            int hi = f->data[i] >> 4, lo = f->data[i] & 15;
+            if (hi > MB_PAL_COLORS || lo > MB_PAL_COLORS) {
+                snprintf(aerr, sizeof aerr, "sheet.bin pixel %u holds %d: a sprite pixel must be 0 (see-through) or a shade 1..%d",
+                         (unsigned)(i * 2 + (hi > MB_PAL_COLORS ? 0 : 1)), hi > MB_PAL_COLORS ? hi : lo, MB_PAL_COLORS);
+                set_error(mb, aerr); enter_error_state(mb); return;
+            }
+            mb->sheet[i * 2] = (uint8_t)hi; mb->sheet[i * 2 + 1] = (uint8_t)lo;
+        }
+    }
+    if ((f = mb_cart_find(mb, "map.bin"))) {                /* 4096 tile numbers, then 4096 palette numbers */
+        if (f->len != 2 * MB_MAP_CELLS) {
+            snprintf(aerr, sizeof aerr, "map.bin is %u bytes, expected %d (tiles, then a palette for every cell)", (unsigned)f->len, 2 * MB_MAP_CELLS);
+            set_error(mb, aerr); enter_error_state(mb); return;
+        }
+        for (int i = 0; i < MB_MAP_CELLS; i++) {
+            if (f->data[MB_MAP_CELLS + i] >= MB_NUM_PALETTES) {
+                snprintf(aerr, sizeof aerr, "map.bin cell %d uses palette %d: the console has palettes 0..%d", i, f->data[MB_MAP_CELLS + i], MB_NUM_PALETTES - 1);
+                set_error(mb, aerr); enter_error_state(mb); return;
+            }
+        }
+        memcpy(mb->map, f->data, MB_MAP_CELLS);
+        memcpy(mb->mappal, f->data + MB_MAP_CELLS, MB_MAP_CELLS);
+    }
+    if ((f = mb_cart_find(mb, "flags.bin"))) {
+        if (f->len != MB_NUM_SPRITES) {
+            snprintf(aerr, sizeof aerr, "flags.bin is %u bytes, expected %d", (unsigned)f->len, MB_NUM_SPRITES);
+            set_error(mb, aerr); enter_error_state(mb); return;
+        }
+        memcpy(mb->flags, f->data, f->len);
+    }
+
+    char err[160];
+    if (mb_lua_start(mb, err, sizeof err) != 0) { set_error(mb, err); enter_error_state(mb); return; }
+    mb->state = MB_STATE_RUNNING;
+    if (mb_lua_run_main(mb) != 0) { enter_error_state(mb); return; }
+    if (!mb_lua_has(mb, "_update") && !mb_lua_has(mb, "_draw")) {
+        set_error(mb, "main.lua must define function _update() and/or function _draw()");
+        enter_error_state(mb);
+        return;
+    }
+    if (mb_lua_call(mb, "_init") < 0) enter_error_state(mb);
+}
+
+int mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t errsz)
+{
+    mb_lua_stop(mb);
+    mb->state = MB_STATE_EMPTY;
+    mb->cart = blob; mb->cart_len = len;
+    if (mb_cart_parse(mb, err, errsz) != 0) { mb->cart = NULL; mb->cart_len = 0; mb->nfiles = 0; return -1; }
+    mb->cart_id = mb_hash32(blob, len);
+    { mb_meta_t *m = malloc(sizeof *m);                        /* saves follow the cart's id when it has one */
+      mb->save_id = mb->cart_id;
+      if (m) { if (mb_cart_meta_blob(blob, len, m) == 0 && m->has_id) mb->save_id = m->save_id; free(m); } }
+    mb_reset(mb);
+    return 0;
+}
+
+void mb_set_system(mb_t *mb, const mb_sys_host_t *sys)
+{
+    if (sys) { mb->sys = *sys; mb->is_system = true; } else { memset(&mb->sys, 0, sizeof mb->sys); mb->is_system = false; }
+}
+
+void mb_set_touch(mb_t *mb, int down, int x, int y)
+{
+    mb->t_in_down = down != 0;
+    if (x < 0) x = 0;
+    if (x > MB_SCREEN_W - 1) x = MB_SCREEN_W - 1;
+    if (y < 0) y = 0;
+    if (y > MB_SCREEN_H - 1) y = MB_SCREEN_H - 1;
+    mb->t_in_x = x; mb->t_in_y = y;
+}
+
+void mb_tick(mb_t *mb, uint32_t buttons)
+{
+    bool was_down = mb->t_down;
+    mb->t_down = mb->t_in_down;
+    if (mb->t_down) { mb->t_x = mb->t_in_x; mb->t_y = mb->t_in_y; }
+    mb->t_pressed = mb->t_down && !was_down;
+    mb->t_released = !mb->t_down && was_down;
+
+    mb->btn_prev = mb->btn;
+    mb->btn = buttons & ((1u << MB_BTN_COUNT) - 1u);
+    mb->btn_pressed = mb->btn & ~mb->btn_prev;
+
+    if (mb->state == MB_STATE_EMPTY) { memset(mb->fb, 0, sizeof mb->fb); return; }
+    if (mb->state == MB_STATE_ERROR) {
+        mb_draw_error_screen(mb);
+        flush_leds(mb);
+        if (mb->btn_pressed & (1u << MB_A)) mb_reset(mb);
+        return;
+    }
+    mb->depth = 0;                                           /* depth() only lasts for one _update or _draw */
+    int rc = mb_lua_call(mb, "_update");
+    if (rc < 0) { enter_error_state(mb); mb_draw_error_screen(mb); flush_leds(mb); return; }
+    mb->depth = 0;
+    rc = mb_lua_call(mb, "_draw");
+    if (rc < 0) { enter_error_state(mb); mb_draw_error_screen(mb); flush_leds(mb); return; }
+    mb->frame++;
+    if (mb->host.audio_lock) mb->host.audio_lock(mb->host.user);
+    mb_audio_frame_tick(mb);
+    if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
+    flush_leds(mb);
+}
+
+const uint8_t *mb_pixels(const mb_t *mb) { return mb->fb; }
+const uint8_t *mb_pixels_right(const mb_t *mb) { return mb->fbr; }
+int mb_fps(const mb_t *mb) { return mb->fps; }
+int mb_state(const mb_t *mb) { return mb->state; }
+const char *mb_error(const mb_t *mb) { return mb->err; }
+uint32_t mb_cart_id(const mb_t *mb) { return mb->cart_id; }
+uint32_t mb_save_id(const mb_t *mb) { return mb->save_id; }
+uint32_t mb_frame_count(const mb_t *mb) { return mb->frame; }
+size_t mb_lua_mem_used(const mb_t *mb) { return mb->mem_used; }
+size_t mb_lua_mem_peak(const mb_t *mb) { return mb->mem_peak; }

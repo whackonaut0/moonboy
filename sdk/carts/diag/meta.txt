@@ -1,0 +1,5 @@
+title: DIAGNOSTICS
+author: Moonboy SDK
+version: 0.3
+description: Screen, button, touch and LED bench test.
+id: moonboy.sample.diag

@@ -1,0 +1,5 @@
+title: MOONBOY HOME
+author: Wild Nature Games
+version: 0.3
+description: The Moonboy home screen.
+id: moonboy.system.home

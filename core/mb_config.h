@@ -1,0 +1,70 @@
+/* Moonboy core configuration. Everything platform-independent lives here.
+ * Values marked PROPOSED are design defaults, not hardware-verified limits. */
+#ifndef MB_CONFIG_H
+#define MB_CONFIG_H
+
+#define MB_VERSION_STR      "0.3.0"
+
+/* ---- video ---------------------------------------------------------- */
+/* 160x120 is exactly half of the board's 320x240 panel (2x integer scale). PROPOSED. */
+#define MB_SCREEN_W         160
+#define MB_SCREEN_H         120
+/* Colour model: the console has exactly MB_NUM_PALETTES fixed palettes of MB_PAL_COLORS colours (plus transparency).
+ * Whatever is on screen is drawn with one of them; games cannot define colours. A "colour id" is palette * 5 + (shade - 1),
+ * so the framebuffer holds 0..224. Shade 1 is the darkest colour of a palette, shade 5 the lightest (two palettes keep their artist's own order). */
+#define MB_NUM_PALETTES     45
+#define MB_PAL_COLORS       5
+#define MB_NUM_COLORS       (MB_NUM_PALETTES * MB_PAL_COLORS)
+/* Text: the console carries a fixed set of MB_NUM_FONTS fonts (like the palettes and the instrument bank). A game picks
+ * one with font(n); it cannot supply its own. Each font has its own glyph height, line height and per-glyph widths. */
+#define MB_NUM_FONTS        10
+#define MB_FONT_MAX_ROWS    16      /* the tallest glyph box any console font may use */
+#define MB_FONT_MAX_W       16      /* the widest glyph any console font may use (one uint16 per row) */
+#define MB_FONT_LINE        10      /* line height of the console's own screens (error screen, fallback menu) */
+#define MB_UI_PALETTE       0       /* palette used by screens the console draws itself (error screen, fallback menu) */
+#define MB_DEPTH_MAX        8       /* depth() range in pixels, -MB_DEPTH_MAX..MB_DEPTH_MAX (3D anaglyph mode) */
+#define MB_SPRITE_SIZE      8
+#define MB_SHEET_W          128     /* 16 x 16 sprites of 8x8 */
+#define MB_SHEET_H          128
+#define MB_SHEET_COLS       (MB_SHEET_W / MB_SPRITE_SIZE)
+#define MB_NUM_SPRITES      256
+#define MB_MAP_W            64
+#define MB_MAP_H            64
+#define MB_MAP_CELLS        (MB_MAP_W * MB_MAP_H)
+
+/* ---- input ---------------------------------------------------------- */
+/* Moonboy has no SELECT button: D-pad, A, B, X, Y, START. */
+
+/* ---- audio ---------------------------------------------------------- */
+#define MB_AUDIO_RATE       22050   /* PROPOSED */
+#define MB_AUDIO_CHANNELS   4       /* lanes of sound effects and music (a pattern has one sfx per lane) */
+#define MB_SVOICES          12      /* sampled-instrument voices that can sound at once (4 follow the sequencer lanes, the rest serve inote() and ringing-out notes) */
+
+/* Music and sound effects (the sequencer runs on a control tick of MB_TICK_SAMPLES samples, about 119.8 per second). */
+#define MB_TICK_SAMPLES     184
+#define MB_NUM_SFX          64
+#define MB_SFX_STEPS        32
+#define MB_SFX_REC_BYTES    69      /* speed, length, loop start, loop end, type, then 32 steps of 2 bytes */
+#define MB_NUM_PATTERNS     64
+#define MB_PATTERN_REC_BYTES 5      /* 4 sfx numbers (0xFF = none), flags */
+
+/* ---- LEDs ----------------------------------------------------------- */
+#define MB_NUM_LEDS         4
+
+/* ---- timing --------------------------------------------------------- */
+#define MB_FPS_DEFAULT      60
+
+/* ---- cart / save ---------------------------------------------------- */
+#define MB_CART_MAX_FILES   64
+#define MB_CART_MAX_BYTES   (512 * 1024)
+#define MB_SAVE_MAX_BYTES   4096
+
+/* ---- Lua sandbox limits (PROPOSED, to be measured on real hardware) -- */
+#ifndef MB_LUA_MEM_LIMIT
+#define MB_LUA_MEM_LIMIT    (192 * 1024)       /* bytes the Lua heap may use */
+#endif
+#ifndef MB_LUA_INSTR_LIMIT
+#define MB_LUA_INSTR_LIMIT  5000000            /* VM instructions per callback: runaway-loop guard, not a speed model */
+#endif
+
+#endif

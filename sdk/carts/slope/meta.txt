@@ -1,0 +1,5 @@
+title: MOON SLOPE
+author: Moonboy SDK
+version: 0.3
+description: Downhill placeholder game. Generated art.
+id: moonboy.sample.slope

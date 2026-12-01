@@ -1,0 +1,543 @@
+# Moonboy: guide for language models (copy-paste edition)
+
+**Required reading: `CONSTITUTION.md`** (in the root of the Moonboy SDK). It lists what is settled about the console (screen, 45 palettes, buttons, limits, sound, cart format) and what is still undecided. Paste it into the chat together with this file. If you are a model and it was not provided, ask for it before you design anything. Where it and this file disagree, `CONSTITUTION.md` wins and you should say so.
+
+**How to use this file.** Paste this whole file into your AI chat (Claude, ChatGPT, Gemini, a local model, anything), then describe the game you want. Paste the model's `main.lua` into a cart folder, run it in the emulator, and paste any error text or a description of what looks wrong back into the chat. Nothing connects to anything: you are the bridge.
+
+---
+
+## Instructions to the AI model (read this first)
+
+You are writing a game for **Moonboy**, a small handheld game console. Games are **Lua 5.4** scripts. Follow these rules:
+
+1. Write the game as **one file, `main.lua`**, unless the user asks for more. Give the complete file every time, not fragments or diffs, so the user can paste it over the old one.
+2. Use **only** the functions documented below. Do not invent functions. If something you need is not listed, say so and write it in plain Lua.
+3. The game defines the global functions `_init()` (optional), `_update()` (logic and input) and `_draw()` (drawing). Do not draw inside `_update` and do not change game state inside `_draw`.
+4. The screen is **160 x 120** pixels. There is **no** SELECT button. Buttons: `LEFT RIGHT UP DOWN A B X Y START`. `X+Y+START` held for 1.5 seconds is reserved by the console and returns to the menu.
+5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **45 fixed palettes** (numbered 0..44), and each palette has exactly **five colours**, called **shades** 1 (darkest) to 4 (lightest). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
+   * `palette(p)` chooses which of the 45 palettes the next drawing calls use. `palette()` returns the current one.
+   * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..4 is an error. `cls()` clears to shade 1.
+   * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
+   * Sprite art and the map hold **shades**, not colours: a sprite pixel is 0 (see-through) or a shade 1..5.
+   * The user decides which palette numbers a game uses. If they do not say, use palette 0, and keep palette numbers in named constants at the top of the file so they are easy to change. Never describe a palette by the colours you imagine it has.
+6. **3D is optional and off by default.** The player can switch on red/cyan 3D in the console's Settings. A game that wants it calls `depth(d)` (a whole number -8..8, positive = toward the player, negative = behind the screen) before drawing something, and must call it again every frame (it resets before each `_update` and `_draw`). `stereo()` tells you whether 3D is on. Games must stay fully playable and readable flat; do not rely on 3D, and do not put essential information at a depth other than 0.
+7. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.
+8. **Not available:** `io`, `os`, `require`, `load`, `dofile`, `debug`, `utf8`, `math.random`, `math.randomseed`. For random numbers use `rnd(n)` (fraction, 0 up to n) and `irnd(n)` (whole number 0..n-1).
+9. Memory is small: stay under about 100 KB of Lua data (`mem()` shows KB used; the hard limit is 192 KB). Avoid creating new tables or strings every frame in `_update` and `_draw` where you can; reuse them.
+10. Each of `_update` and `_draw` must finish quickly (at 60 fps there are about 16 ms per frame). The console stops a callback that runs more than 5,000,000 Lua instructions.
+11. Save data is one string of at most 4096 bytes: `savedata(str)` and `loaddata()`. Convert numbers with `tostring` / `tonumber`.
+12. Prefer the built-in drawing functions to per-pixel loops. Draw order is the order of the calls. Text uses the Moonboy Round font in mixed case: capitals are 7 pixels tall, a text line is 10 pixels high (put lines at least 10 pixels apart; `
+` moves down 10), and every letter has its own width of 1 to 5 pixels, so never place text by counting characters: use `textw(str)` to centre or right-align it. About 27 capitals or 29 lower-case letters fit across the screen, and 12 lines fit down it.
+13. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..44, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
+14. Keep code simple and commented. The user may be a beginner.
+15. **Every sound is an instrument of the console's built-in bank** (recorded piano, strings, bass, drums and so on). Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. Games can not add their own samples; only the instrument numbers listed in "The instrument bank" at the end of this file exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
+
+Do not claim that a game has been tested. You cannot run it; the user will.
+
+---
+
+## Starter file
+
+```lua
+local PAL = 0                -- which of the console's 45 palettes this game uses (the user can change this)
+
+function _init()
+  x, y = 80, 60
+end
+
+function _update()
+  if btn(LEFT)  then x = x - 1 end
+  if btn(RIGHT) then x = x + 1 end
+  if btn(UP)    then y = y - 1 end
+  if btn(DOWN)  then y = y + 1 end
+  if btnp(A) then inote(3, 81, 6, 12) end    -- instrument 3 = marimba, 81 = the note A5
+end
+
+function _draw()
+  palette(PAL)
+  cls(1)                     -- shade 1 = the palette's darkest colour
+  circfill(x, y, 4, 4)       -- shade 5 = its lightest colour
+  text("HELLO MOONBOY", 4, 4, 4)
+end
+```
+
+## Worked examples
+
+All the examples live in the SDK as `sdk/examples/*/main.lua` and are run by `tools/check_examples.sh` in the emulator for 200 frames without errors. That shows they start and run; it does not show that the gameplay is good, or that they look right on the real console.
+
+### Example 1: collect dots and keep a best score (input, drawing, sound, saving)
+
+```lua
+-- Example 1: move a square, collect dots, save the best score
+local px, py = 80, 60
+local dots = {}
+local score = 0
+local best = tonumber(loaddata() or "0")
+
+local function new_dot()
+  dots[#dots + 1] = { x = irnd(150) + 5, y = irnd(100) + 15 }
+end
+
+function _init()
+  for i = 1, 5 do new_dot() end
+end
+
+function _update()
+  if btn(LEFT)  then px = px - 1 end
+  if btn(RIGHT) then px = px + 1 end
+  if btn(UP)    then py = py - 1 end
+  if btn(DOWN)  then py = py + 1 end
+  px = math.max(2, math.min(157, px))
+  py = math.max(12, math.min(117, py))
+  for i = #dots, 1, -1 do
+    local d = dots[i]
+    if math.abs(d.x - px) < 5 and math.abs(d.y - py) < 5 then
+      table.remove(dots, i)
+      new_dot()
+      score = score + 1
+      inote(3, 72, 4, 10)
+      if score > best then
+        best = score
+        savedata(tostring(best))
+      end
+    end
+  end
+end
+
+function _draw()
+  palette(6)                                         -- one of the console's 45 palettes; colours below are its shades 1..5
+  cls(1)
+  for _, d in ipairs(dots) do circfill(d.x, d.y, 2, 4) end
+  rectfill(px - 2, py - 2, px + 2, py + 2, 5)
+  text("SCORE " .. score .. "  BEST " .. best, 2, 2, 5)
+end
+```
+
+### Example 2: sprites made in code, a tile map with a palette per cell, and flags for solid tiles
+
+Sprite number n sits in the 128 x 128 sheet at x = (n % 16) * 8, y = (n // 16) * 8.
+
+```lua
+-- Example 2: sprites drawn in code, tile map, flags for solid tiles. A sprite pixel is 0 (see-through) or a shade 1..5;
+-- the palette it is drawn with is chosen when it is drawn (spr) or per map cell (mset).
+function _init()
+  -- sprite 1 (a brick) is at sheet x 8..15, y 0..7; sprite 2 (a player) is at x 16..23
+  for y = 0, 7 do
+    for x = 0, 7 do
+      sset(8 + x, y, ((x + y) % 2 == 0) and 2 or 4)
+    end
+  end
+  for y = 0, 7 do
+    for x = 0, 7 do
+      local inside = (x > 1 and x < 6 and y > 1 and y < 7)
+      sset(16 + x, y, inside and 5 or 0)
+    end
+  end
+  fset(1, 0, true)                                    -- flag bit 0 = solid, on sprite 1
+  for x = 0, 19 do mset(x, 14, 1, 5) end              -- floor along the bottom, drawn in palette 5 (mset(x, y, tile, palette))
+  mset(8, 13, 1, 5)
+  px, py = 40, 20
+end
+
+local function solid(x, y)
+  return fget(mget(x // 8, y // 8), 0)
+end
+
+function _update()
+  local nx = px
+  if btn(LEFT)  then nx = px - 1 end
+  if btn(RIGHT) then nx = px + 1 end
+  if not solid(nx + 1, py + 7) and not solid(nx + 6, py + 7) then px = nx end
+  if not solid(px + 3, py + 8) then py = py + 1 end
+end
+
+function _draw()
+  palette(6)
+  cls(1)
+  map(0, 0, 0, 0, 20, 15)                             -- every map cell is drawn in its own palette
+  spr(2, px, py, 1, 1, false, false, 0)               -- the player in palette 0
+end
+```
+
+### Example 3: a timed sequence with a coroutine, and a screen shake
+
+```lua
+-- Example 3: a coroutine for a timed sequence, plus a small screen-shake
+local co
+local shake = 0
+function _init()
+  co = coroutine.wrap(function()
+    for i = 1, 3 do
+      for f = 1, 30 do coroutine.yield() end   -- wait 30 frames
+      shake = 8
+      inote(21, 36, 8, 12)
+    end
+  end)
+end
+function _update()
+  if co then
+    local ok = pcall(co)
+    if not ok then co = nil end
+  end
+  if shake > 0 then shake = shake - 1 end
+end
+function _draw()
+  palette(5)
+  cls(1)
+  camera(irnd(shake + 1) - shake // 2, irnd(shake + 1) - shake // 2)
+  circfill(80, 60, 20, 4)
+  camera()
+  text("FRAME " .. frames(), 2, 2, 5)
+end
+```
+
+### Example 4: a little 3D (red/cyan), flat when the player has 3D off
+
+```lua
+-- Example 4: a little 3D. With the player's 3D setting off this looks flat and works exactly the same.
+-- depth(d) says where what you draw next sits: 0 = on the screen, up to 8 = toward the player, down to -8 = behind the screen.
+-- It is reset to 0 before every _update and _draw, so call it again each frame.
+local t = 0
+local ship_x, ship_y = 80, 80
+
+function _update()
+  t = t + 1
+  if btn(LEFT)  then ship_x = ship_x - 1 end
+  if btn(RIGHT) then ship_x = ship_x + 1 end
+  if btn(UP)    then ship_y = ship_y - 1 end
+  if btn(DOWN)  then ship_y = ship_y + 1 end
+end
+
+function _draw()
+  palette(2)
+  cls(1)
+  depth(-6)                                              -- far away: a field of stars behind the screen
+  for i = 0, 20 do pset((i * 37 + t // 4) % SCREEN_W, (i * 53) % SCREEN_H, 4) end
+  depth(0)                                               -- the player's ship sits on the screen plane
+  rectfill(ship_x - 6, ship_y - 3, ship_x + 6, ship_y + 3, 4)
+  rectfill(ship_x - 2, ship_y - 7, ship_x + 2, ship_y - 3, 5)
+  depth(5)                                               -- a ring that floats in front of the screen
+  circ(40, 50, 12, 5)
+  depth(0)                                               -- the text stays readable at depth 0
+  text(stereo() and "3D ON" or "3D OFF", 4, 4, 5)
+end
+```
+
+## Common patterns
+
+* **Wait N frames:** keep a counter, `timer = timer - 1`, act when it reaches 0, or use a coroutine as in example 3.
+* **Collision of two boxes** (x, y, w, h): `a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h`.
+* **Game states:** a variable `state = "title"` / `"play"` / `"over"`, with `if state == "title" then ... end` in both `_update` and `_draw`.
+* **Several files:** `include("enemies")` runs `enemies.lua` once; the file can return a table.
+* **Look of the game:** pick palettes for different jobs (one for the world, one for the player, one for the HUD) and set them with `palette()` before drawing each group. Use the five shades for light and shadow: 1 for the background and outlines, 4 for highlights.
+* **Custom art:** the user draws a `sheet.png` (at most 128 x 128) in the five guide greys `000000 404040 808080 bfbfbf ffffff` (shades 1 to 5; transparent pixels are see-through) and gives it to the packer, or the game draws its own sprites with `sset(x, y, shade)` as in example 2. The art has no colours of its own; the palette is chosen when it is drawn.
+
+---
+
+# Full API reference
+
+Games are written in Lua 5.4 and packed into a cartridge (`.mbc`). This page describes everything a cart can call. It was written from the source code of the core (`core/mb_lua.c`, `core/mb_gfx.c`, `core/mb_audio.c`) and checked against it.
+
+Values marked **PROPOSED** in `core/mb_config.h` (screen size, audio rate, Lua heap size) are design choices, not limits measured on the real hardware yet. The colour model (45 palettes of 4 colours) is a fixed design rule of the console, not a proposal.
+
+## 1. The game loop
+
+A cart has a `main.lua`. The console runs it once, then calls these global functions if they exist:
+
+| Function | When | Notes |
+|---|---|---|
+| `_init()` | once, after `main.lua` has run | optional |
+| `_update()` | once per frame | game logic and input |
+| `_draw()` | once per frame, right after `_update()` | drawing |
+
+At least one of `_update` / `_draw` must exist, otherwise the console shows an error. The default speed is 60 frames per second; `setfps(30)` selects 30.
+
+**Errors.** Any Lua error stops the cart and shows an error screen with the message and a traceback. Press **A** to restart the cart.
+
+**Runaway guard.** Each callback (`main.lua`, `_init`, `_update`, `_draw`) may run at most 5,000,000 Lua VM instructions; after that the cart stops with "script ran too long". This is a guard against infinite loops, not a speed measure. How much a real device can do per frame has to be measured on the hardware.
+
+**Memory.** The Lua heap is limited to 192 KB (PROPOSED). `mem()` returns the amount in use, in KB.
+
+## 2. Screen, colours, numbers
+
+* The screen is **160 x 120** pixels, drawn at exactly 2x on the 320 x 240 panel. (0,0) is the top-left pixel.
+* The constants `SCREEN_W` (160) and `SCREEN_H` (120) are available to every cart.
+* **Colour model.** The console has exactly **45 palettes**, numbered 0..44 (`PALETTES` is 45). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 45 palettes; a game cannot define or change colours. The 45 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
+* A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..4 is a Lua error (it is not silently clamped).
+* Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
+* Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
+* **Lua numbers are 32-bit** on every platform: integers run from -2147483648 to 2147483647 and wrap around when they overflow; floating-point numbers are single precision (about 7 digits). `0.1 + 0.2` is `0.3`; `16777217.0` prints as `1.677722e+07`.
+
+**Palette state.** The current palette (`palette(p)`) and the pen (`color(s)`) are ordinary state: they stay as you left them from one call to the next, also from one frame to the next. They start at palette 0 and shade 4 when the cart starts. Always call `palette()` and `color()` at the start of `_draw` if your drawing depends on them.
+
+| Call | What it does |
+|---|---|
+| `palette(p)` | Choose palette `p` (0..44) for everything drawn from now on with `pset`, `line`, `rect`, `rectfill`, `circ`, `circfill`, `text`, `cls`. (`spr` takes its own palette argument and `map` uses each cell's palette, see sections 3 and 4.) Anything else is a Lua error. |
+| `palette()` | Returns the current palette number. |
+| `color(shade)` | Set the pen shade (1..5). |
+
+Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console colour `p * 5 + s - 1` (0..224). `pget` and `ppal` give you the two parts back.
+
+**Removed:** `pal()`, `palt()` and `palset()` from the first (16-colour) version of the API no longer exist. Calling one is a Lua error that says so. Games cannot change what a shade looks like.
+
+## 3. Drawing
+
+`x, y` are screen coordinates. All drawing is moved by `camera()` and cut off by `clip()`.
+
+| Call | What it does |
+|---|---|
+| `cls([shade])` | Fill the whole screen with `shade` of the current palette (default: **1**, the darkest, not the pen). Also resets the clip rectangle. |
+| `color(shade)` | Set the pen shade (1..5). |
+| `pset(x, y [, shade])` | Draw one pixel. |
+| `pget(x, y)` | The **shade** (1..5) of the screen pixel at x, y; 0 if outside the screen. |
+| `ppal(x, y)` | The **palette** (0..44) of the screen pixel at x, y; 0 if outside the screen. |
+| `line(x0, y0, x1, y1 [, shade])` | Line between two points (both end points are drawn). |
+| `rect(x0, y0, x1, y1 [, shade])` | Rectangle outline. The arguments are two **corners** (inclusive), not width and height. |
+| `rectfill(x0, y0, x1, y1 [, shade])` | Filled rectangle, two corners (inclusive). |
+| `circ(cx, cy, r [, shade])` | Circle outline. |
+| `circfill(cx, cy, r [, shade])` | Filled circle. |
+| `text(str, x, y [, shade])` | Draw text (see below). Returns the x position just after the last character. |
+| `textw(str)` | Width of the text in pixels. |
+| `spr(n, x, y [, w, h [, flipx, flipy [, pal]]])` | Draw sprite `n` (0..255) with its top-left corner at x, y. `w` and `h` are the size in sprites (default 1 and 1); a 2x2 sprite starting at `n` covers sprites n, n+1, n+16, n+17 of the sheet. `flipx` / `flipy` are true or false. `pal` is the palette (0..44) the sprite is drawn in; if it is left out the sprite uses the current `palette()`. Sprite pixels with shade 0 are see-through. |
+| `map(cx, cy, sx, sy [, cw, ch])` | Draw part of the 64 x 64 map. `cx, cy` is the first map cell, `sx, sy` is where it is drawn on screen, `cw, ch` is how many cells (default 64 x 64). Tile 0 is empty and is skipped. Each tile is an 8 x 8 sprite and is drawn in **its own cell's palette** (see `mpal`, `mset`). |
+| `camera([x, y])` | Shift everything drawn afterwards by (-x, -y). `camera()` resets it. |
+| `clip([x, y, w, h])` | Only draw inside this rectangle. `clip()` removes the limit. |
+
+**Text.** The built-in font is *Moonboy Round*, in mixed case. `y` is the top of a 9-row letter box. Capitals and digits are 7 pixels tall (rows 0 to 6); lower-case letters are 5 pixels tall (rows 2 to 6), except `b d f h i j k l` which rise to row 0 (`t` to row 1); `g j p q y , ; _ |` reach down to row 8. Every letter has its own width, 1 to 5 pixels (`i` is 1, `I` is 3, most capitals are 5), with one pixel between letters and a space 3 pixels wide, so **measure with `textw()` instead of counting characters**: a line of the screen's width holds about 27 capitals or about 29 lower-case letters. `\n` starts a new line 10 pixels lower (the line height), back at the starting x; 12 lines of text fit the screen. Lower case is a separate set of letters. The font covers ASCII 32..126; any other character is drawn as `?`. Keep lines at least 10 pixels apart or capitals and descenders touch.
+
+## 4. Sprites, map and flags
+
+* The **sprite sheet** is 128 x 128 pixels = 16 x 16 sprites of 8 x 8 pixels = 256 sprites, numbered row by row.
+* The **sprite sheet pixels** are shades: 0 (see-through) or 1..5. The sheet itself has no colours; the palette is chosen when a sprite is drawn.
+* The **map** is 64 x 64 cells; each cell holds a sprite number 0..255 (0 = empty) **and a palette 0..44**.
+* Each sprite has an 8-bit **flag** byte for your own use (solid, deadly, ...).
+
+| Call | What it does |
+|---|---|
+| `sget(x, y)` / `sset(x, y, shade)` | Read / write one pixel of the sprite sheet (x, y in 0..127). The value is 0 (see-through) or a shade 1..5; `sset` with anything else is a Lua error. Outside the sheet `sget` returns 0. |
+| `mget(x, y)` | The **tile number** of one map cell (x, y in 0..63). Outside the map it returns 0. It returns one value only, so `fget(mget(x, y))` works. |
+| `mpal(x, y)` | The **palette** (0..44) of that map cell; 0 outside the map. |
+| `mset(x, y, n [, pal])` | Write one map cell: tile `n` (0..255) and, if given, palette `pal` (0..44). Without `pal` the cell keeps the palette it already has. |
+| `fget(n)` | The flag byte of sprite n. |
+| `fget(n, bit)` | true or false: is flag bit `bit` (0..7) set? |
+| `fset(n, value)` | Set the whole flag byte. |
+| `fset(n, bit, true/false)` | Set or clear one bit. |
+
+Changes made with `sset`, `mset`, `fset` live only while the cart runs; they are not saved (use `savedata` for that).
+
+### 3D (red/cyan anaglyph)
+
+The player can switch **3D** on in the console's Settings (and with **F3** in the emulator, or `--3d` on its command line). It is off by default. Your game does not have to do anything: with 3D off, or on a cart that never uses it, the picture is exactly the normal flat one.
+
+A cart that wants depth calls `depth(d)`. While the setting is on, every pixel is drawn twice, once for each eye, shifted in opposite directions; the console mixes the two pictures for red/cyan glasses (**red lens over the left eye**). 
+
+| Call | What it does |
+|---|---|
+| `depth(d)` | Where everything drawn from now on sits in depth. `d` is a whole number of pixels, -8..8 (anything else is a Lua error). 0 is on the screen's own plane. A positive value comes **toward** the player, a negative one goes **behind** the screen. The left-eye picture is drawn `d` pixels to the right and the right-eye picture `d` pixels to the left. |
+| `stereo()` | true if the player's 3D setting is on, otherwise false. You can use it to skip extra work, or to show a hint. It does not tell you whether the player has glasses. |
+
+Rules worth knowing:
+
+* `depth` is reset to 0 at the start of every `_update` and every `_draw`. Set it again each frame.
+* The 3D picture is only produced when the setting is on **and** the cart has called `depth()` at least once. A cart that never calls it looks identical with 3D on and off.
+* `clip()` and `camera()` work as usual; the clip rectangle applies to each eye's picture separately, after the depth shift.
+* `pget(x, y)` reads the pixel `pset(x, y)` would write at the current depth, so what you draw can be read back at the same depth.
+* Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint; `sdk/carts/depth` is a small working example.
+* The error screen is always flat.
+* Both pictures use the same 160 x 120 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
+
+## 5. Buttons
+
+| Constant | Value | Constant | Value |
+|---|---|---|---|
+| `LEFT` | 0 | `B` | 5 |
+| `RIGHT` | 1 | `X` | 6 |
+| `UP` | 2 | `Y` | 7 |
+| `DOWN` | 3 | `START` | 8 |
+| `A` | 4 | | |
+
+There is no SELECT button.
+
+| Call | What it does |
+|---|---|
+| `btn(b)` | true while button `b` is held. |
+| `btnp(b)` | true only in the frame in which button `b` was pressed (no key repeat). |
+| `btn()` / `btnp()` | The same for all buttons as a number: bit `b` is set if button `b` is down / was just pressed. |
+| `touch()` | While a finger is on the screen: `x, y` in game pixels (0..159, 0..119). Otherwise `nil`. One finger only. Use it like `local x, y = touch(); if x then ... end`. |
+| `touchp()` | `x, y` only in the frame in which the touch began, otherwise `nil` (use this for taps and on-screen buttons). |
+| `touchr()` | `x, y` (last position) only in the frame in which the finger was lifted, otherwise `nil`. |
+
+**Reserved by the console:** holding **X + Y + START** for 1.5 seconds (or the BOOT button on the bare board) returns to the cart menu. Games cannot change this.
+
+## 6. Sound
+
+Every sound on the Moonboy is a **recorded instrument** from the console's built-in **instrument bank**: piano, strings, bass, drums and so on. You do not add samples to a cart; every Moonboy has the same bank, and a game picks an instrument by its number. The list of instruments, and the keys each one has sound for, is in `docs/INSTRUMENTS.md`. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
+
+There are four **lanes**. Music and sound effects (sfx) play on lanes; a sfx that plays on a lane replaces the music on that lane for as long as it lasts. Notes that you play directly with `inote()` do not use a lane. Altogether 12 notes can sound at once (see "Things to know").
+
+Time is counted in **game frames** (1 frame = 1/60 s, or 1/30 s after `setfps(30)`) in Lua calls, and in **ticks** (about 8.3 ms) inside sfx files.
+
+| Call | What it does |
+|---|---|
+| `inote(inst, midi, frames [, vol])` | Play instrument `inst` at MIDI note `midi` (0..127, 60 = middle C, 69 = A4 = 440 Hz) and let go of the key after `frames` game frames; the sound then dies away with the instrument's release. `vol` is 0..15 (default 15). It does not use a lane, so notes can overlap freely (chords). A key the instrument has no sound for stays silent. An unknown instrument or a note outside 0..127 is an error that names the problem. |
+| `instrument_name(inst)` | The name of the instrument, or `nil` if the console has no such instrument. |
+| `instrument_keys(inst)` | `lowest, highest, plays_to_end` for the instrument (`nil` if there is none): the MIDI keys it has sound for, and whether the instrument plays to its end whatever the key does (`true` for drum kits). Drum kits have one key per drum (kick 36, snare 38, closed hat 42 ...). |
+| `sfx(n [, lane [, start]])` | Play sound effect `n` (0..63). `lane` is 0..3; without it the engine picks the least busy lane (a free lane first, then a lane that only plays music, then a lane that plays another sfx). `start` is the first step (default 0). |
+| `sfx(-1 [, lane])` | Stop the sfx on `lane`, or on all lanes. |
+| `music(n [, fade_ms [, mask]])` | Start the music at pattern `n`. `fade_ms` fades it in. `mask` says which lanes the music may use (bit 0 = lane 0 ... default 15 = all); the others stay free for your own sounds. |
+| `music(-1 [, fade_ms])` | Stop the music, fading out over `fade_ms` milliseconds if given. |
+| `music_playing()` | The number of the pattern that is playing, or `nil`. |
+| `sfx_playing(lane)` | The number of the sfx playing on `lane`, or `nil`. |
+| `silence([lane])` | Stop the sfx and instrument notes on one lane, or everything (all lanes and every `inote()` note) if `lane` is left out. The music keeps playing: use `music(-1)` to stop it. |
+
+The functions `tone()`, `note()` and `duty()` do not exist on the Moonboy. Calling one of them stops the game with an error message that points to `inote()` and `sfx()`, in the same way as the removed palette calls.
+
+### Music and sound effects (sfx.txt and music.txt)
+
+For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Apollo Editor, the editor, reads and writes the same files.)
+
+**`sfx.txt`** holds up to 64 sound effects (numbers 0..63). Each starts with a header line, followed by its steps (at most 32):
+
+```
+sfx 3 inst=4 speed=6 loop=0-4
+  C4:12 E4 G4:15:slide - C4:12:tie
+```
+
+* Header: `sfx N inst=I speed=S loop=A-B`. `inst=I` is **required**: it is the number of the instrument that plays this effect (see `docs/INSTRUMENTS.md`). `speed` is how many ticks each step lasts (1..255; one tick is about 8.3 ms, so `speed=12` is about 100 ms). `loop=A-B` repeats steps A up to (not including) B while the sound plays. `speed` and `loop` are optional.
+* Step: `NOTE` or `NOTE:VOLUME` or `NOTE:VOLUME:EFFECT`. `NOTE` is C1 to D#6 (sharps with `#`, flats with `b`: `C#4`, `Bb3`). `VOLUME` is 0..15 (default 12). `-` is a rest (silent step). To hold a note, write it again or tie it (below).
+* Effects (third part of a step): `none`, `slide` (glide from the previous note), `vibrato`, `drop` (pitch falls), `fadein`, `fadeout` and `tie`. A step can carry one of the pitch/volume effects and also `tie`, joined with `+` (`C4:12:slide+tie`). `tie` keeps the note that is already sounding going instead of starting a new one (the pitch may change).
+* A note sounds until a rest (`-`) or the end of the sfx and then dies away with the instrument's own release time; every new step starts a new note (the old one dies away in the background), unless the step is tied. Drum instruments play to their end whatever the step length.
+* Lines starting with `;` are comments.
+* An sfx without `inst=N` is refused with a message that says so; the packer and the emulator name the file and line.
+
+**`music.txt`** holds up to 64 patterns. A pattern plays four sfx at once, one per lane, and lasts as long as the longest of them; a looping sfx repeats until the pattern ends. Any sfx can be on any lane, so a pattern can carry four different instruments.
+
+```
+pattern 0: 2 4 0 6 loopstart
+pattern 1: 3 5 1 6 loopend
+pattern 2: - - - - stop
+```
+
+After `pattern:` write four entries: an sfx number, or `-` for none. Optional flags: `loopstart` marks where a loop begins, `loopend` jumps back to the nearest earlier `loopstart` (or to the pattern `music()` started at), `stop` ends the music after this pattern. Without flags the music continues with the next pattern and stops after the last one.
+
+### Things to know
+
+* There are 12 sampled voices in total, shared by the four lanes of music/sfx, the notes of `inote()` and notes that are still dying away. When all 12 are busy, a note that is dying away is taken first, then the oldest `inote()` note, then the oldest lane note.
+* `music(-1)` lets the music's notes die away with the instrument's release.
+* All notes are mixed together. Many loud notes at once can clip (distort); lower `vol` for chords.
+* The bank is part of the console, so the same game sounds the same on every Moonboy. A cart that uses an instrument number a console does not have plays silence for it.
+* The instrument numbers of the bank that ships with this package are those of a **placeholder** bank; the final bank may number its instruments differently (see `docs/SOUNDBANK.md`). Look names up with `instrument_name()` rather than guessing.
+
+## 7. LEDs
+
+Four RGB LEDs behind the window under the screen (the emulator draws them; on the real Moonboy they are the planned WS2812B bar, which is not part of the Waveshare board).
+
+| Call | What it does |
+|---|---|
+| `led(i, r, g, b)` | Set LED `i` (0..3) to colour r, g, b (each 0..255, values outside are limited). Any other `i` is a Lua error. |
+| `ledall(r, g, b)` | Set all four LEDs. |
+
+LED changes are sent at the end of the frame. The firmware limits the brightness (default about 50 %) and switches the LEDs off when the battery is low.
+
+## 8. Saving
+
+| Call | What it does |
+|---|---|
+| `savedata(str)` | Save a string (at most 4096 bytes; longer is a Lua error). Returns true if it worked. One save slot per cart. |
+| `loaddata()` | The saved string, or `nil` if nothing was saved. |
+
+Numbers and tables must be turned into a string first (for example `tostring(score)`, then `tonumber(loaddata() or "0")`).
+
+**Important:** put an `id:` line in `meta.txt` (for example `id: yourname.my-game`, letters a-z, digits, `.` `_` `-`, at most 30 characters). The save slot is then chosen by that id, so your players keep their saves when you release an update. Never change the id after release. Without an `id:` the slot is chosen by a checksum of the *whole cart file*: every rebuild of the game gets a new, empty slot (the old save is not lost but is no longer found). Two different carts with the same id share one slot.
+
+## 9. Time and random numbers
+
+| Call | What it does |
+|---|---|
+| `time()` | Seconds since the cart started (frames divided by frames per second). |
+| `frames()` | Number of frames since the cart started. |
+| `setfps(n)` | Only 30 or 60 is allowed (anything else is a Lua error). |
+| `rnd([n])` | Random number from 0 up to (not including) `n` (default 1), a fraction. |
+| `irnd(n)` | Random whole number from 0 to n-1 (`n` must be at least 1). |
+| `srand([seed])` | Start the random sequence at `seed`. With no argument the seed comes from the clock. |
+
+`math.random` and `math.randomseed` are **removed**. The generator is deterministic: every start of the same cart gives the same sequence unless you call `srand()`.
+
+## 10. Other
+
+| Call | What it does |
+|---|---|
+| `mem()` | Lua memory in use, in KB (a fraction). |
+| `print(...)` | Writes to the developer log (the terminal for the emulator, the USB serial console on the device). Arguments are separated by a tab; one message is at most 255 characters. It does not draw anything on the screen. |
+| `include(name)` | Run another `.lua` file of the cart once and return what it returns (later calls return the same value). `name` is a plain file name of at most 31 characters, with or without `.lua`; no folders. |
+
+## 11. Standard Lua that is available
+
+Available: the base functions (`pairs`, `ipairs`, `type`, `tostring`, `tonumber`, `select`, `pcall`, `error`, `assert`, `setmetatable`, `collectgarbage`, ...), `string`, `table`, `math` and `coroutine`.
+
+**Not available:** `load`, `loadstring`, `loadfile`, `dofile`, `require`, `string.dump`, `math.random`, `math.randomseed`, and the libraries `io`, `os`, `package`, `debug` and `utf8`. A cart cannot read files, run other programs or load code from strings; bytecode is refused.
+
+## 12. Cartridge contents
+
+A cart is made from a folder with these files and packed with `moonboy-emu --pack out.mbc folder`:
+
+| File | Meaning |
+|---|---|
+| `main.lua` | Required. |
+| `*.lua` | Other scripts, loaded with `include("name")`. |
+| `sheet.png` | Optional. PNG, at most 128 x 128. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
+| `map.csv` | Optional. Up to 64 rows of up to 64 cells separated by commas or spaces. A cell is a tile number 0..255, or `tile:palette` (palette 0..44), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
+| `flags.txt` | Optional. Up to 256 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
+| `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..44, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
+| `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
+| `sfx.txt` | Optional. Sound effects, see section 6. |
+| `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
+
+A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
+
+Limits: at most 64 files and 512 KB per cart on the desktop emulator. On the device, carts built into the firmware are not limited by RAM; carts on the SD card are loaded into RAM and limited by `CONFIG_MB_CART_MAX_KB` (default 128 KB, PROPOSED, to be measured).
+
+---
+
+# The instrument bank
+
+Every Moonboy has the same instruments built in, the way every Moonboy has the same 45 palettes. A game does not carry samples of its own: it picks an instrument by **number**.
+
+- In a sound effect (`sfx.txt`): `sfx 3 inst=0 speed=6` and then notes, for example `C4 E4 G4`.
+- Straight from Lua: `inote(instrument, midi_note, frames [, volume])`, for example `inote(3, 60, 30)` plays middle C for half a second.
+- Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
+- An instrument only sounds on keys its zones cover; a key outside them is silent.
+
+**Bank:** Moonboy placeholder bank (synthesised)
+
+**Licence of the bank:** Unassigned. Generated by script from formulas, no third-party material. The project owner chooses the licence.
+
+| No. | Name | Keys that sound | Attack | Decay | Sustain | Release | Kind | Sample data |
+|---:|---|---|---:|---:|---:|---:|---|---:|
+| 0 | Soft Piano | C-1-G9 | 0 ms | 1502 ms | 0 % | 159 ms | sustains (loop) | 7.1 KB |
+| 1 | Electric Piano | C-1-G9 | 0 ms | 1101 ms | 8 % | 142 ms | sustains (loop) | 4.6 KB |
+| 2 | Glass Bell | C-1-G9 | 0 ms | 0 ms | 100 % | 350 ms | one sample, fades out | 19.4 KB |
+| 3 | Marimba | C-1-G9 | 0 ms | 0 ms | 100 % | 117 ms | one sample, fades out | 9.7 KB |
+| 4 | Vibraphone | C-1-G9 | 0 ms | 1802 ms | 0 % | 259 ms | sustains (loop) | 2.4 KB |
+| 5 | Harp | C-1-G9 | 0 ms | 0 ms | 100 % | 142 ms | one sample, fades out | 28.1 KB |
+| 6 | Nylon Guitar | C-1-G9 | 0 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 21.9 KB |
+| 7 | Pipe Organ | C-1-G9 | 8 ms | 0 ms | 100 % | 42 ms | sustains (loop) | 1.5 KB |
+| 8 | Strings | C-1-G9 | 234 ms | 0 ms | 100 % | 259 ms | sustains (loop) | 2.7 KB |
+| 9 | Choir Ooh | C-1-G9 | 167 ms | 0 ms | 100 % | 259 ms | sustains (loop) | 4.0 KB |
+| 10 | Brass | C-1-G9 | 42 ms | 92 ms | 80 % | 92 ms | sustains (loop) | 2.1 KB |
+| 11 | Flute | C-1-G9 | 67 ms | 0 ms | 100 % | 117 ms | sustains (loop) | 3.1 KB |
+| 12 | Clarinet | C-1-G9 | 33 ms | 0 ms | 100 % | 83 ms | sustains (loop) | 1.9 KB |
+| 13 | Whistle | C-1-G9 | 92 ms | 0 ms | 100 % | 142 ms | sustains (loop) | 1.8 KB |
+| 14 | Reed Lead | C-1-G9 | 17 ms | 0 ms | 100 % | 67 ms | sustains (loop) | 2.1 KB |
+| 15 | Saw Lead | C-1-G9 | 8 ms | 0 ms | 100 % | 58 ms | sustains (loop) | 1.9 KB |
+| 16 | Warm Pad | C-1-G9 | 417 ms | 0 ms | 100 % | 601 ms | sustains (loop) | 5.0 KB |
+| 17 | Sub Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | sustains (loop) | 0.7 KB |
+| 18 | Synth Bass | C-1-G9 | 0 ms | 317 ms | 55 % | 67 ms | sustains (loop) | 2.6 KB |
+| 19 | Pluck Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 67 ms | one sample, fades out | 17.2 KB |
+| 20 | Round Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 50 ms | sustains (loop) | 0.9 KB |
+| 21 | Drum Kit | B1-D#2, F2-F#2, A2-A#2, C3-C#3, D#3, G#3 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 73.5 KB |
+| 22 | Wind | C-1-G9 | 250 ms | 0 ms | 100 % | 501 ms | sustains (loop) | 5.9 KB |
+
+Total sample data: 219.9 KB (55 samples, 55 zones, 23 instruments; budget 1536 KB).
+
+Attack, decay and release are shown in milliseconds, rounded to the engine's 8.3 ms tick. "Sustain" is the level the note holds at after the decay.

@@ -1,0 +1,131 @@
+/* Moonboy core: public C API.
+ * The same core is linked into the emulator (desktop/Android) and the ESP32-C6 firmware. */
+#ifndef MOONBOY_H
+#define MOONBOY_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include "mb_config.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Button indices. Bit n of the button mask = button n. */
+enum {
+    MB_LEFT = 0, MB_RIGHT, MB_UP, MB_DOWN,
+    MB_A, MB_B, MB_X, MB_Y, MB_START,
+    MB_BTN_COUNT
+};
+
+enum { MB_STATE_EMPTY = 0, MB_STATE_RUNNING, MB_STATE_ERROR };
+
+typedef struct mb mb_t;
+
+/* Services the platform provides. Optional callbacks may be NULL. */
+typedef struct mb_host {
+    uint32_t (*millis)(void *user);                              /* optional, only used for log timestamps */
+    void     (*log)(void *user, const char *msg);                /* optional: Lua print() / diagnostics */
+    void     (*led_write)(void *user, const uint8_t rgb[MB_NUM_LEDS][3]);   /* optional */
+    int      (*save_read)(void *user, uint32_t cart_id, uint8_t *buf, int max);       /* length, or -1 if none */
+    int      (*save_write)(void *user, uint32_t cart_id, const uint8_t *buf, int len); /* 0 = ok */
+    void     (*audio_lock)(void *user);                          /* optional: guard against audio thread */
+    void     (*audio_unlock)(void *user);
+    void     *user;
+} mb_host_t;
+
+mb_t *mb_new(const mb_host_t *host);
+void  mb_free(mb_t *mb);
+
+/* Load and start a packed cartridge (.mbc image). The buffer must stay valid while the cart runs.
+ * Returns 0 on success; on failure returns non-zero and writes a message to err. */
+int   mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t errsz);
+/* Restart the loaded cart from scratch. */
+void  mb_reset(mb_t *mb);
+
+/* Touch input for the next frame: down = finger on the screen, x/y in screen pixels (0..MB_SCREEN_W-1, 0..MB_SCREEN_H-1;
+ * values outside are clamped). One touch point only. Call before mb_tick(); if never called, there is no touch. */
+void  mb_set_touch(mb_t *mb, int down, int x, int y);
+
+/* Run one frame (_update then _draw). buttons = bitmask of MB_* held right now. */
+void  mb_tick(mb_t *mb, uint32_t buttons);
+
+/* Results */
+const uint8_t *mb_pixels(const mb_t *mb);                        /* MB_SCREEN_W*MB_SCREEN_H colour ids 0..MB_NUM_COLORS-1 (left eye when 3D is on) */
+const uint8_t *mb_pixels_right(const mb_t *mb);                  /* right-eye image; only meaningful while mb_stereo_active() */
+int   mb_fps(const mb_t *mb);                                    /* 30 or 60 */
+int   mb_state(const mb_t *mb);
+const char *mb_error(const mb_t *mb);
+uint32_t mb_cart_id(const mb_t *mb);
+uint32_t mb_frame_count(const mb_t *mb);
+size_t mb_lua_mem_used(const mb_t *mb);
+size_t mb_lua_mem_peak(const mb_t *mb);
+
+/* Audio: fill n mono signed 16-bit samples at MB_AUDIO_RATE. Safe to call from another thread
+ * when the host provides audio_lock/audio_unlock. */
+void  mb_audio_render(mb_t *mb, int16_t *out, int n);
+
+/* The palette library. Colour id = palette * MB_PAL_COLORS + (shade - 1). Inside a palette the colours run dark to light. */
+void  mb_library_rgb(uint8_t out[MB_NUM_COLORS][3]);
+const char *mb_palette_name(int palette);                        /* "" when out of range */
+const char *mb_palette_author(int palette);
+const char *mb_palette_slug(int palette);
+
+/* 3D (anaglyph) mode. The player switches it on in the settings and the host passes that on with mb_set_stereo(); while it is
+ * on, the core draws every pixel twice (left and right eye, shifted by the cart's depth()). The host shows the two images as
+ * one red/cyan picture only when mb_stereo_active() is true, i.e. the setting is on AND the cart has called depth() at least
+ * once; a cart that never uses depth() looks exactly the same with 3D on or off. */
+void  mb_set_stereo(mb_t *mb, int on);
+int   mb_stereo(const mb_t *mb);                                 /* the setting */
+int   mb_stereo_active(const mb_t *mb);
+int   mb_anaglyph_red(const uint8_t rgb[3]);                     /* the red channel the left eye contributes: brightness of rgb */
+void  mb_anaglyph_rgb(const uint8_t left[3], const uint8_t right[3], uint8_t out[3]);   /* red = brightness(left); green, blue = right */
+
+/* Cart information (title, author, icon, save id) ------------------------------------------------------------------ */
+#define MB_ICON_W 24
+#define MB_ICON_H 24
+#define MB_META_MAX_BYTES 1024            /* largest meta.txt */
+typedef struct {
+    char title[24], author[24], version[12], description[64], id[32];
+    int  has_id;                          /* the cart set "id:"; saves then follow the id and survive repacking */
+    uint32_t save_id;                     /* valid when has_id; otherwise saves are keyed by the hash of the whole cart */
+    int  has_icon;
+    int  icon_pal;                        /* palette 0..MB_NUM_PALETTES-1 the icon is drawn with (meta.txt "palette:"), default 0 */
+    uint8_t icon[MB_ICON_W * MB_ICON_H / 2];   /* 4 bits per pixel, high nibble first: 0 = see-through, 1..5 = shade of icon_pal */
+} mb_meta_t;
+
+/* Read cart information without loading the cart. rd() copies n bytes at byte offset `offset` of the cart image to buf and
+ * returns 0 (it may read from a file); total = size of the image. Returns 0 if the image is a valid container (a cart
+ * without meta.txt is fine: every field stays empty), non-zero if it is not. */
+typedef int (*mb_read_fn)(void *user, size_t offset, void *buf, size_t n);
+int  mb_cart_meta(mb_read_fn rd, void *user, size_t total, mb_meta_t *out);
+int  mb_cart_meta_blob(const uint8_t *blob, size_t len, mb_meta_t *out);
+/* Parse the text of a meta.txt ("title: ..." lines; the old two-line form "title / description" still works).
+ * Returns the number of unknown or malformed lines, which a packer can report. */
+int  mb_meta_parse_text(const char *text, size_t len, mb_meta_t *out);
+/* The key under which a cart's save data is stored: the id when the cart has one, else the cart hash. */
+uint32_t mb_save_id(const mb_t *mb);
+uint32_t mb_save_id_from_text(const char *id);
+
+/* The system cart (the home screen) is an ordinary Lua cart that is also given a `sys` table. Only the host can switch
+ * this on, so a game on a cartridge can never reach it. The host answers these calls with real data. */
+enum { MB_SET_VOLUME = 0, MB_SET_BRIGHTNESS, MB_SET_LEDS, MB_SET_SD_PRESENT /* read only */, MB_SET_3D, MB_SET_THEME /* system palette 0..MB_NUM_PALETTES-1 */, MB_SET_FONT /* system font 0..MB_NUM_FONTS-1 */, MB_SET_COUNT };
+typedef struct mb_sys_host {
+    int  (*cart_count)(void *user);
+    int  (*cart_info)(void *user, int index, mb_meta_t *out);   /* 0 = ok; title falls back to the file name */
+    int  (*launch)(void *user, int index);                      /* ask the host to start this cart after the current frame */
+    int  (*get)(void *user, int key);                           /* MB_SET_* */
+    void (*set)(void *user, int key, int value);
+    int  (*battery_mv)(void *user);                             /* 0 = unknown */
+    void *user;
+} mb_sys_host_t;
+
+void mb_set_system(mb_t *mb, const mb_sys_host_t *sys);   /* call before mb_load_cart; NULL turns it off */
+
+/* Utility */
+uint32_t mb_hash32(const void *data, size_t len);                /* FNV-1a, used for cart ids and test checksums */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

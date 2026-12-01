@@ -1,0 +1,9 @@
+title: MY GAME
+author: YOUR NAME
+version: 0.1
+description: One line about the game.
+id: yourname.my-game
+; id: keeps your save data when you rebuild the cart. Use a-z 0-9 . _ - only. Never change it after release.
+; Optional: put a 24x24 icon.png next to this file, and say which of the 20 console palettes it is drawn in:
+; palette: 0
+; (an icon is 4 shades plus see-through, like all Moonboy art; see docs/ART_GUIDE.md).

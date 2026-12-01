@@ -1,0 +1,159 @@
+/* ST7789 240x320 panel on the shared SPI bus, used in landscape (320 x 240) with the 160 x 120 game screen at 2x.
+ *
+ * Set-up follows Waveshare's IDF BSP [WS]: 80 MHz SPI clock, mode 0, RGB element order, esp_lcd ST7789 driver,
+ * colour inversion on, LCD reset through the CH32V003 (EXIO1) with 200 ms low / 200 ms high, backlight off until the
+ * first frame has been sent. The landscape orientation is NOT taken from Waveshare (their examples are portrait):
+ * it is chosen with CONFIG_MB_LCD_ORIENTATION and has to be confirmed on the real board with the diagnostics cart. */
+#include <string.h>
+#include "hal.h"
+#include "mb_fw_pure.h"
+#include "sdkconfig.h"
+#include "driver/spi_master.h"
+#include "esp_lcd_panel_io.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_st7789.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+static const char *TAG = "hal_display";
+
+#define LCD_HOST        SPI2_HOST
+#define LCD_CLOCK_HZ    (80 * 1000 * 1000)     /* [WS] BSP_LCD_PIXEL_CLOCK_HZ */
+#define STRIP_ROWS      20                      /* panel rows per DMA transfer */
+#define STRIP_PIXELS    (MBFW_PANEL_W * STRIP_ROWS)
+
+static bool s_spi_ready;
+static esp_lcd_panel_io_handle_t s_io;
+static esp_lcd_panel_handle_t s_panel;
+static uint16_t *s_buf[2];
+static SemaphoreHandle_t s_free;       /* counts free DMA buffers (2) */
+static uint16_t s_pal[MB_NUM_COLORS];            /* flat picture: colour id -> RGB565 */
+static uint16_t s_lut_l[MB_NUM_COLORS], s_lut_r[MB_NUM_COLORS];   /* 3D picture: red bits from the left image, green+blue from the right */
+static int s_cur;
+
+esp_err_t hal_spi_init(void)
+{
+    if (s_spi_ready) return ESP_OK;
+    /* Both chip selects high before the bus starts, as in Waveshare's BSP [WS]. */
+    const gpio_config_t cs = {
+        .pin_bit_mask = (1ULL << PIN_LCD_CS) | (1ULL << PIN_SD_CS), .mode = GPIO_MODE_OUTPUT,
+    };
+    esp_err_t e = gpio_config(&cs);
+    if (e != ESP_OK) return e;
+    gpio_set_level(PIN_LCD_CS, 1);
+    gpio_set_level(PIN_SD_CS, 1);
+    const spi_bus_config_t bus = {
+        .mosi_io_num = PIN_SPI_MOSI, .miso_io_num = PIN_SPI_MISO, .sclk_io_num = PIN_SPI_SCLK,
+        .quadwp_io_num = -1, .quadhd_io_num = -1,
+        .max_transfer_sz = STRIP_PIXELS * 2,
+    };
+    e = spi_bus_initialize(LCD_HOST, &bus, SPI_DMA_CH_AUTO);
+    s_spi_ready = (e == ESP_OK);
+    return e;
+}
+
+static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *ev, void *user)
+{
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(s_free, &woken);
+    return woken == pdTRUE;
+}
+
+esp_err_t hal_display_init(void)
+{
+    esp_err_t e;
+    hal_ch32_backlight(0);                              /* dark until the first frame is on the glass */
+    if ((e = hal_spi_init()) != ESP_OK) return e;
+
+    /* LCD reset through the I/O chip (active low) [WS] */
+    if ((e = hal_ch32_set(EXIO_LCD_RST, false)) != ESP_OK) return e;
+    vTaskDelay(pdMS_TO_TICKS(200));
+    if ((e = hal_ch32_set(EXIO_LCD_RST, true)) != ESP_OK) return e;
+    vTaskDelay(pdMS_TO_TICKS(200));
+
+    {   /* the colour tables come from the console's fixed palette library */
+        uint8_t lib[MB_NUM_COLORS][3];
+        mb_library_rgb(lib);
+        mbfw_pal565(lib, s_pal, CONFIG_MB_LCD_SWAP_BYTES);
+        mbfw_anaglyph_luts(lib, s_lut_l, s_lut_r, CONFIG_MB_LCD_SWAP_BYTES);
+    }
+    for (int i = 0; i < 2; i++) {
+        s_buf[i] = heap_caps_malloc(STRIP_PIXELS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        if (!s_buf[i]) return ESP_ERR_NO_MEM;
+    }
+    s_free = xSemaphoreCreateCounting(2, 2);
+    if (!s_free) return ESP_ERR_NO_MEM;
+
+    const esp_lcd_panel_io_spi_config_t io_cfg = {
+        .dc_gpio_num = PIN_LCD_DC, .cs_gpio_num = PIN_LCD_CS, .pclk_hz = LCD_CLOCK_HZ,
+        .lcd_cmd_bits = 8, .lcd_param_bits = 8, .spi_mode = 0, .trans_queue_depth = 3,
+        .on_color_trans_done = on_color_done, .user_ctx = NULL,
+    };
+    if ((e = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST, &io_cfg, &s_io)) != ESP_OK) return e;
+
+    const esp_lcd_panel_dev_config_t pc = {
+        .reset_gpio_num = -1, .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB, .bits_per_pixel = 16,
+    };
+    if ((e = esp_lcd_new_panel_st7789(s_io, &pc, &s_panel)) != ESP_OK) return e;
+    if ((e = esp_lcd_panel_init(s_panel)) != ESP_OK) return e;
+
+    /* Landscape. Two rotations exist for a portrait panel (swap + one mirror); which one is "up" depends on how the
+     * board sits in the shell, so it is a build option. */
+#if CONFIG_MB_LCD_ORIENTATION_A
+    e = esp_lcd_panel_swap_xy(s_panel, true);  if (e == ESP_OK) e = esp_lcd_panel_mirror(s_panel, true, false);
+#else
+    e = esp_lcd_panel_swap_xy(s_panel, true);  if (e == ESP_OK) e = esp_lcd_panel_mirror(s_panel, false, true);
+#endif
+    if (e != ESP_OK) return e;
+    if ((e = esp_lcd_panel_invert_color(s_panel, true)) != ESP_OK) return e;   /* [WS] */
+    if ((e = esp_lcd_panel_disp_on_off(s_panel, true)) != ESP_OK) return e;
+    ESP_LOGI(TAG, "ST7789 ready, landscape %dx%d, orientation %s", MBFW_PANEL_W, MBFW_PANEL_H,
+             CONFIG_MB_LCD_ORIENTATION_A ? "A" : "B");
+    return ESP_OK;
+}
+
+uint16_t hal_display_color(uint8_t r, uint8_t g, uint8_t b)
+{
+    uint16_t v = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+#if CONFIG_MB_LCD_SWAP_BYTES
+    v = (uint16_t)((v >> 8) | (v << 8));
+#endif
+    return v;
+}
+
+void hal_display_present(const uint8_t *left, const uint8_t *right)
+{
+    if (!s_panel) return;
+    for (int strip = 0; strip < MBFW_PANEL_H / STRIP_ROWS; strip++) {
+        xSemaphoreTake(s_free, portMAX_DELAY);
+        uint16_t *b = s_buf[s_cur];
+        if (right) mbfw_expand_rows_anaglyph(left, right, strip * (STRIP_ROWS / 2), STRIP_ROWS / 2, s_lut_l, s_lut_r, b);
+        else mbfw_expand_rows(left, strip * (STRIP_ROWS / 2), STRIP_ROWS / 2, s_pal, b);
+        esp_lcd_panel_draw_bitmap(s_panel, 0, strip * STRIP_ROWS, MBFW_PANEL_W, (strip + 1) * STRIP_ROWS, b);
+        s_cur ^= 1;
+    }
+}
+
+void hal_display_wait_idle(void)
+{
+    if (!s_free) return;
+    xSemaphoreTake(s_free, portMAX_DELAY);
+    xSemaphoreTake(s_free, portMAX_DELAY);
+    xSemaphoreGive(s_free);
+    xSemaphoreGive(s_free);
+}
+
+void hal_display_fill(uint16_t c)
+{
+    if (!s_panel) return;
+    for (int strip = 0; strip < MBFW_PANEL_H / STRIP_ROWS; strip++) {
+        xSemaphoreTake(s_free, portMAX_DELAY);
+        uint16_t *b = s_buf[s_cur];
+        for (int i = 0; i < STRIP_PIXELS; i++) b[i] = c;
+        esp_lcd_panel_draw_bitmap(s_panel, 0, strip * STRIP_ROWS, MBFW_PANEL_W, (strip + 1) * STRIP_ROWS, b);
+        s_cur ^= 1;
+    }
+}
