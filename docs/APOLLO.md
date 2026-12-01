@@ -1,0 +1,151 @@
+# Apollo Editor — first-pass design, and where it meets the hardware
+
+The director's brief, 2026-12-01, and the rulings needed to build it. He asked for the technical kinks
+ironed out rather than handed back, so the rulings below are made, not proposed. Any of them can be changed;
+none of them should be changed silently.
+
+**The target game**, which the editor is designed around and will then be generalised from: a top-down action
+RPG in a world ruined by a zombie apocalypse. A GBC Pokémon overworld with GBC Zelda gameplay. 16×16 scale,
+four-directional movement and shooting with strafing, looting, crafting, zombie and boss AI, and a real
+soundtrack. Open world.
+
+**The standard the editor is held to:** a sixty-year-old who has never written code should be able to make a
+game with it. GB Studio, but easier and with more in it. Every capability must be *visible* — a feature
+nobody can find is a feature that does not exist.
+
+---
+
+## The five collisions, and what was done about them
+
+Each of these is the brief meeting a real limit of the console. The numbers are worked, not estimated.
+
+### 1. 16×16 tiles against a 256-sprite sheet
+
+The sheet is 128×128 px — 256 sprites of 8×8. A 16×16 tile is four of them. Naively that is **64 distinct
+tiles for the whole game**, with nothing left over for actors. One 47-piece blob autotile would eat 188
+sprites, 73% of the sheet, on its own. The brief as written does not fit.
+
+**Ruling: the editor works in 16×16 metatiles and deduplicates the 8×8 subtiles automatically on export.**
+
+Real tilesets reuse subtiles constantly — a grass corner, a wall edge, a blank. The editor lets the artist
+draw 16×16 tiles without thinking about it, then, when packing, finds every distinct 8×8 block and stores
+each one once. This is exactly what GBC games did by hand. A tileset of 120 metatiles routinely fits in
+well under 256 subtiles once the blanks and repeats collapse.
+
+It turns a hard wall into a budget, so the budget has to be **visible**: a live meter in the Tileset tab
+reading *"178 / 256 subtiles used"*, updating as you draw, and going red before you are in trouble. That
+meter is not a nicety. It is the thing that stops someone building a tileset that cannot be exported.
+
+### 2. Four tile layers against a 128 KB cart
+
+Four 64×64 layers as `tile:palette` text is **96 KB** — three quarters of a device cart, for one map.
+
+**Ruling: four layers, but only the bottom two are full grids.**
+
+| Layer | What it is | How it is stored |
+|---|---|---|
+| 1 Ground | Opaque, every cell filled. Transparent here reads as black. | Full grid |
+| 2 Detail | Scenery, paths, edges. Mostly empty. | Sparse |
+| 3 Actors | Not a tile layer at all — drawn by the engine from the Actors tab | — |
+| 4 Canopy | What the player walks under. Mostly empty. | Sparse |
+
+A sparse layer stores only its non-empty cells. At a realistic 12% fill the four layers come to **under
+20 KB** a chunk instead of 96. The director's four layers survive intact; only the storage changed.
+
+Layer 3 being the engine's rather than a tile layer is the important part: it is what makes the Map tab
+"where everything happens and nothing is defined", because actors placed there are instances of things
+defined in the Actors tab.
+
+### 3. "Open world" against 128 KB
+
+One map is 64×64 cells = 32×32 metatiles = 512×512 px, which is **3.2 × 4.3 screens**. That is a district,
+not a world.
+
+**Ruling: the editor presents one continuous world; the exporter cuts it into chunks and streams them from
+the SD card as the player crosses.** The seam is the exporter's problem, not the designer's. Nobody painting
+a map should have to think about where a chunk boundary falls.
+
+### 4. Tile types against an 8-bit flag byte
+
+`flags.txt` gives 8 bits per *8×8 sprite*. The brief wants water, blocking, tall grass, healing zones,
+hurting zones, ice and more, each with submenus — and wants them on the **16×16 tile**, which is the thing
+the designer actually thinks in.
+
+**Ruling: tile behaviour moves to a metatile property table**, one record per 16×16 tile, carrying a type
+and that type's own settings (how much a healing zone heals, how fast ice slides). The old per-sprite flag
+byte stays for games that want it; it is not where the editor writes.
+
+### 5. "Make sound effects with sliders" against a fixed instrument bank
+
+The console's rule is that every sound is an instrument of the built-in bank — no imported audio, no
+synthesis. Sliders that build new timbres would break it.
+
+**Ruling: the Sound tab is a designer over the bank, not a synthesiser.** The sliders are real, and there
+are plenty: instrument, pitch, bend, volume envelope, speed, and the per-step effects the engine already has
+(slide, vibrato, drop, fade in, fade out, tie). That is a wide sound-design surface — it is how chiptune
+sound effects have always been made — and it stays inside the rule. It is labelled honestly as what it is.
+
+If the bank cannot make a sound the game needs, that is an argument about **the bank**, which is still a
+placeholder and still an open deliverable. It is not an argument for a synthesiser.
+
+---
+
+## Consequences for the cart format
+
+Three of those rulings change a format the Constitution lists as settled. Doing it now, before any game
+exists, costs nothing; doing it after costs every game.
+
+* **`map.csv` is superseded** by a multi-layer binary map with a chunk index. The CSV form stays readable
+  for simple carts and hand-written tests.
+* **A metatile table is new**: subtile indices, palette per subtile, and the property record from ruling 4.
+* **Chunk streaming** is new: carts gain the ability to load map chunks from the SD card on the fly.
+
+## What the editor is built as
+
+A **web app**, running in a browser, nothing to install. That is what "my dad could use it" demands, it is
+the same reach on every machine, and it means a new version is a link rather than a download.
+
+Live play inside the editor wants the console's C core compiled to WebAssembly. That toolchain is not in
+this workspace yet, so the first pass previews maps and sprites by drawing them in JavaScript against the
+same palette and shade rules, and real play happens by exporting and opening the cart in the emulator.
+Nothing in the design has to change when the WASM core lands; the preview just gets replaced by the real thing.
+
+---
+
+## The tabs
+
+Built in this order. Each is useful on its own, and the first two are where a game actually gets made.
+
+**1. Tileset.** Import artwork in the import palette — five greys plus transparency, which is already
+exactly what the console uses, so no conversion and no colour-matching rules to learn. Assemble 16×16
+metatiles, set each one's type and its settings, build autotiles from frames or a sheet. The subtile meter
+lives here.
+
+**2. Map.** Paint with the tiles. Four layers, each with an eye icon to hide it. Per-cell palette choice on
+every layer, which is where the console's 45 palettes stop being a constraint and start being a paintbox.
+Place actors and triggers; define neither here. Set an actor's patrol path by drawing it.
+
+**3. Actors.** Everything that is not a tile: NPCs, zombies, bosses, signs. All of an actor's animations
+live here. The Map tab only places instances.
+
+**4. Triggers.** What happens when: the player touches this, an enemy touches this, this is shot, this is
+looted. Defined here, placed in the Map tab.
+
+**5. UI.** Import UI sprites, drag them on a screen preview, say when they show and hide. Snapping is to the
+8 px grid rather than 16, because the screen is 160×120 and 120 does not divide by 16 — the visible area is
+10 × 7½ tiles, so a 16 px grid would not reach the bottom edge.
+
+**6. Sound.** The designer from ruling 5.
+
+**7. Music.** Visual arrangement over the bank, with a traditional tracker for anyone who wants one.
+
+---
+
+## Open, and genuinely open
+
+* **The target game is big.** Looting, crafting, shooting, zombie AI, boss AI and an open world is a lot for
+  a first title on an unproven console. The editor does not care, but the *schedule* does. Worth agreeing
+  early what the smallest version that proves the chain is.
+* **Entity count at 60 fps** on a 160 MHz chip running Lua is unmeasured. Shooting plus hordes is the
+  stress case. It may set a cap on zombies on screen, and that cap is not known yet.
+* **The instrument bank** is still a placeholder, and ruling 5 leans on it.
