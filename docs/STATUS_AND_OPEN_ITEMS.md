@@ -93,6 +93,20 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | LED timing (T0H 0.3 µs, T0L 0.9 µs, T1H 0.9 µs, T1L 0.6 µs, reset 300 µs) | | Values lie inside the WS2812B-V6 datasheet ranges quoted in the working document; not yet tried |
 | Flash image layout | 8 MB-safe, 3 MB app | Flash size (8 or 16 MB) is open item O-8 |
 
+## 3a. Known wrong in the printed shell (parked 2026-12-01, director's call)
+
+**The speaker grille is one hole, not a grille.** The slats on the drawing are tilted 22 degrees, and I measured
+their *bounding boxes* rather than the shapes themselves. A tilted 0.3 x 8.6 mm slat has a 3.5 x 8.1 mm bounding
+box, so `SPK_SLAT_W` went in as 3.5 mm on a 3.45 mm pitch: the cuts overlap each other by 0.05 mm and merge into
+a single opening with no material left between them. The true slat is about 0.3 mm wide, which is thinner than a
+nozzle and cannot be printed either, so the fix is a judgement call about how a printable grille should look,
+not a re-measurement. The director wants to come back to it; **do not change it unasked**.
+
+When it is picked up: decide a cut width (1.5 to 2.0 mm reads as a grille and prints), keep the 3.45 mm pitch so
+the overall block still matches the drawing, and check that `SPK_SLAT_W` stays well under the pitch. The layout
+check in `tools/gen_shell_stl.py` does not catch this today: it tests whether features foul *each other*, not
+whether a feature's own parts foul themselves. Worth adding.
+
 ## 4. Open problems
 
 ### 4.1 I2S data pins contradict working document v0.2
