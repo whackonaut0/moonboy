@@ -68,13 +68,13 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 | `camera([x, y])` | Shift everything drawn afterwards by (-x, -y). `camera()` resets it. |
 | `clip([x, y, w, h])` | Only draw inside this rectangle. `clip()` removes the limit. |
 
-**Text and fonts.** The console carries **ten fonts**, the same way it carries palettes and instruments: a game picks
-one by number and cannot supply its own. `FONTS` is 10. Every cart starts on font 0.
+**Text and fonts.** The console carries **eight fonts**, the same way it carries palettes and instruments: a game picks
+one by number and cannot supply its own. `FONTS` is 8. Every cart starts on font 0.
 
 | Call | What it does |
 |---|---|
-| `font(n)` | Choose font `n` (0..9) for everything drawn with `text()` from now on. `font()` returns the current one. |
-| `font_name(n)` | The name of console font `n`, or an empty string outside 0..9. |
+| `font(n)` | Choose font `n` (0..7) for everything drawn with `text()` from now on. `font()` returns the current one. |
+| `font_name(n)` | The name of console font `n`, or an empty string outside 0..7. |
 | `fontline()` | Line height of the current font in pixels: how far `\n` moves down, and a sensible gap between rows of text. |
 | `textw(str)` | Width of the text **in the current font**, in pixels. Always measure; never count characters. |
 
@@ -92,10 +92,12 @@ cannot draw (anything outside ASCII 32..126) appears as `?`.
 | 5 | Mono Prophet | 7 px | 9 | Uncial; suits fantasy. |
 | 6 | Manuscript | 7 px | 9 | Handwritten. |
 | 7 | Crooked | 7 px | 10 | Deliberately askew. |
-| 8 | Novel | 10 px | 15 | Serif, for dialogue. About 8 lines fit. |
-| 9 | UI Condensed | 10 px | 16 | Big: titles and headings. About 7 lines fit. |
 
-Fonts 0 to 2 and 4 to 9 are by Not Jam and are CC0 (<https://not-jam.itch.io/not-jam-font-pack>). Moonboy Round
+Every one of the eight fits a whole screen of text: at least 20 capitals across and at least 10 lines down.
+Fonts that did not clear that bar were dropped on 2026-12-01, among them Novel 13 and UI Condensed 16, which
+left only 8 and 7 lines on screen.
+
+Seven of the eight are by Not Jam and are CC0 (<https://not-jam.itch.io/not-jam-font-pack>). Moonboy Round
 is the console's own.
 
 **The player picks the system font** in Settings > FONT, and that is what the home screen uses. It does not change

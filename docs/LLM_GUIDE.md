@@ -19,10 +19,11 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
    * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..4 is an error. `cls()` clears to shade 1.
    * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
    * Sprite art and the map hold **shades**, not colours: a sprite pixel is 0 (see-through) or a shade 1..5.
-6. **Fonts work the same way: there are exactly 10 and a game cannot add one.** `font(n)` picks one (0..9), `font()` returns it,
-   `font_name(n)` names it, `fontline()` gives its line height and `textw(s)` measures a string in it. `FONTS` is 10. Every cart
+6. **Fonts work the same way: there are exactly 8 and a game cannot add one.** `font(n)` picks one (0..7), `font()` returns it,
+   `font_name(n)` names it, `fontline()` gives its line height and `textw(s)` measures a string in it. `FONTS` is 8. Every cart
    starts on font 0 (Chunky Sans). Never count characters to work out whether text fits: fonts have per-letter widths, so measure
-   with `textw` and lay rows out with `fontline()`. Font 9 is big (about 7 lines on screen); fonts 0 and 1 fit the most text.
+   with `textw` and lay rows out with `fontline()`. Every font fits at least 20 capitals a line and 10 lines down the screen,
+   but they differ: fonts 0 and 1 fit the most text, font 4 the least.
    * The user decides which palette numbers a game uses. If they do not say, use palette 0, and keep palette numbers in named constants at the top of the file so they are easy to change. Never describe a palette by the colours you imagine it has.
 7. **3D is optional and off by default.** The player can switch on red/cyan 3D in the console's Settings. A game that wants it calls `depth(d)` (a whole number -8..8, positive = toward the player, negative = behind the screen) before drawing something, and must call it again every frame (it resets before each `_update` and `_draw`). `stereo()` tells you whether 3D is on. Games must stay fully playable and readable flat; do not rely on 3D, and do not put essential information at a depth other than 0.
 8. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.
@@ -308,13 +309,13 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 | `camera([x, y])` | Shift everything drawn afterwards by (-x, -y). `camera()` resets it. |
 | `clip([x, y, w, h])` | Only draw inside this rectangle. `clip()` removes the limit. |
 
-**Text and fonts.** The console carries **ten fonts**, the same way it carries palettes and instruments: a game picks
-one by number and cannot supply its own. `FONTS` is 10. Every cart starts on font 0.
+**Text and fonts.** The console carries **eight fonts**, the same way it carries palettes and instruments: a game picks
+one by number and cannot supply its own. `FONTS` is 8. Every cart starts on font 0.
 
 | Call | What it does |
 |---|---|
-| `font(n)` | Choose font `n` (0..9) for everything drawn with `text()` from now on. `font()` returns the current one. |
-| `font_name(n)` | The name of console font `n`, or an empty string outside 0..9. |
+| `font(n)` | Choose font `n` (0..7) for everything drawn with `text()` from now on. `font()` returns the current one. |
+| `font_name(n)` | The name of console font `n`, or an empty string outside 0..7. |
 | `fontline()` | Line height of the current font in pixels: how far `\n` moves down, and a sensible gap between rows of text. |
 | `textw(str)` | Width of the text **in the current font**, in pixels. Always measure; never count characters. |
 
@@ -332,10 +333,12 @@ cannot draw (anything outside ASCII 32..126) appears as `?`.
 | 5 | Mono Prophet | 7 px | 9 | Uncial; suits fantasy. |
 | 6 | Manuscript | 7 px | 9 | Handwritten. |
 | 7 | Crooked | 7 px | 10 | Deliberately askew. |
-| 8 | Novel | 10 px | 15 | Serif, for dialogue. About 8 lines fit. |
-| 9 | UI Condensed | 10 px | 16 | Big: titles and headings. About 7 lines fit. |
 
-Fonts 0 to 2 and 4 to 9 are by Not Jam and are CC0 (<https://not-jam.itch.io/not-jam-font-pack>). Moonboy Round
+Every one of the eight fits a whole screen of text: at least 20 capitals across and at least 10 lines down.
+Fonts that did not clear that bar were dropped on 2026-12-01, among them Novel 13 and UI Condensed 16, which
+left only 8 and 7 lines on screen.
+
+Seven of the eight are by Not Jam and are CC0 (<https://not-jam.itch.io/not-jam-font-pack>). Moonboy Round
 is the console's own.
 
 **The player picks the system font** in Settings > FONT, and that is what the home screen uses. It does not change

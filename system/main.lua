@@ -123,9 +123,6 @@ local function cart_face(i, cx, cy, big)
   end
 end
 
--- One line of hint text, centred near the bottom of the screen.
-local function draw_hint(s) ctext(s, W // 2, H - 10, L) end
-
 -- A line that holds still if it fits and scrolls sideways if it does not, looping with a gap.
 local function marquee(s, y)
   local w = textw(s)
@@ -135,6 +132,9 @@ local function marquee(s, y)
   text(s, x, y, L); text(s, x + w + 24, y, L)
   clip()
 end
+
+-- One line of hint text at the bottom. It scrolls if it is too long, so no font can overflow it.
+local function draw_hint(s) marquee(s, H - 10) end
 
 -- ---------------------------------------------------------------------------------------------- scenes
 -- SPLASH. The logo pans down from above the screen to the middle, the way the Game Boy's does, then hangs

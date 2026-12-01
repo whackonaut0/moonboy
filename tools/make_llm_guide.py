@@ -30,10 +30,11 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
    * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..4 is an error. `cls()` clears to shade 1.
    * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
    * Sprite art and the map hold **shades**, not colours: a sprite pixel is 0 (see-through) or a shade 1..5.
-6. **Fonts work the same way: there are exactly 10 and a game cannot add one.** `font(n)` picks one (0..9), `font()` returns it,
-   `font_name(n)` names it, `fontline()` gives its line height and `textw(s)` measures a string in it. `FONTS` is 10. Every cart
+6. **Fonts work the same way: there are exactly 8 and a game cannot add one.** `font(n)` picks one (0..7), `font()` returns it,
+   `font_name(n)` names it, `fontline()` gives its line height and `textw(s)` measures a string in it. `FONTS` is 8. Every cart
    starts on font 0 (Chunky Sans). Never count characters to work out whether text fits: fonts have per-letter widths, so measure
-   with `textw` and lay rows out with `fontline()`. Font 9 is big (about 7 lines on screen); fonts 0 and 1 fit the most text.
+   with `textw` and lay rows out with `fontline()`. Every font fits at least 20 capitals a line and 10 lines down the screen,
+   but they differ: fonts 0 and 1 fit the most text, font 4 the least.
    * The user decides which palette numbers a game uses. If they do not say, use palette 0, and keep palette numbers in named constants at the top of the file so they are easy to change. Never describe a palette by the colours you imagine it has.
 7. **3D is optional and off by default.** The player can switch on red/cyan 3D in the console's Settings. A game that wants it calls `depth(d)` (a whole number -8..8, positive = toward the player, negative = behind the screen) before drawing something, and must call it again every frame (it resets before each `_update` and `_draw`). `stereo()` tells you whether 3D is on. Games must stay fully playable and readable flat; do not rely on 3D, and do not put essential information at a depth other than 0.
 8. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.

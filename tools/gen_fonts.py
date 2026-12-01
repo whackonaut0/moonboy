@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 import moonboy_font_data as MR
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-N_FONTS = 10
+N_FONTS = 8
 MAX_W = 16         # one uint16 per glyph row, bit 15 = leftmost
 MAX_ROWS = 16
 PAD = 24
@@ -85,7 +85,11 @@ def from_moonboy_round():
 
 
 # ---------------------------------------------------------------- the set
-# Ten fonts, chosen for a 160 x 120 screen: every one gives at least 7 lines and about 20 capitals per line.
+# Eight fonts, chosen for a 160 x 120 screen. Every one of them has to be usable for a whole screen of text, so
+# each gives at least 20 capitals a line and at least 10 lines down the screen. Fonts that failed that and were
+# dropped on 2026-12-01: Novel 13 and UI Condensed 16 (8 and 7 lines), Laika 11, Mono Clean 13, Slab 14,
+# Old Style 14, UI 12, Toolkit 15 and Play 23 (too wide, too tall, or both). Nothing in the pack fills the two
+# empty slots without spilling, so the set is eight rather than ten.
 # All of the Not Jam fonts are CC0 (Not Jam, https://not-jam.itch.io/not-jam-font-pack). Moonboy Round is the
 # console's own. A game picks a font by number; the player picks the system font in Settings.
 SET = [
@@ -93,12 +97,10 @@ SET = [
     ('Undead_Pixel_8.ttf',           'Undead Pixel'),   # 1  the narrowest: ~31 caps a line
     ('Not_Jam_Mono_Clean_8.ttf',     'Mono Clean'),     # 2  the monospace workhorse
     (None,                           'Moonboy Round'),  # 3  the console's own font
-    ('NotJamSciMono10.ttf',          'Sci Mono'),       # 4
+    ('NotJamSciMono10.ttf',          'Sci Mono'),       # 4  the biggest that still fits a screen of text
     ('Not_Jam_Mono_Prophet_8.ttf',   'Mono Prophet'),   # 5  uncial, for fantasy
     ('Not_Jam_Mono_Manuscript_11.ttf','Manuscript'),    # 6  handwritten
     ('Not_Jam_Mono_Crooked_8.ttf',   'Crooked'),        # 7  deliberately askew
-    ('Not_Jam_Novel_13.ttf',         'Novel'),          # 8  serif, for dialogue
-    ('Not_Jam_UI_Condensed_16.ttf',  'UI Condensed'),   # 9  big: titles and headings
 ]
 
 FONTS = []

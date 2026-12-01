@@ -17,7 +17,7 @@
 #define MB_NUM_COLORS       (MB_NUM_PALETTES * MB_PAL_COLORS)
 /* Text: the console carries a fixed set of MB_NUM_FONTS fonts (like the palettes and the instrument bank). A game picks
  * one with font(n); it cannot supply its own. Each font has its own glyph height, line height and per-glyph widths. */
-#define MB_NUM_FONTS        10
+#define MB_NUM_FONTS        8
 #define MB_FONT_MAX_ROWS    16      /* the tallest glyph box any console font may use */
 #define MB_FONT_MAX_W       16      /* the widest glyph any console font may use (one uint16 per row) */
 #define MB_FONT_LINE        10      /* line height of the console's own screens (error screen, fallback menu) */

@@ -83,7 +83,7 @@ static int f_font(lua_State *L)        /* font(n) selects the font for everythin
     mb_t *mb = getmb(L);
     if (lua_isnoneornil(L, 1)) { lua_pushinteger(L, mb->cur_font); return 1; }
     int n = ai(L, 1);
-    if (n < 0 || n >= MB_NUM_FONTS) luaL_argerror(L, 1, "font must be 0..9; see FONTS and docs/FONTS.md");
+    if (n < 0 || n >= MB_NUM_FONTS) luaL_argerror(L, 1, "font must be 0..7; see FONTS and the font table in docs/API.md");
     mb->cur_font = n;
     return 0;
 }

@@ -176,30 +176,30 @@ static void test_text(void)
         " print('n=' .. FONTS .. ' d=' .. font())\n"
         " local names = ''\n"
         " for i = 0, FONTS - 1 do names = names .. font_name(i) .. '|' end\n print(names)\n"
-        " font(9) print('line9=' .. fontline() .. ' cur=' .. font())\n"
+        " font(7) print('line7=' .. fontline() .. ' cur=' .. font())\n"
         " font(0) print('line0=' .. fontline())\n"
         " local widest = 0\n"
         " for i = 0, FONTS - 1 do font(i)\n"
         "   for c = 32, 126 do local w = textw(string.char(c)) if w > widest then widest = w end end\n end\n"
         " print('fits=' .. tostring(widest <= 16) .. ' widest=' .. widest)\n"
-        " font(0)\n print('empty=' .. font_name(10) .. font_name(-1))\nend\nfunction _draw() end";
+        " font(0)\n print('empty=' .. font_name(8) .. font_name(-1))\nend\nfunction _draw() end";
     mb = run_cart(fsrc, 1);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
-    CHECK_STR_HAS(g_log, "n=10 d=0");                                               /* ten fonts; every cart starts on font 0 */
+    CHECK_STR_HAS(g_log, "n=8 d=0");                                                /* eight fonts; every cart starts on font 0 */
     CHECK_STR_HAS(g_log, "Chunky Sans|");                                           /* font 0 is the default */
     CHECK_STR_HAS(g_log, "Moonboy Round|");                                         /* the console's own font is still in the set */
-    CHECK_STR_HAS(g_log, "line9=16 cur=9");
+    CHECK_STR_HAS(g_log, "line7=10 cur=7");
     CHECK_STR_HAS(g_log, "line0=8");
     CHECK_STR_HAS(g_log, "fits=true");                                              /* no glyph is wider than MB_FONT_MAX_W */
     CHECK_STR_HAS(g_log, "empty=");
     mb_free(mb);
 
     /* a font number outside 0..FONTS-1 is an error, like a palette or a shade */
-    const char *fbad[] = { "font(10)", "font(-1)" };
+    const char *fbad[] = { "font(8)", "font(-1)" };
     for (int i = 0; i < 2; i++) {
         char code[128]; snprintf(code, sizeof code, "function _draw() %s end", fbad[i]);
         mb = run_cart(code, 1);
-        CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "font must be 0..9");
+        CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "font must be 0..7");
         mb_free(mb);
     }
 
