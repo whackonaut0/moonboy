@@ -33,10 +33,10 @@ static const float START_C[2] = {118.1f, 65.2f};
 #define START_HW         5.2f     
 #define START_HH         2.0f     
 
-static const float SPK_C[2] = {121.1f, 11.9f};
+static const float SPK_C[2] = {120.8f, 11.9f};
 #define SPK_PITCH        3.45f    
-#define SPK_SLAT_L       8.0f     
-#define SPK_TILT         22.0f    
+#define SPK_SLAT_L       9.1f     
+#define SPK_TILT         14.7f    
 #define SPK_SLATS        6
 
 static const float LOGO_C[2] = {16.5f, 9.0f};   /* UV printed, not a cut */

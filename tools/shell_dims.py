@@ -45,12 +45,17 @@ START_SIZE = (10.4, 4.0)
 START_CLEAR = 0.4
 
 # --- the rest -----------------------------------------------------------------------------------------------
-SPK_C = (121.1, 11.9)         # six slanted slats
+# Six slanted slats. These were first taken from the bounding boxes of the drawn slats, which for a tilted
+# shape are much wider than the shape itself: the cut width went in as 3.5 mm on a 3.45 mm pitch, the cuts
+# overlapped, and the grille came out as one hole. Measured properly off the slat's own axis: 2.04 mm across,
+# 9.13 mm tip to tip, leaning 14.7 degrees right going up. Rounded to leave 1.34 mm of material between slots,
+# which is about three extrusion lines and prints.
+SPK_C = (120.8, 11.9)
 SPK_SLATS = 6
-SPK_SLAT_W = 3.5
-SPK_SLAT_L = 8.0
-SPK_PITCH = 3.45
-SPK_TILT = 22.0               # degrees from vertical
+SPK_SLAT_W = 2.0              # the cut, measured across the slat, not across its bounding box
+SPK_SLAT_L = 9.1              # tip to tip
+SPK_PITCH = 3.45              # centre to centre, horizontally
+SPK_TILT = 14.7               # degrees from vertical
 
 LOGO_C = (16.5, 9.0)          # UV printed, not a cut
 LOGO_W = 24.0

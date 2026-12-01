@@ -141,9 +141,20 @@ def check():
                 bad.append('posts (%g, %g) and (%g, %g) run into each other' % (ax, ay, bx, by))
     if LOGO_PATCH.intersects(THROUGH):
         bad.append('the logo patch has an opening in it; it is printed on, so it must stay flat')
+    # Do any two openings run into each other? The speaker grille once merged into a single hole because its
+    # slats were cut wider than their own pitch, and nothing noticed: the checks above compare named features
+    # with each other, never a feature's own parts. Counting the separate holes catches it.
+    want = 3 + len(d.BTN) + 1 + d.SPK_SLATS            # screen, LED window, d-pad, buttons, START, slats
+    got = len(THROUGH.geoms) if THROUGH.geom_type.startswith('Multi') else 1
+    if got != want:
+        bad.append('the face should have %d separate openings but has %d: some of them have merged' % (want, got))
+    gap = d.SPK_PITCH * math.cos(math.radians(d.SPK_TILT)) - d.SPK_SLAT_W
+    if gap < 0.8:
+        bad.append('only %.2f mm of material between speaker slats; it will print as one hole' % gap)
     if bad:
         raise SystemExit('shell layout: ' + '; '.join(bad))
-    print('layout clear: %d posts, %d features, logo patch flat' % (len(d.POSTS), len(named)))
+    print('layout clear: %d posts, %d features, %d separate openings, %.2f mm between speaker slats'
+          % (len(d.POSTS), len(named), got, gap))
 
 check()
 

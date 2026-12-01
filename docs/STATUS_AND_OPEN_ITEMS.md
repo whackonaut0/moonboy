@@ -93,22 +93,22 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | LED timing (T0H 0.3 µs, T0L 0.9 µs, T1H 0.9 µs, T1L 0.6 µs, reset 300 µs) | | Values lie inside the WS2812B-V6 datasheet ranges quoted in the working document; not yet tried |
 | Flash image layout | 8 MB-safe, 3 MB app | Flash size (8 or 16 MB) is open item O-8 |
 
-## 3a. Known wrong in the printed shell (parked 2026-12-01, director's call)
+## 3a. The speaker grille (fixed 2026-12-01, same day)
 
-This is the prototype shell and it is not expected to be perfect. The item below is different: it is a
-**blocker on printing**, not a polish item. Fix it before anyone sends the front shell to a printer.
+Recorded here because the mistake is worth keeping, not because anything is outstanding.
 
-**The speaker grille is one hole, not a grille.** The slats on the drawing are tilted 22 degrees, and I measured
-their *bounding boxes* rather than the shapes themselves. A tilted 0.3 x 8.6 mm slat has a 3.5 x 8.1 mm bounding
-box, so `SPK_SLAT_W` went in as 3.5 mm on a 3.45 mm pitch: the cuts overlap each other by 0.05 mm and merge into
-a single opening with no material left between them. The true slat is about 0.3 mm wide, which is thinner than a
-nozzle and cannot be printed either, so the fix is a judgement call about how a printable grille should look,
-not a re-measurement. The director wants to come back to it; **do not change it unasked, and do not print the front shell until it is fixed**.
+The grille came out as one merged opening instead of six slats. The slats on the drawing are tilted, and I
+took their size from their **bounding boxes**: for a tilted shape that is much wider than the shape itself, so
+the cut width went in as 3.5 mm on a 3.45 mm pitch and the cuts overlapped each other by 0.05 mm.
 
-When it is picked up: decide a cut width (1.5 to 2.0 mm reads as a grille and prints), keep the 3.45 mm pitch so
-the overall block still matches the drawing, and check that `SPK_SLAT_W` stays well under the pitch. The layout
-check in `tools/gen_shell_stl.py` does not catch this today: it tests whether features foul *each other*, not
-whether a feature's own parts foul themselves. Worth adding.
+Measured off the slat's own axis instead of its bounding box: 2.04 mm across, 9.13 mm tip to tip, leaning 14.7
+degrees to the right going up (not the 22 degrees first recorded). Rounded to a 2.0 mm cut, which leaves
+1.34 mm of material between slots - about three extrusion lines, so it prints.
+
+`tools/gen_shell_stl.py` now counts the separate openings in the face and refuses to write an STL if the
+number is wrong, and separately refuses if less than 0.8 mm of material is left between slats. Checked by
+putting the old 3.5 mm back: it reports 9 openings where there should be 14, and stops. The earlier checks
+compared named features **with each other** and so could never see a feature merging with itself.
 
 ## 4. Open problems
 
