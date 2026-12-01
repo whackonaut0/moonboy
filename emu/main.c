@@ -285,12 +285,12 @@ static const float SCR_C[2]  = {62.0f, 43.5f};        /* centre of the screen wi
 #define SCR_ACTIVE_H 43.2f
 static const float LED_Y     = 14.5f;                 /* centre of the LED window */
 static const float LED_XS[4] = {41, 55, 69, 83};      /* 14 mm pitch, centred under the screen */
-static const float DPAD_C[2] = {20.0f, 43.5f};
+static const float DPAD_C[2] = {17.0f, 43.5f};
 static const float BTN_P[4][2] = {                    /* X, Y, A, B: two parallel pills angled up to the right */
     {108.0f, 46.5f}, {118.5f, 51.0f}, {113.0f, 35.5f}, {123.5f, 40.0f}};
 static const float START_C[2] = {116.0f, 63.5f};
 static const float SPK_C[2]   = {120.0f, 12.0f};
-static const float LOGO_C[2]  = {21.0f, 10.0f};
+static const float LOGO_C[2]  = {17.0f, 9.5f};
 static const int   BTN_ID[4] = {MB_X, MB_Y, MB_A, MB_B};
 static const char *BTN_LABEL[4] = {"X", "Y", "A", "B"};
 
@@ -335,6 +335,46 @@ static uint32_t touch_mask(const view_t *v, int *menu_hit)
 }
 
 /* Where the game screen sits in the window (same maths as render_device). */
+/* Every part of the shell, as a box in millimetres, so the layout can check itself. Parts drifted into each
+ * other twice on 2026-12-01 (the d-pad sat over the screen bezel, the logo under the LED strip), which is the
+ * sort of thing that is obvious in a picture and invisible in the numbers. --check-layout runs this. */
+typedef struct { const char *name; float x0, x1, y0, y1; } part_t;
+static int shell_parts(part_t *p, int max)
+{
+    const float prad = 6.4f, arm = 9.5f, pad = 2.0f, bw = 30.5f, bh = 24.0f;
+    part_t all[] = {
+        { "screen bezel", SCR_C[0] - bw, SCR_C[0] + bw, SCR_C[1] - bh, SCR_C[1] + bh },
+        { "d-pad",        DPAD_C[0] - arm - pad, DPAD_C[0] + arm + pad, DPAD_C[1] - arm - pad, DPAD_C[1] + arm + pad },
+        { "LED window",   62 - 29.3f, 62 + 29.3f, LED_Y - 2, LED_Y + 2 },
+        { "logo",         LOGO_C[0] - 12.0f, LOGO_C[0] + 12.0f, LOGO_C[1] - 4.7f, LOGO_C[1] + 4.7f },
+        { "button pills", BTN_P[0][0] - prad, BTN_P[3][0] + prad, BTN_P[2][1] - prad, BTN_P[1][1] + prad },
+        { "speaker",      SPK_C[0] - 10, SPK_C[0] + 10, SPK_C[1] - 5, SPK_C[1] + 5 },
+        { "START",        START_C[0] - 6, START_C[0] + 6, START_C[1] - 2, START_C[1] + 2 },
+    };
+    int n = (int)(sizeof all / sizeof all[0]); if (n > max) n = max;
+    for (int i = 0; i < n; i++) p[i] = all[i];
+    return n;
+}
+
+static int check_layout(void)
+{
+    part_t p[16]; int n = shell_parts(p, 16), bad = 0;
+    printf("%-14s %7s %7s %7s %7s\n", "part", "x0", "x1", "y0", "y1");
+    for (int i = 0; i < n; i++) printf("%-14s %7.1f %7.1f %7.1f %7.1f\n", p[i].name, p[i].x0, p[i].x1, p[i].y0, p[i].y1);
+    for (int i = 0; i < n; i++) {
+        if (p[i].x0 < 0 || p[i].x1 > SHELL_W || p[i].y0 < 0 || p[i].y1 > SHELL_H) {
+            printf("OFF THE SHELL: %s\n", p[i].name); bad++;
+        }
+        for (int j = i + 1; j < n; j++) {
+            float ox = fminf(p[i].x1, p[j].x1) - fmaxf(p[i].x0, p[j].x0);
+            float oy = fminf(p[i].y1, p[j].y1) - fmaxf(p[i].y0, p[j].y0);
+            if (ox > 0 && oy > 0) { printf("OVERLAP: %s and %s, %.1f x %.1f mm\n", p[i].name, p[j].name, ox, oy); bad++; }
+        }
+    }
+    printf(bad ? "%d layout problem(s)\n" : "shell layout is clean\n", bad);
+    return bad ? 1 : 0;
+}
+
 /* START held for 3 s closes whatever cart is running and returns to the home screen, which starts over from
  * its splash (ruled 2026-12-01). Counted in frames, not wall-clock milliseconds, so it behaves the same in a
  * window, under fast-forward and headless, and matches the firmware, which counts the time of each frame.
@@ -607,11 +647,11 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
     }
 
     /* bezel and screen */
-    { float bw = 32.5f, bh = 25.5f;
+    { float bw = 30.5f, bh = 24.0f;        /* the bezel, a little larger than the 58.6 x 44.2 screen window */
       set_col(r, 96, 98, 110, 255);
       rrect_u(r, PX(&v, SCR_C[0] - bw), PY(&v, SCR_C[1] + bh), PX(&v, SCR_C[0] + bw), PY(&v, SCR_C[1] - bh), 2.5f * v.k);
       set_col(r, 34, 36, 48, 255);
-      rrect_u(r, PX(&v, SCR_C[0] - 29.3f), PY(&v, SCR_C[1] + 22.1f), PX(&v, SCR_C[0] + 29.3f), PY(&v, SCR_C[1] - 22.1f), 1.6f * v.k); }
+      rrect_u(r, PX(&v, SCR_C[0] - 29.3f), PY(&v, SCR_C[1] + 22.1f), PX(&v, SCR_C[0] + 29.3f), PY(&v, SCR_C[1] - 22.1f), 1.6f * v.k); }   /* the window itself */
     /* The very same rectangle the touch hit-test uses. These must never be worked out in two places: when they
      * drifted apart on 2026-12-01 the pointer landed several millimetres from where it was pointing. */
     scr = screen_rect(w, h, 1);
@@ -647,12 +687,12 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
     }
 
     /* the printed logo, bottom left */
-    shell_logo_draw(r, &v, LOGO_C[0], LOGO_C[1], 30.0f);
+    shell_logo_draw(r, &v, LOGO_C[0], LOGO_C[1], 24.0f);
 
     /* D-pad: a cross with a soft edge, lighting up per direction */
-    { float cx = DPAD_C[0], cy = DPAD_C[1], arm = 10.0f, wdt = 3.6f;
+    { float cx = DPAD_C[0], cy = DPAD_C[1], arm = 9.5f, wdt = 3.4f;
       set_col(r, 206, 208, 218, 255);                                    /* the shallow recess it sits in */
-      rrect_u(r, PX(&v, cx - arm - 2.2f), PY(&v, cy + arm + 2.2f), PX(&v, cx + arm + 2.2f), PY(&v, cy - arm - 2.2f), 5.0f * v.k);
+      rrect_u(r, PX(&v, cx - arm - 2.0f), PY(&v, cy + arm + 2.0f), PX(&v, cx + arm + 2.0f), PY(&v, cy - arm - 2.0f), 5.0f * v.k);
       set_col(r, 48, 50, 64, 255);
       rrect_u(r, PX(&v, cx - arm), PY(&v, cy + wdt), PX(&v, cx + arm), PY(&v, cy - wdt), 1.0f * v.k);
       rrect_u(r, PX(&v, cx - wdt), PY(&v, cy + arm), PX(&v, cx + wdt), PY(&v, cy - arm), 1.0f * v.k);
@@ -844,6 +884,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--quiet")) g_verbose = 0;
         else if (!strcmp(a, "--3d")) force_3d = 1;
         else if (!strcmp(a, "--headless")) headless = 1;
+        else if (!strcmp(a, "--check-layout")) return check_layout();
         else if (!strcmp(a, "--frames")) frames = atoi(NEXT);
         else if (!strcmp(a, "--input")) input_script = NEXT;
         else if (!strcmp(a, "--touch")) touch_script = NEXT;
