@@ -129,7 +129,7 @@ S += [PageBreak(), P("Part 1 — Making a sound in Audacity", H1),
         "set it to C4 and give the instrument one zone covering every key.", BODY),
 
       P("Looping, for sounds that must hold", H2),
-      P("A flute held for four seconds cannot be a four-second recording — that blows the size budget. "
+      P("A flute held for four seconds cannot be a four-second recording — one sample cannot exceed three. "
         "Instead you record half a second and mark a <b>loop</b>: a start and end point inside the sample "
         "that the console repeats for as long as the note is held.", BODY),
       bullet("In Audacity, find a section in the steady middle of the sound. Note the start and end as "
@@ -206,9 +206,18 @@ S += [PageBreak(), P("Part 3 — Building and hearing it", H1),
       P("The limits, all in one place", H1),
       P("The bank has a size budget because it lives in the console's flash alongside everything else. "
         "These are checked at build time, so you cannot accidentally exceed them.", BODY),
+      P("<b>The bank budget is not a limit on how much music a game can have.</b> This catches everyone "
+        "once, so it is worth being clear: the bank holds <i>instruments</i> \u2014 one recording of a piano "
+        "note, one snare hit, one flute tone. Music is <i>notes</i>, which cost a few hundred bytes a "
+        "pattern. A soundtrack of sixty-odd patterns is about 25 KB. You can have an hour of music. It is "
+        "how a tracker works, and how a 4 MB SNES cartridge held forty minutes of score: store the "
+        "instrument once, then play it at any pitch for any length.<br/><br/>"
+        "The limit bites in exactly one place \u2014 a single sample cannot be longer than 3 seconds. So a "
+        "long ambient drone is not a 30-second recording; it is a short piece of one, looped.", NOTE),
       table([["Limit", "Value", "What it means in practice"],
-             ["Whole bank", "1536 KB", "About 1.5 MB of 8-bit audio. That is roughly 70 seconds of sound in "
-              "total across every instrument, so spend it on short, useful samples."],
+             ["Whole bank", "1536 KB", "The budget for <b>instrument samples</b>, all of them added together "
+              "\u2014 not for music. Roughly 70 seconds of raw recording, and since one piano note is "
+              "about half a second, twenty-odd instruments fit with room to spare."],
              ["One sample", "65535 frames", "Just under 3 seconds at 22050 Hz. Loop anything that must last "
               "longer."],
              ["Sample rate", "22050 Hz", "Higher is converted down. You can store individual samples lower "
