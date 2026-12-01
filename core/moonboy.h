@@ -67,6 +67,10 @@ void  mb_audio_render(mb_t *mb, int16_t *out, int n);
 
 /* The palette library. Colour id = palette * MB_PAL_COLORS + (shade - 1). Inside a palette the colours run dark to light. */
 void  mb_library_rgb(uint8_t out[MB_NUM_COLORS][3]);
+/* The live palette's five colours as they stand this frame. A host that has already built its lookup table from
+ * mb_library_rgb patches entries MB_LIVE_PALETTE * MB_PAL_COLORS onward with these, once a frame. */
+void  mb_live_rgb(const mb_t *mb, uint8_t out[MB_PAL_COLORS][3]);
+int   mb_live_changed(const mb_t *mb);      /* 1 if the live palette moved since the last call to this */
 const char *mb_palette_name(int palette);                        /* "" when out of range */
 const char *mb_palette_author(int palette);
 const char *mb_palette_slug(int palette);

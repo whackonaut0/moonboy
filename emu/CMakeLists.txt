@@ -28,6 +28,7 @@ if(MB_BUILD_TESTS AND UNIX)
   # the credits app, a launch and the touch paths. A function deleted from main.lua shows up here.
   # The shell is drawn from numbers in millimetres, so nothing on screen catches two parts sitting on top
   # of each other. This does.
+  add_test(NAME shell_dims_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_shell_layout_current.sh)
   add_test(NAME shell_layout COMMAND moonboy-emu --check-layout)
   add_test(NAME system_cart_runs COMMAND ${CMAKE_SOURCE_DIR}/tools/check_system_cart_runs.sh
            $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/sdk/carts)

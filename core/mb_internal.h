@@ -41,6 +41,8 @@ typedef struct {         /* what a sequencer lane last asked its sampled voice t
 struct mb {
     mb_host_t host;
     mb_sys_host_t sys; bool is_system;
+    uint8_t live[MB_PAL_COLORS][3];           /* the live palette's colours, set by the system cart (MB_LIVE_PALETTE) */
+    bool live_dirty;                          /* set when they change, cleared by mb_live_changed() */
     lua_State *L;
     size_t mem_used, mem_peak, mem_limit;
     long instr_left;
@@ -103,6 +105,7 @@ void mb_circ(mb_t *mb, int cx, int cy, int r, int c);
 void mb_circfill(mb_t *mb, int cx, int cy, int r, int c);
 void mb_spr(mb_t *mb, int n, int x, int y, int w, int h, bool fx, bool fy, int pal);
 void mb_spr_row(mb_t *mb, int n, int x, int y, int w, int h, int row, bool fx, bool fy, int pal);
+void mb_live_set(mb_t *mb, int shade, int r, int g, int b);
 void mb_map(mb_t *mb, int cx, int cy, int sx, int sy, int cw, int ch);   /* each cell uses its own palette */
 int  mb_text(mb_t *mb, const char *s, int x, int y, int c);
 int  mb_text_width(const mb_t *mb, const char *s);

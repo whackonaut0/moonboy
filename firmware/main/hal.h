@@ -66,6 +66,7 @@ esp_err_t hal_spi_init(void);
 
 /* ---- display: 320 x 240 landscape, game screen shown at 2x ---------------------------------------------------- */
 esp_err_t hal_display_init(void);
+void      hal_display_set_live(const uint8_t rgb[MB_PAL_COLORS][3]);   /* re-tint the live palette (colour ids 225..229) */
 void      hal_display_present(const uint8_t *left160x120, const uint8_t *right160x120);   /* colour ids; right = NULL shows one flat image, else the red/cyan 3D picture */
 void      hal_display_wait_idle(void);                        /* wait until every queued strip has been sent */
 void      hal_display_fill(uint16_t rgb565_native);           /* diagnostics: whole panel one colour (native byte order) */

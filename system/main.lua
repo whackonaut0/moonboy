@@ -145,12 +145,26 @@ local SP_PROMPT = SP_LAND + 70   -- when "PRESS A TO BEGIN" appears
 local SP_X, SP_Y = 16, 30        -- where the logo comes to rest (the sprite is 128 x 56)
 local SP_H = 56
 local sp_stars, sp_led = {}, { 0, 0, 0, 0 }
--- The rainbow that rolls through the logo. palorder.lua lists the palettes sorted by hue, so stepping along it
--- moves red -> orange -> yellow -> green -> blue -> purple and wraps back to red without a seam.
-local SP_CYCLE = include("palorder").cycle
-local SP_NC = #SP_CYCLE
-local SP_SPREAD = 0.8        -- palettes per logo row: 56 rows covers very nearly one whole spectrum
-local SP_ROLL = 0.17         -- palettes per frame: how fast the rainbow travels up the logo
+-- The logo's colour. Every other thing on the console draws from the 45 fixed palettes; the logo alone is
+-- allowed its own, and it is the only exception on the device. It uses the live palette, whose five shades
+-- the system cart re-tints every frame, so the whole wordmark fades evenly through the spectrum the way an
+-- LED does -- the picture is never redrawn, only the colours it points at, which is how real hardware of
+-- this kind cycles colour. Banding the palettes across the rows came first and was unreadable.
+local SP_HUE = 1 / 460       -- turns per frame: a full circuit of the spectrum in about eight seconds
+-- The ramp the five shades sit on: value and saturation from darkest to the highlight. Keeping the shape
+-- fixed and moving only the hue is what makes the logo read as one object rather than five stripes.
+local SP_RAMP = { {0.70, 0.16}, {0.92, 0.42}, {0.95, 0.68}, {0.80, 0.92}, {0.30, 1.00} }   -- {saturation, value}
+
+-- hue in turns (0..1), saturation and value in 0..1, out to 0..255
+local function hsv(h, sat, val)
+  h = (h % 1) * 6
+  local i, f = h // 1, h % 1
+  local v = val * 255
+  local p, q, w = v * (1 - sat), v * (1 - sat * f), v * (1 - sat * (1 - f))
+  if i == 0 then return v, w, p elseif i == 1 then return q, v, p
+  elseif i == 2 then return p, v, w elseif i == 3 then return p, q, v
+  elseif i == 4 then return w, p, v else return v, p, q end
+end
 
 local function sp_place(s, fresh)
   s.x = fresh and (W + irnd(30)) or irnd(W)
@@ -195,11 +209,14 @@ local function draw_splash()
     amp = math.min(2.2, into / 45)                    -- the wave comes up gently once it lands
   end
   depth(3)                                            -- the logo floats in front of the screen
-  local roll = t * SP_ROLL
-  for r = 0, SP_H - 1 do                              -- one pixel row at a time: its own shift and its own palette
+  local hue = t * SP_HUE                              -- where the whole logo sits in the spectrum this frame
+  for i = 1, SHADES do
+    local sat, val = SP_RAMP[i][1], SP_RAMP[i][2]
+    sys.tint(i, hsv(hue, sat, val))                   -- re-tint the live palette: no pixel is touched
+  end
+  for r = 0, SP_H - 1 do                              -- one pixel row at a time, for the flag wave only
     local dx = amp > 0 and math.floor(math.sin(t * 0.055 + r * 0.19) * amp + 0.5) or 0
-    local p = SP_CYCLE[math.floor(r * SP_SPREAD + roll) % SP_NC + 1]
-    sprrow(0, SP_X + dx, ly + r, 16, 7, r, false, false, p)
+    sprrow(0, SP_X + dx, ly + r, 16, 7, r, false, false, LIVE_PALETTE)
   end
 
   depth(1)

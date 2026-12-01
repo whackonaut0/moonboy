@@ -77,11 +77,12 @@ d += ['', 'Palette 0 is the default system palette (the home screen uses it unti
       'The list was supplied by the console\'s owner on 2026-11-30 and may still change.', '']
 open(os.path.join(ROOT, 'docs', 'PALETTES.md'), 'w').write('\n'.join(d) + '\n')
 
-# --- system/palorder.lua: the palettes in order of hue ------------------------------------------------------
-# The splash rolls a rainbow through the logo. Stepping 0, 1, 2 ... would jump about, because the palettes are in
-# the order their author listed them, so this writes the same palettes sorted by hue: reds, oranges, yellows,
-# greens, blues, purples, back to reds. Greys and near-greys have no hue worth sorting, so they go at the end and
-# the splash leaves them out. Regenerated whenever the palette list changes.
+# --- sdk/template/palorder.lua: the palettes in order of hue -------------------------------------------------
+# A game that wants to roll colour smoothly cannot step 0, 1, 2 ...: the palettes are in the order their author
+# listed them, so stepping jumps about. This writes the same palettes sorted by hue -- reds, oranges, yellows,
+# greens, blues, purples, back to reds -- for a cart to include(). Greys and near-greys have no hue worth
+# sorting, so they go in a list of their own. It ships in the cart template; delete it if a game has no use for
+# it. (The splash logo does not use this: it has the live palette to itself.) Regenerated with the palette list.
 import colorsys, math
 hue_rows = []
 for i, p in enumerate(pals):
@@ -103,8 +104,8 @@ lua.append('    ' + ', '.join(str(r[0]) for r in coloured))
 lua += ['  },', '  grey = {']
 lua.append('    ' + ', '.join(str(r[0]) for r in greyish) if greyish else '')
 lua += ['  },', '}', '']
-open(os.path.join(ROOT, 'system', 'palorder.lua'), 'w').write('\n'.join(lua))
-print('wrote system/palorder.lua: %d coloured, %d grey' % (len(coloured), len(greyish)))
+open(os.path.join(ROOT, 'sdk', 'template', 'palorder.lua'), 'w').write('\n'.join(lua))
+print('wrote sdk/template/palorder.lua: %d coloured, %d grey' % (len(coloured), len(greyish)))
 
 print('ok: %d palettes' % N_PAL)
 for i, p in enumerate(pals): print(i, p['name'].ljust(26), ' '.join('%02x%02x%02x' % t for t in p['rgb']), p['br'])

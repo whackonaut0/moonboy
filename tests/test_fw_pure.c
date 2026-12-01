@@ -48,11 +48,13 @@ int main(void)
     /* corners of the strip */
     CHECK(dst[0] == p565[fb[30 * MB_SCREEN_W]]);
     CHECK(dst[MBFW_PANEL_W * 20 - 1] == p565[fb[39 * MB_SCREEN_W + MB_SCREEN_W - 1]]);
-    CHECK(p565[224] != p565[15] && p565[47] != p565[31]);   /* the table really has 225 different entries */
-    /* ids 16..224 are real colours now; an id of 225 or more is drawn as colour 0 and never reads past the table */
-    fb[0] = 224; mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[224]);
-    fb[0] = 225; mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
-    fb[0] = 0xF3; mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
+    CHECK(p565[224] != p565[15] && p565[47] != p565[31]);   /* the table really has distinct entries */
+    /* Ids 0..229 are real colours: 0..224 the 45 fixed palettes, 225..229 the live palette the system cart
+     * re-tints for the splash logo. An id past the table is drawn as colour 0 and never reads past it. */
+    CHECK(MB_NUM_COLORS == (MB_NUM_PALETTES + 1) * MB_PAL_COLORS);
+    fb[0] = MB_NUM_COLORS - 1; mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[MB_NUM_COLORS - 1]);
+    fb[0] = MB_NUM_COLORS;     mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
+    fb[0] = 0xFF;              mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
 
     /* 3D: the two lookup tables reproduce the core's mix (red from the left image, green and blue from the right) in RGB565 */
     {
@@ -73,8 +75,8 @@ int main(void)
             if (asw[py * MBFW_PANEL_W + pxx] != (uint16_t)((want >> 8) | (want << 8))) badsw++;
         }
         CHECK(badm == 0); CHECK(badsw == 0);
-        /* ids outside the table (225, 255) fall back to colour 0 in both eyes and never read past the tables */
-        fl[0] = 225; fr[0] = 255;
+        /* ids outside the table fall back to colour 0 in both eyes and never read past the tables */
+        fl[0] = MB_NUM_COLORS; fr[0] = 255;
         mbfw_expand_rows_anaglyph(fl, fr, 0, 1, ll, lr, a);
         CHECK(a[0] == (uint16_t)(ll[0] | lr[0]));
     }

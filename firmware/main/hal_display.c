@@ -32,6 +32,7 @@ static uint16_t *s_buf[2];
 static SemaphoreHandle_t s_free;       /* counts free DMA buffers (2) */
 static uint16_t s_pal[MB_NUM_COLORS];            /* flat picture: colour id -> RGB565 */
 static uint16_t s_lut_l[MB_NUM_COLORS], s_lut_r[MB_NUM_COLORS];   /* 3D picture: red bits from the left image, green+blue from the right */
+static uint8_t  s_lib[MB_NUM_COLORS][3];         /* the library itself, kept so the live palette can be re-patched */
 static int s_cur;
 
 esp_err_t hal_spi_init(void)
@@ -75,10 +76,9 @@ esp_err_t hal_display_init(void)
     vTaskDelay(pdMS_TO_TICKS(200));
 
     {   /* the colour tables come from the console's fixed palette library */
-        uint8_t lib[MB_NUM_COLORS][3];
-        mb_library_rgb(lib);
-        mbfw_pal565(lib, s_pal, CONFIG_MB_LCD_SWAP_BYTES);
-        mbfw_anaglyph_luts(lib, s_lut_l, s_lut_r, CONFIG_MB_LCD_SWAP_BYTES);
+        mb_library_rgb(s_lib);
+        mbfw_pal565(s_lib, s_pal, CONFIG_MB_LCD_SWAP_BYTES);
+        mbfw_anaglyph_luts(s_lib, s_lut_l, s_lut_r, CONFIG_MB_LCD_SWAP_BYTES);
     }
     for (int i = 0; i < 2; i++) {
         s_buf[i] = heap_caps_malloc(STRIP_PIXELS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
@@ -122,6 +122,16 @@ uint16_t hal_display_color(uint8_t r, uint8_t g, uint8_t b)
     v = (uint16_t)((v >> 8) | (v << 8));
 #endif
     return v;
+}
+
+/* The live palette: five shades the system cart drives itself, so the splash logo can fade through hues
+ * the way an LED does. Changing the lookup table costs nothing per pixel -- the picture is never redrawn. */
+void hal_display_set_live(const uint8_t rgb[MB_PAL_COLORS][3])
+{
+    for (int i = 0; i < MB_PAL_COLORS; i++)
+        for (int k = 0; k < 3; k++) s_lib[MB_LIVE_PALETTE * MB_PAL_COLORS + i][k] = rgb[i][k];
+    mbfw_pal565(s_lib, s_pal, CONFIG_MB_LCD_SWAP_BYTES);
+    mbfw_anaglyph_luts(s_lib, s_lut_l, s_lut_r, CONFIG_MB_LCD_SWAP_BYTES);
 }
 
 void hal_display_present(const uint8_t *left, const uint8_t *right)

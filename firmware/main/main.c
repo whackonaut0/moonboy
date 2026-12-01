@@ -299,6 +299,9 @@ static void game_task(void *arg)
             mb_set_stereo(g_mb, g_set_3d);
             mb_tick(g_mb, btn);
             int64_t b = esp_timer_get_time();
+            if (mb_live_changed(g_mb)) {                       /* the cart moved the live palette this frame */
+                uint8_t live[MB_PAL_COLORS][3]; mb_live_rgb(g_mb, live); hal_display_set_live(live);
+            }
             hal_display_present(mb_pixels(g_mb), mb_stereo_active(g_mb) ? mb_pixels_right(g_mb) : NULL);
             int64_t c = esp_timer_get_time();
             t_tick += b - a; t_present += c - b; frames++;

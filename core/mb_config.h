@@ -14,7 +14,12 @@
  * so the framebuffer holds 0..224. Shade 1 is the darkest colour of a palette, shade 5 the lightest (two palettes keep their artist's own order). */
 #define MB_NUM_PALETTES     45
 #define MB_PAL_COLORS       5
-#define MB_NUM_COLORS       (MB_NUM_PALETTES * MB_PAL_COLORS)
+/* One more palette sits above the fixed ones: the LIVE palette. Its five colours are not fixed - the console
+ * itself sets them while it runs, so it can fade a thing smoothly through colours the library does not hold.
+ * This is the one place the console breaks its own colour rule, and it exists for the Moonboy logo on the
+ * splash (ruled 2026-12-01). Only the system cart may draw with it; a game cannot reach it at all. */
+#define MB_LIVE_PALETTE     MB_NUM_PALETTES
+#define MB_NUM_COLORS       ((MB_NUM_PALETTES + 1) * MB_PAL_COLORS)
 /* Text: the console carries a fixed set of MB_NUM_FONTS fonts (like the palettes and the instrument bank). A game picks
  * one with font(n); it cannot supply its own. Each font has its own glyph height, line height and per-glyph widths. */
 #define MB_NUM_FONTS        8

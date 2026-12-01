@@ -187,6 +187,29 @@ void mb_tick(mb_t *mb, uint32_t buttons)
 const uint8_t *mb_pixels(const mb_t *mb) { return mb->fb; }
 const uint8_t *mb_pixels_right(const mb_t *mb) { return mb->fbr; }
 int mb_fps(const mb_t *mb) { return mb->fps; }
+
+void mb_live_rgb(const mb_t *mb, uint8_t out[MB_PAL_COLORS][3])
+{
+    for (int s = 0; s < MB_PAL_COLORS; s++)
+        for (int k = 0; k < 3; k++) out[s][k] = mb ? mb->live[s][k] : 0;
+}
+
+int mb_live_changed(const mb_t *mb)
+{
+    if (!mb || !mb->live_dirty) return 0;
+    ((mb_t *)mb)->live_dirty = false;
+    return 1;
+}
+
+void mb_live_set(mb_t *mb, int shade, int r, int g, int b)
+{
+    if (!mb || shade < 1 || shade > MB_PAL_COLORS) return;
+    uint8_t *c = mb->live[shade - 1];
+    uint8_t nr = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r);
+    uint8_t ng = (uint8_t)(g < 0 ? 0 : g > 255 ? 255 : g);
+    uint8_t nb = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+    if (c[0] != nr || c[1] != ng || c[2] != nb) { c[0] = nr; c[1] = ng; c[2] = nb; mb->live_dirty = true; }
+}
 int mb_state(const mb_t *mb) { return mb->state; }
 const char *mb_error(const mb_t *mb) { return mb->err; }
 uint32_t mb_cart_id(const mb_t *mb) { return mb->cart_id; }

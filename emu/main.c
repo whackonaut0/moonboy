@@ -265,9 +265,10 @@ static int fit_chars(const char *s, int maxw)
  * active area of 57.6 x 43.2, LED window 58.6 x 4.0 with four LEDs on a 14 mm pitch, speaker bottom right,
  * printed logo bottom left. The console has nine buttons and no MENU button: START held for 3 s is what
  * closes a cart and returns to the home screen. */
-#define SHELL_W 140.0f
-#define SHELL_H  72.0f
-typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origin (top-left, px), integer screen scale or 0 */
+#include "shell_layout.h"      /* GENERATED from tools/shell_dims.py: the shell in millimetres */
+
+typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origin in px, whole-pixel scale or 0 */
+
 static view_t compute_view(int w, int h)
 {
     view_t v; double kfit = fmin(w / (SHELL_W + 8.0), h / (SHELL_H + 8.0));
@@ -280,17 +281,6 @@ static view_t compute_view(int w, int h)
 static float PX(const view_t *v, float x) { return v->ox + x * v->k; }
 static float PY(const view_t *v, float y) { return v->oy + (SHELL_H - y) * v->k; }
 
-static const float SCR_C[2]  = {62.0f, 43.5f};        /* centre of the screen window */
-#define SCR_ACTIVE_W 57.6f                            /* the LCD's active area in mm: 320 x 240 pixels at 0.18 mm */
-#define SCR_ACTIVE_H 43.2f
-static const float LED_Y     = 14.5f;                 /* centre of the LED window */
-static const float LED_XS[4] = {41, 55, 69, 83};      /* 14 mm pitch, centred under the screen */
-static const float DPAD_C[2] = {17.0f, 43.5f};
-static const float BTN_P[4][2] = {                    /* X, Y, A, B: two parallel pills angled up to the right */
-    {108.0f, 46.5f}, {118.5f, 51.0f}, {113.0f, 35.5f}, {123.5f, 40.0f}};
-static const float START_C[2] = {116.0f, 63.5f};
-static const float SPK_C[2]   = {120.0f, 12.0f};
-static const float LOGO_C[2]  = {17.0f, 9.5f};
 static const int   BTN_ID[4] = {MB_X, MB_Y, MB_A, MB_B};
 static const char *BTN_LABEL[4] = {"X", "Y", "A", "B"};
 
@@ -318,7 +308,7 @@ static uint32_t touch_mask(const view_t *v, int *menu_hit)
         if (!g_touch[i].active) continue;
         float mx = (g_touch[i].x - v->ox) / v->k, my = 72 - (g_touch[i].y - v->oy) / v->k;       /* to mm, y up */
         float dx = mx - DPAD_C[0], dy = my - DPAD_C[1], d = sqrtf(dx * dx + dy * dy);
-        if (d < 16.0f && d > 2.5f) {
+        if (d < DPAD_ARM + 3.0f && d > 2.5f) {
             if (dx < -0.38f * d) m |= 1u << MB_LEFT;
             if (dx >  0.38f * d) m |= 1u << MB_RIGHT;
             if (dy >  0.38f * d) m |= 1u << MB_UP;
@@ -326,9 +316,9 @@ static uint32_t touch_mask(const view_t *v, int *menu_hit)
         }
         for (int b = 0; b < 4; b++) {
             float bx = mx - BTN_P[b][0], by = my - BTN_P[b][1];
-            if (bx * bx + by * by < 6.2f * 6.2f) m |= 1u << BTN_ID[b];
+            if (bx * bx + by * by < 5.4f * 5.4f) m |= 1u << BTN_ID[b];
         }
-        if (fabsf(mx - START_C[0]) < 8.0f && fabsf(my - START_C[1]) < 4.5f) m |= 1u << MB_START;
+        if (fabsf(mx - START_C[0]) < START_HW + 1.8f && fabsf(my - START_C[1]) < START_HH + 2.0f) m |= 1u << MB_START;
         (void)menu_hit;      /* the device has no MENU button: START held 3 s goes home, Esc opens the emulator's own menu */
     }
     return m;
@@ -341,15 +331,16 @@ static uint32_t touch_mask(const view_t *v, int *menu_hit)
 typedef struct { const char *name; float x0, x1, y0, y1; } part_t;
 static int shell_parts(part_t *p, int max)
 {
-    const float prad = 6.4f, arm = 9.5f, pad = 2.0f, bw = 30.5f, bh = 24.0f;
+    const float prad = PILL_R, arm = DPAD_ARM, pad = 2.0f, bw = BEZ_W, bh = BEZ_H;
     part_t all[] = {
         { "screen bezel", SCR_C[0] - bw, SCR_C[0] + bw, SCR_C[1] - bh, SCR_C[1] + bh },
         { "d-pad",        DPAD_C[0] - arm - pad, DPAD_C[0] + arm + pad, DPAD_C[1] - arm - pad, DPAD_C[1] + arm + pad },
-        { "LED window",   62 - 29.3f, 62 + 29.3f, LED_Y - 2, LED_Y + 2 },
+        { "LED window",   LED_CX - WIN_W, LED_CX + WIN_W, LED_Y - LED_HH, LED_Y + LED_HH },
         { "logo",         LOGO_C[0] - 12.0f, LOGO_C[0] + 12.0f, LOGO_C[1] - 4.7f, LOGO_C[1] + 4.7f },
         { "button pills", BTN_P[0][0] - prad, BTN_P[3][0] + prad, BTN_P[2][1] - prad, BTN_P[1][1] + prad },
-        { "speaker",      SPK_C[0] - 10, SPK_C[0] + 10, SPK_C[1] - 5, SPK_C[1] + 5 },
-        { "START",        START_C[0] - 6, START_C[0] + 6, START_C[1] - 2, START_C[1] + 2 },
+        { "speaker",      SPK_C[0] - SPK_SLATS * SPK_PITCH / 2 - 1, SPK_C[0] + SPK_SLATS * SPK_PITCH / 2 + 1,
+                          SPK_C[1] - SPK_SLAT_L / 2 - 0.3f, SPK_C[1] + SPK_SLAT_L / 2 + 0.3f },
+        { "START",        START_C[0] - START_HW, START_C[0] + START_HW, START_C[1] - START_HH, START_C[1] + START_HH },
     };
     int n = (int)(sizeof all / sizeof all[0]); if (n > max) n = max;
     for (int i = 0; i < n; i++) p[i] = all[i];
@@ -457,10 +448,22 @@ static void audio_cb(void *ud, Uint8 *stream, int len)
 /* ------------------------------------------------------------------ screen texture + launcher menu */
 static uint32_t g_argb[MB_SCREEN_W * MB_SCREEN_H];
 
+/* Patch the live palette into a colour table. The 45 fixed palettes never move; the last five entries are the
+ * logo's, which the system cart re-tints every frame, so they are copied in after the library each time. */
+static void patch_live(const mb_t *mb, uint8_t lib[MB_NUM_COLORS][3])
+{
+    if (!mb) return;
+    uint8_t live[MB_PAL_COLORS][3];
+    mb_live_rgb(mb, live);
+    for (int i = 0; i < MB_PAL_COLORS; i++)
+        for (int k = 0; k < 3; k++) lib[MB_LIVE_PALETTE * MB_PAL_COLORS + i][k] = live[i][k];
+}
+
 /* Turn what the core drew into RGB. With 3D active the left image supplies the red channel and the right image green and blue. */
 static void compose_rgb(uint8_t (*out)[3], int brightness_pct)
 {
     uint8_t lib[MB_NUM_COLORS][3]; mb_library_rgb(lib);
+    patch_live(g_mb, lib);                              /* the system cart's own five shades, re-tinted per frame */
     const uint8_t *l = mb_pixels(g_mb), *r = mb_pixels_right(g_mb);
     int st = mb_stereo_active(g_mb);
     for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) {
@@ -490,6 +493,7 @@ static void menu_text(int x, int y, const char *s, uint32_t c)
 static void draw_menu(const char *msg)
 {
     uint8_t pal[MB_NUM_COLORS][3]; mb_library_rgb(pal);
+    patch_live(g_mb, pal);
     const int ui = MB_UI_PALETTE * MB_PAL_COLORS - 1;                    /* colour id = ui + shade */
     uint32_t bg = 0xff000000u | pal[ui + 1][0] << 16 | pal[ui + 1][1] << 8 | pal[ui + 1][2];
     uint32_t hd = 0xff000000u | pal[ui + 2][0] << 16 | pal[ui + 2][1] << 8 | pal[ui + 2][2];
@@ -521,7 +525,6 @@ static void fill_circle(SDL_Renderer *r, float cx, float cy, float rad)
     }
 }
 static void set_col(SDL_Renderer *r, int R, int G, int B, int A) { SDL_SetRenderDrawColor(r, (Uint8)R, (Uint8)G, (Uint8)B, (Uint8)A); }
-static void frect(SDL_Renderer *r, float x0, float y0, float x1, float y1) { SDL_FRect f = {x0, y0, x1 - x0, y1 - y0}; SDL_RenderFillRectF(r, &f); }
 
 /* The left and right edge of a rounded rectangle on one scanline. Corner radii are per corner, so the shell can
  * keep its big bottom-right sweep. Returns 0 when the scanline misses the shape. */
@@ -578,23 +581,37 @@ static void pill(SDL_Renderer *r, float ax, float ay, float bx, float by, float 
     }
 }
 
+/* The UV-printed logo. The bitmap is 168 px wide and prints at 24 mm, so on most windows one source pixel
+ * lands on less than one screen pixel: drawn as rectangles it broke up into a smudge. It goes through a
+ * texture instead, so SDL filters it down and it reads as print rather than as pixels. */
 static void shell_logo_draw(SDL_Renderer *r, const view_t *v, float cx, float cy, float wmm)
 {
-    float sc = wmm * v->k / SHELL_LOGO_W;
-    float x0 = PX(v, cx) - wmm * v->k / 2, y0 = PY(v, cy) - SHELL_LOGO_H * sc / 2;
-    static const Uint8 col[4][3] = {{0,0,0}, {56, 60, 70}, {168, 226, 176}, {226, 248, 226}};
-    for (int y = 0; y < SHELL_LOGO_H; y++) {
-        int run = -1; float rx0 = 0;
-        for (int x = 0; x <= SHELL_LOGO_W; x++) {
-            int t = 0;
-            if (x < SHELL_LOGO_W) { int i = y * SHELL_LOGO_W + x; t = (shell_logo[i >> 2] >> (6 - 2 * (i & 3))) & 3; }
-            if (t != run) {
-                if (run > 0) { set_col(r, col[run][0], col[run][1], col[run][2], 255);
-                               frect(r, rx0, y0 + y * sc, x0 + x * sc, y0 + (y + 1) * sc + 0.5f); }
-                run = t; rx0 = x0 + x * sc;
+    static SDL_Texture *tex = NULL;
+    static SDL_Renderer *owner = NULL;
+    if (tex && owner != r) { SDL_DestroyTexture(tex); tex = NULL; }
+    if (!tex) {
+        static const Uint8 col[4][4] = {{0,0,0,0}, {44, 48, 58, 255}, {150, 220, 162, 255}, {232, 250, 232, 255}};
+        Uint32 *px = (Uint32 *)malloc((size_t)SHELL_LOGO_W * SHELL_LOGO_H * 4);
+        if (!px) return;
+        for (int y = 0; y < SHELL_LOGO_H; y++)
+            for (int x = 0; x < SHELL_LOGO_W; x++) {
+                int i = y * SHELL_LOGO_W + x;
+                int t = (shell_logo[i >> 2] >> (6 - 2 * (i & 3))) & 3;
+                px[i] = ((Uint32)col[t][3] << 24) | ((Uint32)col[t][0] << 16) | ((Uint32)col[t][1] << 8) | col[t][2];
             }
+        tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, SHELL_LOGO_W, SHELL_LOGO_H);
+        if (tex) {
+            SDL_UpdateTexture(tex, NULL, px, SHELL_LOGO_W * 4);
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+            owner = r;
         }
+        free(px);
+        if (!tex) return;
     }
+    float wpx = wmm * v->k, hpx = wpx * SHELL_LOGO_H / (float)SHELL_LOGO_W;
+    SDL_FRect d = { PX(v, cx) - wpx / 2, PY(v, cy) - hpx / 2, wpx, hpx };
+    SDL_RenderCopyF(r, tex, NULL, &d);
 }
 
 static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint32_t held, int show_device, int flash_on, float fps)
@@ -643,15 +660,15 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
       set_col(r, 120, 122, 134, 255);                                 /* the microSD slot */
       rrect_u(r, PX(&v, 74), Y0 - 0.5f, PX(&v, 86), PY(&v, SHELL_H - 1.3f), 0.5f * v.k);
       set_col(r, 120, 122, 134, 255);                                 /* USB-C on the right edge */
-      rrect_u(r, PX(&v, SHELL_W - 1.3f), PY(&v, 46), X1 + 0.5f, PY(&v, 38), 0.5f * v.k);
+      rrect_u(r, PX(&v, SHELL_W - 1.3f), PY(&v, USB_Y1), X1 + 0.5f, PY(&v, USB_Y0), 0.5f * v.k);
     }
 
     /* bezel and screen */
-    { float bw = 30.5f, bh = 24.0f;        /* the bezel, a little larger than the 58.6 x 44.2 screen window */
+    { float bw = BEZ_W, bh = BEZ_H;        /* the bezel, a little larger than the 58.6 x 44.2 screen window */
       set_col(r, 96, 98, 110, 255);
       rrect_u(r, PX(&v, SCR_C[0] - bw), PY(&v, SCR_C[1] + bh), PX(&v, SCR_C[0] + bw), PY(&v, SCR_C[1] - bh), 2.5f * v.k);
       set_col(r, 34, 36, 48, 255);
-      rrect_u(r, PX(&v, SCR_C[0] - 29.3f), PY(&v, SCR_C[1] + 22.1f), PX(&v, SCR_C[0] + 29.3f), PY(&v, SCR_C[1] - 22.1f), 1.6f * v.k); }   /* the window itself */
+      rrect_u(r, PX(&v, SCR_C[0] - WIN_W), PY(&v, SCR_C[1] + WIN_H), PX(&v, SCR_C[0] + WIN_W), PY(&v, SCR_C[1] - WIN_H), 1.6f * v.k); }   /* the window itself */
     /* The very same rectangle the touch hit-test uses. These must never be worked out in two places: when they
      * drifted apart on 2026-12-01 the pointer landed several millimetres from where it was pointing. */
     scr = screen_rect(w, h, 1);
@@ -659,7 +676,7 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
 
     /* LED window: a dark strip with the four LEDs glowing through it */
     set_col(r, 26, 28, 36, 255);
-    rrect_u(r, PX(&v, 62 - 29.3f), PY(&v, LED_Y + 2), PX(&v, 62 + 29.3f), PY(&v, LED_Y - 2), 0.8f * v.k);
+    rrect_u(r, PX(&v, LED_CX - WIN_W), PY(&v, LED_Y + LED_HH), PX(&v, LED_CX + WIN_W), PY(&v, LED_Y - LED_HH), 0.8f * v.k);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
     for (int i = 0; i < MB_NUM_LEDS; i++) {
         int br = g_led[i][0] > g_led[i][1] ? g_led[i][0] : g_led[i][1];
@@ -677,9 +694,9 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 
     /* speaker: angled slats, bottom right */
-    for (int i = 0; i < 6; i++) {
-        float cx = SPK_C[0] + (i - 2.5f) * 3.2f, a = 22 * 3.14159f / 180;
-        float dx = 4.6f * sinf(a), dy = 4.6f * cosf(a);
+    for (int i = 0; i < SPK_SLATS; i++) {
+        float cx = SPK_C[0] + (i - (SPK_SLATS - 1) / 2.0f) * SPK_PITCH, a = SPK_TILT * 3.14159f / 180;
+        float dx = SPK_SLAT_L / 2 * sinf(a), dy = SPK_SLAT_L / 2 * cosf(a);
         set_col(r, 196, 196, 206, 255);
         pill(r, PX(&v, cx - dx) + 1, PY(&v, SPK_C[1] - dy) + 1, PX(&v, cx + dx) + 1, PY(&v, SPK_C[1] + dy) + 1, 0.75f * v.k);
         set_col(r, 108, 110, 124, 255);
@@ -687,10 +704,10 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
     }
 
     /* the printed logo, bottom left */
-    shell_logo_draw(r, &v, LOGO_C[0], LOGO_C[1], 24.0f);
+    shell_logo_draw(r, &v, LOGO_C[0], LOGO_C[1], LOGO_W);
 
     /* D-pad: a cross with a soft edge, lighting up per direction */
-    { float cx = DPAD_C[0], cy = DPAD_C[1], arm = 9.5f, wdt = 3.4f;
+    { float cx = DPAD_C[0], cy = DPAD_C[1], arm = DPAD_ARM, wdt = DPAD_WDT;
       set_col(r, 206, 208, 218, 255);                                    /* the shallow recess it sits in */
       rrect_u(r, PX(&v, cx - arm - 2.0f), PY(&v, cy + arm + 2.0f), PX(&v, cx + arm + 2.0f), PY(&v, cy - arm - 2.0f), 5.0f * v.k);
       set_col(r, 48, 50, 64, 255);
@@ -706,11 +723,11 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
 
     /* the two button pills, then the buttons themselves */
     set_col(r, 182, 184, 196, 255);
-    pill(r, PX(&v, BTN_P[0][0]), PY(&v, BTN_P[0][1]), PX(&v, BTN_P[1][0]), PY(&v, BTN_P[1][1]), 6.4f * v.k);
-    pill(r, PX(&v, BTN_P[2][0]), PY(&v, BTN_P[2][1]), PX(&v, BTN_P[3][0]), PY(&v, BTN_P[3][1]), 6.4f * v.k);
+    pill(r, PX(&v, BTN_P[0][0]), PY(&v, BTN_P[0][1]), PX(&v, BTN_P[1][0]), PY(&v, BTN_P[1][1]), PILL_R * v.k);
+    pill(r, PX(&v, BTN_P[2][0]), PY(&v, BTN_P[2][1]), PX(&v, BTN_P[3][0]), PY(&v, BTN_P[3][1]), PILL_R * v.k);
     for (int b = 0; b < 4; b++) {
         int on = (held >> BTN_ID[b]) & 1;
-        float bx = PX(&v, BTN_P[b][0]), by = PY(&v, BTN_P[b][1]), rad = 4.6f * v.k;
+        float bx = PX(&v, BTN_P[b][0]), by = PY(&v, BTN_P[b][1]), rad = BTN_R * v.k;
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
         set_col(r, 0, 0, 0, 46); fill_circle(r, bx, by + 0.10f * rad, rad);   /* the shadow in its well */
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
@@ -727,8 +744,8 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
 
     /* START */
     { int on = (held >> MB_START) & 1;
-      float sx0 = PX(&v, START_C[0] - 6), sx1 = PX(&v, START_C[0] + 6);
-      float sy0 = PY(&v, START_C[1] + 1.9f), sy1 = PY(&v, START_C[1] - 1.9f);
+      float sx0 = PX(&v, START_C[0] - START_HW), sx1 = PX(&v, START_C[0] + START_HW);
+      float sy0 = PY(&v, START_C[1] + START_HH), sy1 = PY(&v, START_C[1] - START_HH);
       SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
       set_col(r, 0, 0, 0, 40); rrect_u(r, sx0, sy0 + 1, sx1, sy1 + 1, 1.6f * v.k);
       SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);

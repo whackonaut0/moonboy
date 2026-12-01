@@ -62,7 +62,10 @@ static int col(lua_State *L, int i)
 static int pal_arg(lua_State *L, int i)
 {
     int p = ai(L, i);
-    if (p < 0 || p >= MB_NUM_PALETTES) luaL_argerror(L, i, "palette must be 0..44");
+    /* The system cart may also name the live palette (MB_LIVE_PALETTE), whose colours it sets with sys.tint.
+     * A game cannot: the console's colour rule holds for every cart but the console's own. */
+    int top = getmb(L)->is_system ? MB_LIVE_PALETTE : MB_NUM_PALETTES - 1;
+    if (p < 0 || p > top) luaL_argerror(L, i, getmb(L)->is_system ? "palette must be 0..45" : "palette must be 0..44");
     return p;
 }
 
@@ -564,9 +567,18 @@ static int s_palname(lua_State *L)     /* sys.palette_name(p) -> name, author of
     lua_pushstring(L, mb_palette_name(p)); lua_pushstring(L, mb_palette_author(p));
     return 2;
 }
+/* sys.tint(shade, r, g, b) sets one colour of the live palette (MB_LIVE_PALETTE), which the system cart may
+ * draw with. This is how the splash fades the logo through colours the library does not hold. */
+static int s_tint(lua_State *L)
+{
+    mb_t *mb = sysmb(L); if (!mb) return 0;
+    mb_live_set(mb, ai(L, 1), ai(L, 2), ai(L, 3), ai(L, 4));
+    return 0;
+}
+
 static const luaL_Reg sys_api[] = {
     {"count", s_count}, {"info", s_info}, {"icon", s_icon}, {"launch", s_launch},
-    {"get", s_get}, {"set", s_set}, {"battery", s_battery}, {"version", s_version}, {"palette_name", s_palname}, {NULL, NULL}
+    {"get", s_get}, {"set", s_set}, {"battery", s_battery}, {"version", s_version}, {"palette_name", s_palname}, {"tint", s_tint}, {NULL, NULL}
 };
 
 static const luaL_Reg api[] = {
@@ -584,7 +596,7 @@ static const luaL_Reg api[] = {
 static const struct { const char *name; int v; } consts[] = {
     {"LEFT", MB_LEFT}, {"RIGHT", MB_RIGHT}, {"UP", MB_UP}, {"DOWN", MB_DOWN},
     {"A", MB_A}, {"B", MB_B}, {"X", MB_X}, {"Y", MB_Y}, {"START", MB_START},
-    {"SCREEN_W", MB_SCREEN_W}, {"SCREEN_H", MB_SCREEN_H}, {"PALETTES", MB_NUM_PALETTES}, {"FONTS", MB_NUM_FONTS},
+    {"SCREEN_W", MB_SCREEN_W}, {"SCREEN_H", MB_SCREEN_H}, {"PALETTES", MB_NUM_PALETTES}, {"LIVE_PALETTE", MB_LIVE_PALETTE}, {"FONTS", MB_NUM_FONTS},
     {NULL, 0}
 };
 
