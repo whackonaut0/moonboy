@@ -2,7 +2,7 @@
 
 Read this first, every session. It is short on purpose. Direction comes from the director (whacko); when this file and an older document disagree, this file wins. Technical details live in `docs/API.md` and the Developer Starter Guide; this file says what is settled.
 
-Last updated 2026-11-30 (afternoon): Pivot Directive v1.0 plus the director's four rulings that day (60 fps, 5 colours, credits page, touch, editor renamed). If any of this contradicts working code, the code adapts or the contradiction is reported to the director. Nobody resolves it silently.
+Last updated 2026-12-01: Pivot Directive v1.0, the director's rulings of 2026-11-30 (60 fps, 5 colours, credits page, touch, editor renamed) and of 2026-12-01 (eight fonts, START held 3 s, the logo's live palette, the shell measured off the dimension drawing, the printed shell). If any of this contradicts working code, the code adapts or the contradiction is reported to the director. Nobody resolves it silently.
 
 ## 1. Mission
 
@@ -53,7 +53,7 @@ Moonbase is the planned TV console (a beefed-up SNES). It is not specified yet a
 | 6 | ~~May a game require touch?~~ | **Ruled 2026-11-30: yes, it is the developer's choice.** The directive's "must declare it" and "playable with buttons" rules no longer apply. |
 | 2 | Final instrument bank | Placeholder in place. Needs the real bank and a frozen `docs/INSTRUMENTS.md`. |
 | 3 | Final palette list | **Supplied 2026-11-30 (Color Palettes PDF): 45 palettes, palette 0 (Sadness, by finn) is the system default.** Palette 1 keeps its artist's order; palette 3 has its last two colours swapped (director's ruling). Lock before any game ships publicly. |
-| 4 | Cartridge / SD physical format and shell | Not specified. |
+| 4 | Cartridge / SD physical format | Carts are `.mbc` files in a `carts` folder on a microSD card; the physical cartridge, if there is ever to be one, is not specified. **The shell is settled** (2026-12-01): see the Printed shell row in section 2. |
 | 5 | Moonbase scope | Vision only. Not designed until after Moonboy v1. |
 
 ## 5. Not verified on real hardware
