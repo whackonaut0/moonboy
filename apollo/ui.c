@@ -44,6 +44,7 @@ static struct {
     ui_rect glyph[128];
     int     line_h, space_w;
 
+    unsigned frame_no;
     int win_w, win_h;
     int mx, my, pmx, pmy;
     int down, pdown, rdown, prdown;
@@ -60,8 +61,9 @@ static struct {
 
     slot_t slot[MAXSTATE];
 
+    ui_rect modal; int modal_on;
     /* one open dropdown at a time */
-    struct { uint32_t id; ui_rect r; int n, *val; const char *const *opts; int open, hover; } pop;
+    struct { uint32_t id; ui_rect r; int n, *val; const char *const *opts; int open; unsigned opened; } pop;
     /* one tooltip at a time */
     struct { int on, x, y; char txt[256]; } tip;
     /* drag payload */
@@ -253,11 +255,18 @@ void ui_event(const SDL_Event *e)
 }
 
 /* Clicks that land in an open dropdown must not reach the widgets underneath. */
+static int inside(ui_rect r, int x, int y)
+{
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+/* Input that lands on a dropdown list belongs to it, not to whatever sits underneath. A modal panel is
+ * the same idea the other way round: everything OUTSIDE it is out of bounds while it is up. */
 static int blocked(int x, int y)
 {
+    if (S.modal_on && !inside(S.modal, x, y)) return 1;
     if (!S.pop.open) return 0;
-    ui_rect r = S.pop.r;
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    return inside(S.pop.r, x, y);
 }
 
 int ui_hover(ui_rect r)
@@ -287,9 +296,11 @@ int ui_click(ui_rect r)
 
 void ui_begin(int win_w, int win_h)
 {
+    S.frame_no++;
     S.win_w = win_w; S.win_h = win_h;
     S.np = 0; S.nseen = 0;
     S.tip.on = 0;
+    S.modal_on = 0;
     S.drag.released = 0;
     S.hot = 0;
 
@@ -321,7 +332,10 @@ void ui_end(void)
             if (sel) ui_draw_text(q.x + q.w - 14, q.y + 2, "<", UI_MINT);
             if (hov && !S.down && S.pdown) chosen = i;
         }
-        if (chosen >= 0) { if (S.pop.val) *S.pop.val = chosen; S.pop.open = 0; }
+        /* The release that opened this list must not also close it: it is still showing in S.pdown
+         * when ui_end runs, later in the very same frame. Ignore input until the next frame. */
+        if (S.pop.opened == S.frame_no) { /* just opened; let it be seen before it can be dismissed */ }
+        else if (chosen >= 0) { if (S.pop.val) *S.pop.val = chosen; S.pop.open = 0; }
         else if (!S.down && S.pdown && !blocked(S.press_x, S.press_y)) S.pop.open = 0;   /* click away */
         else if (S.keys[SDL_SCANCODE_ESCAPE]) S.pop.open = 0;
     }
@@ -500,7 +514,7 @@ void ui_scroll_end(void)
 static void split(ui_rect r, ui_rect *lab, ui_rect *ctl)
 {
     int lw = r.w * 46 / 100;
-    if (lw > 230) lw = 230;
+    if (lw > 300) lw = 300;
     if (lw < 54)  lw = 54;
     if (lw > r.w - 40) lw = r.w - 40;
     *lab = ui_r(r.x, r.y, lw - 6, r.h);
@@ -865,6 +879,7 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
             if (y + h > S.win_h - 4) y = ctl.y - h;            /* flip up near the bottom */
             if (y < 2) { y = 2; if (h > S.win_h - 4) h = S.win_h - 4; }
             S.pop.open = 1; S.pop.id = id; S.pop.n = n; S.pop.val = v; S.pop.opts = opts;
+            S.pop.opened = S.frame_no;
             S.pop.r = ui_r(ctl.x, y, ctl.w, h);
         }
     }
@@ -981,3 +996,9 @@ int ui_drop(ui_rect r, const char *kind, int *value)
     if (value) *value = S.drag.value;
     return 1;
 }
+
+int ui_popup_open(void) { return S.pop.open; }
+
+void ui_modal_set(ui_rect r) { S.modal = r; S.modal_on = 1; }
+void ui_modal_clear(void)    { S.modal_on = 0; }
+SDL_Renderer *ui_renderer(void) { return S.ren; }

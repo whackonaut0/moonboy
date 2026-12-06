@@ -1,0 +1,134 @@
+/* Clicks the widgets, without a person.
+ *
+ * Screenshots prove a thing is drawn; they do not prove it works. The dropdown bug - open on release,
+ * dismissed by that same release before it was ever seen - looked perfect in a screenshot and was unusable
+ * in the hand. So this drives synthetic mouse and key events through the real widget code and checks what
+ * came out. Run by ctest. */
+#include "ui.h"
+#include <stdio.h>
+#include <string.h>
+
+static SDL_Renderer *R;
+static int fails;
+
+#define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
+
+static void ev_move(int x, int y)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEMOTION; e.motion.x = x; e.motion.y = y;
+    ui_event(&e);
+}
+static void ev_down(int x, int y)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEBUTTONDOWN; e.button.button = SDL_BUTTON_LEFT; e.button.x = x; e.button.y = y;
+    ui_event(&e);
+}
+static void ev_up(int x, int y)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEBUTTONUP; e.button.button = SDL_BUTTON_LEFT; e.button.x = x; e.button.y = y;
+    ui_event(&e);
+}
+static void ev_text(const char *t)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_TEXTINPUT; snprintf(e.text.text, sizeof e.text.text, "%s", t);
+    ui_event(&e);
+}
+
+/* The screen under test: one of each widget, at coordinates the test can predict. */
+static int   g_enum, g_num, g_check, g_sel;
+static float g_slider = 1.0f;
+static char  g_text[64];
+static const char *const OPTS[] = { "Alpha", "Beta", "Gamma", "Delta" };
+static const char *const ROWS[] = { "row0", "row1", "row2", "row3", "row4" };
+
+static void screen(void)
+{
+    ui_begin(800, 600);
+    ui_panel(ui_r(0, 0, 800, 600), NULL);
+    ui_row1(26); ui_dropdown("Pick", &g_enum, OPTS, 4);
+    ui_row1(26); ui_int("Number", &g_num, 0, 100);
+    ui_row1(26); ui_checkbox("Flag", &g_check);
+    ui_row1(26); ui_text("Name", g_text, sizeof g_text);
+    ui_row1(26); ui_slider("Amount", &g_slider, 0.0f, 10.0f);
+    ui_list("rows", ROWS, 5, &g_sel, 120);
+    ui_panel_end();
+    ui_end();
+    SDL_RenderPresent(R);
+}
+
+/* Row n of the form, in screen coordinates. Panel padding 6, rows 26 high with 4 between. */
+static int row_y(int n) { return 6 + n * 30 + 13; }
+/* Where the control half of a labelled row begins. Mirrors split() in ui.c: 46 per cent of the row,
+ * capped. If that cap changes, this changes with it - and the test says so by failing. */
+#define LABEL_CAP 300
+static int label_w(void) { int w = 788 * 46 / 100; return w > LABEL_CAP ? LABEL_CAP : w; }
+static int ctl_x(void)  { return 6 + label_w() + 40; }
+
+int main(void)
+{
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("SKIP: no video (%s)\n", SDL_GetError()); return 0; }
+    SDL_Window *w = SDL_CreateWindow("t", 0, 0, 800, 600, SDL_WINDOW_HIDDEN);
+    R = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
+    if (!R || !ui_init(R)) { printf("SKIP: no renderer\n"); return 0; }
+
+    screen();   /* settle */
+
+    /* ---- a dropdown must open, STAY open, and take a choice ---- */
+    int dy = row_y(0), dx = ctl_x();
+    ev_move(dx, dy); ev_down(dx, dy); screen();
+    ev_up(dx, dy);   screen();
+    CHECK(ui_popup_open(), "dropdown did not open on click");
+
+    screen();
+    CHECK(ui_popup_open(), "dropdown closed itself on the frame after opening");
+
+    /* pick the third entry: the list starts just under the control, rows are line_h+4 */
+    int row = ui_line_h() + 4;
+    int oy = dy + 13 + 2 + row * 2 + row / 2;
+    ev_move(dx + 20, oy); screen();
+    ev_down(dx + 20, oy); screen();
+    ev_up(dx + 20, oy);   screen();
+    CHECK(!ui_popup_open(), "dropdown stayed open after choosing");
+    CHECK(g_enum == 2, "dropdown chose %d, wanted 2", g_enum);
+
+    /* ---- clicking away closes it without changing anything ---- */
+    g_enum = 1;
+    ev_move(dx, dy); ev_down(dx, dy); screen(); ev_up(dx, dy); screen(); screen();
+    CHECK(ui_popup_open(), "dropdown did not reopen");
+    ev_move(700, 560); ev_down(700, 560); screen(); ev_up(700, 560); screen();
+    CHECK(!ui_popup_open(), "clicking away did not close the dropdown");
+    CHECK(g_enum == 1, "clicking away changed the value to %d", g_enum);
+
+    /* ---- the + end of a number field steps it ---- */
+    int ny = row_y(1);
+    int before = g_num;
+    int plus_x = 800 - 6 - 8;                      /* the control runs to the panel edge */
+    ev_move(plus_x, ny); ev_down(plus_x, ny); screen(); ev_up(plus_x, ny); screen();
+    CHECK(g_num == before + 1, "number + gave %d, wanted %d", g_num, before + 1);
+
+    /* ---- a checkbox toggles ---- */
+    int cy = row_y(2);
+    ev_move(ctl_x() - 30, cy); ev_down(ctl_x() - 30, cy); screen(); ev_up(ctl_x() - 30, cy); screen();
+    CHECK(g_check == 1, "checkbox did not turn on");
+
+    /* ---- a text field takes typing ---- */
+    int ty = row_y(3);
+    ev_move(dx, ty); ev_down(dx, ty); screen(); ev_up(dx, ty); screen();
+    ev_text("Zed"); screen();
+    CHECK(!strcmp(g_text, "Zed"), "text field holds [%s], wanted [Zed]", g_text);
+
+    /* ---- a list row selects ---- */
+    int ly = row_y(5) + 10 + (ui_line_h() + 5) * 2;
+    ev_move(60, ly); ev_down(60, ly); screen(); ev_up(60, ly); screen();
+    CHECK(g_sel >= 1 && g_sel <= 3, "list selected %d, wanted a middle row", g_sel);
+
+    ui_shutdown();
+    SDL_DestroyRenderer(R); SDL_DestroyWindow(w); SDL_Quit();
+    if (!fails) puts("ok: dropdowns, numbers, checkboxes, text and lists all respond");
+    return fails ? 1 : 0;
+}

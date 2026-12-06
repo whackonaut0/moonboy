@@ -81,3 +81,24 @@ typedef struct {
 extern const ui_schema ENEMY_S, WEAPON_S, ITEM_S, NPC_S, QUEST_S, RECIPE_S, CROP_S, FACTION_S;
 
 #endif
+
+/* The rules of the whole game, rather than of one thing in it. One of these per project. */
+typedef struct {
+    char title[NM];
+    int  genre, view, move_style, diagonals;
+    float walk, run, accel, friction;
+    int  gravity_on;
+    float gravity, jump, fall_max;
+    int  jumps, coyote, var_jump;
+    int  camera, deadzone, shake;
+    int  hearts, max_hp, iframes, knockback, aim, shoot_moving, respawn;
+    int  hunger, hunger_rate, thirst, thirst_rate, stamina, stamina_drain;
+    int  infection, infect_time, daynight, day_len, permadeath;
+    int  slots, hotbar, weight_on, weight_max, drop_on_death;
+    int  xp_on, max_level, xp_curve;
+    int  stealth, crouch, noise_walk, noise_run, noise_shot;
+    int  fps, start_map, text_speed, transition;
+    char notes[NOTE];
+} gameplay_t;
+
+extern const ui_schema GAMEPLAY_S;

@@ -15,18 +15,24 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
-add_library(apollo_ui STATIC ui.c schema.c gamedata.c)
+add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
-  ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host)
+  ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)
 target_link_libraries(apollo_ui PUBLIC mb_host SDL2::SDL2)
 if(NOT MSVC)
-  target_compile_options(apollo_ui PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  # gamedata.c leaves the trailing condition fields off on purpose; C zero-fills them.
+  target_compile_options(apollo_ui PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 endif()
 
 # Every widget on one screen, so the look is checked rather than assumed.
 add_executable(ui_demo ui_demo.c)
 target_compile_definitions(ui_demo PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(ui_demo PRIVATE apollo_ui SDL2::SDL2)
+
+# Drives synthetic clicks through the real widgets. Screenshots cannot catch a dead dropdown.
+add_executable(ui_test ui_test.c)
+target_compile_definitions(ui_test PRIVATE SDL_MAIN_HANDLED)
+target_link_libraries(ui_test PRIVATE apollo_ui SDL2::SDL2)
 
 # The new editor shell: eight data tabs, every one of them generated from a schema.
 add_executable(apollo2 apollo2.c)
@@ -49,6 +55,7 @@ if(NOT MSVC)
 endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME apollo_widgets_respond COMMAND ui_test)
   add_test(NAME apollo_schema_roundtrip COMMAND apollo2 --selftest)
   add_test(NAME apollo_budget COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)
   add_test(NAME apollo_autotile COMMAND ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:apollo>)

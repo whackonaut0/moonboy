@@ -39,6 +39,11 @@ typedef struct {
     const char *ref;              /* for F_REF: the kind it points at */
     const char *help;             /* shown on the "?" chip */
     int lines;                    /* for F_NOTE */
+    /* Show this field only when the field named `when` holds one of the values in `when_mask`
+     * (bit n set means value n is allowed). Leave `when` NULL and the field always shows.
+     * This is what keeps the Gameplay tab honest: jump height is not a top-down question. */
+    const char *when;
+    unsigned when_mask;
 } ui_field;
 
 typedef struct {

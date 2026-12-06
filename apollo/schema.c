@@ -1,4 +1,5 @@
 #include "schema.h"
+#include "sheets.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,7 +50,8 @@ static void fill_defaults(const ui_schema *s, void *rec)
         const ui_field *f = &s->f[i];
         unsigned char *p = (unsigned char *)rec + f->off;
         switch (f->type) {
-        case F_INT: case F_ENUM: case F_SPRITE: case F_BOOL: *(int *)p = (int)f->lo; break;
+        case F_INT: case F_ENUM: case F_BOOL: *(int *)p = (int)f->lo; break;
+        case F_SPRITE: *(int *)p = SPR_NONE; break;
         case F_REF: *(int *)p = -1; break;
         case F_FLOAT: case F_SLIDER: *(float *)p = f->lo; break;
         default: break;
@@ -114,10 +116,21 @@ int ui_form(const ui_schema *s, void *rec)
         const ui_field *f = &s->f[i];
         unsigned char *p = (unsigned char *)rec + f->off;
 
+        if (f->when) {                       /* does this field apply right now? */
+            int shown = 1;
+            for (int k = 0; k < s->nf; k++)
+                if (s->f[k].key && !strcmp(s->f[k].key, f->when)) {
+                    int v = *(int *)((unsigned char *)rec + s->f[k].off);
+                    shown = (v >= 0 && v < 32) ? ((f->when_mask >> v) & 1u) : 0;
+                    break;
+                }
+            if (!shown) continue;
+        }
+
         if (f->type == F_TITLE) { ui_space(3); ui_row1(24); ui_title(f->label); continue; }
         if (f->type == F_NOTE) { changed |= ui_textarea(f->label, (char *)p, f->cap, f->lines ? f->lines : 3); continue; }
 
-        ui_row(f->help ? 2 : 1, f->help ? lw : NULL, 26);
+        ui_row(f->help ? 2 : 1, f->help ? lw : NULL, f->type == F_SPRITE ? 42 : 26);
         switch (f->type) {
         case F_TEXT:   changed |= ui_text(f->label, (char *)p, f->cap); break;
         case F_INT:    changed |= ui_int(f->label, (int *)p, (int)f->lo, (int)f->hi); break;
@@ -125,7 +138,7 @@ int ui_form(const ui_schema *s, void *rec)
         case F_SLIDER: changed |= ui_slider(f->label, (float *)p, f->lo, f->hi); break;
         case F_BOOL:   changed |= ui_checkbox(f->label, (int *)p); break;
         case F_ENUM:   changed |= ui_dropdown(f->label, (int *)p, f->opts, f->nopts); break;
-        case F_SPRITE: changed |= ui_int(f->label, (int *)p, (int)f->lo, (int)f->hi); break;
+        case F_SPRITE: changed |= ui_sprite_field(f->label, (int *)p, ui_renderer()); break;
         case F_REF: {
             /* the choices are whatever that other table holds right now, plus "none" */
             static const char *names[257];

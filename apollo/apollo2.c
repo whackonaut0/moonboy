@@ -9,6 +9,8 @@
  *   apollo2 --selftest      save every table, load it back, check it survived
  */
 #include "gamedata.h"
+#include "world.h"
+#include "sheets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,9 +18,17 @@
 typedef struct { ui_table t; const ui_schema *s; } tab_t;
 
 static tab_t T[8];
-static const char *const TABNAME[8] = { "ENEMIES", "WEAPONS", "ITEMS", "NPCs",
-                                        "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+#define NTAB 12
+#define FIRST_DATA 4
+static const char *const TABNAME[NTAB] = { "ART", "TILES", "MAP", "GAME",
+                                           "ENEMIES", "WEAPONS", "ITEMS", "NPCs",
+                                           "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+static ui_table GAME;        /* exactly one record: the rules of the whole game */
 static int cur;
+static int spr_sheet_sel;
+
+void tab_tileset(ui_rect area, SDL_Renderer *r);
+void tab_map(ui_rect area, SDL_Renderer *r);
 static char proj[512] = "moon-of-the-dead.moon";
 static char status[800] = "";
 
@@ -31,6 +41,33 @@ static void tables_init(void)
         tbl_init(&T[i].t, all[i]);
         tbl_register(&T[i].t);
     }
+    tbl_init(&GAME, &GAMEPLAY_S);
+    tbl_register(&GAME);
+    tbl_add(&GAME);                      /* the one and only */
+}
+
+/* The rules a zombie action-RPG wants, so the tab is useful before it is touched. */
+static void seed_gameplay(void)
+{
+    gameplay_t *g = tbl_sel(&GAME);
+    if (!g) return;
+    snprintf(g->title, sizeof g->title, "Moon of the Dead");
+    g->genre = 0; g->view = 0; g->move_style = 0; g->diagonals = 1;
+    g->walk = 0.9f; g->run = 1.6f; g->accel = 4; g->friction = 5;
+    g->gravity_on = 0; g->gravity = 0.35f; g->jump = 3.0f; g->fall_max = 8.0f;
+    g->jumps = 1; g->coyote = 6; g->var_jump = 1;
+    g->camera = 1; g->deadzone = 24; g->shake = 1;
+    g->hearts = 1; g->max_hp = 6; g->iframes = 60; g->knockback = 1;
+    g->respawn = 1; g->permadeath = 0;
+    g->aim = 1; g->shoot_moving = 1;
+    g->hunger = 1; g->hunger_rate = 25; g->thirst = 1; g->thirst_rate = 18;
+    g->stamina = 1; g->stamina_drain = 12;
+    g->infection = 1; g->infect_time = 8;
+    g->daynight = 1; g->day_len = 20;
+    g->slots = 16; g->hotbar = 4; g->weight_on = 1; g->weight_max = 40; g->drop_on_death = 0;
+    g->xp_on = 1; g->max_level = 20; g->xp_curve = 1;
+    g->stealth = 1; g->crouch = 1; g->noise_walk = 3; g->noise_run = 8; g->noise_shot = 22;
+    g->fps = 1; g->start_map = 0; g->text_speed = 1; g->transition = 1;
 }
 
 static int save_all(const char *path)
@@ -38,6 +75,7 @@ static int save_all(const char *path)
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
     fputs("# Moonboy project. Written by Apollo. Safe to read and to keep in version control.\n\n", f);
+    tbl_save(f, &GAME);
     for (int i = 0; i < 8; i++) tbl_save(f, &T[i].t);
     fclose(f);
     return 1;
@@ -48,6 +86,7 @@ static int load_all(const char *path)
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     for (int i = 0; i < 8; i++) { tbl_free(&T[i].t); tbl_init(&T[i].t, T[i].s); }
+    tbl_free(&GAME); tbl_init(&GAME, &GAMEPLAY_S);
     char line[1024];
     ui_table *into = NULL;
     while (fgets(line, sizeof line, f)) {
@@ -63,6 +102,7 @@ static int load_all(const char *path)
     }
     fclose(f);
     for (int i = 0; i < 8; i++) T[i].t.sel = 0;
+    if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
     return 1;
 }
 
@@ -128,6 +168,92 @@ static void seed(void)
         g->enemy_of = -1; g->spill = 50;
     }
     for (int i = 0; i < 8; i++) T[i].t.sel = 0;
+    seed_gameplay();
+}
+
+/* The art library. Everything else in the editor points at a picture in here. */
+static void tab_art(ui_rect area, SDL_Renderer *r)
+{
+    ui_panel(ui_r(area.x, area.y, 330, area.h), "IMPORTED ART");
+    {
+        ui_row1(24); ui_label("Drag a PNG onto this window.");
+        ui_row1(22); ui_label_dim("That is the whole import.");
+        ui_row1(22); ui_label_dim("Drop it again after editing");
+        ui_row1(22); ui_label_dim("and it refreshes in place.");
+        ui_sep();
+        if (!NSHEET) {
+            ui_row1(24); ui_label_dim("Nothing imported yet.");
+        } else {
+            static const char *names[MAXSHEETS];
+            for (int i = 0; i < NSHEET; i++) names[i] = SHEET[i].name;
+            ui_list("sheets", names, NSHEET, &spr_sheet_sel, 150);
+            if (spr_sheet_sel >= NSHEET) spr_sheet_sel = NSHEET - 1;
+            sheet_t *sh = &SHEET[spr_sheet_sel];
+            ui_row1(20); ui_label_dim("%d x %d pixels", sh->w, sh->h);
+            ui_row1(22); ui_label("Cut into squares of:");
+            {
+                int cells[] = { 8, 16, 32, 64 };
+                int ws[] = { 0, 0, 0, 0 };
+                ui_row(4, ws, 26);
+                for (int i = 0; i < 4; i++) {
+                    char t[8]; snprintf(t, sizeof t, "%d", cells[i]);
+                    int on = sh->cell == cells[i];
+                    if (ui_toggle(t, &on)) sheet_set_cell(spr_sheet_sel, cells[i]);
+                }
+            }
+            ui_row1(20); ui_label_dim("%d pictures  (%d across, %d down)",
+                                      sheet_cells(spr_sheet_sel), sh->cols, sh->rows);
+            ui_space(4);
+            ui_row1(26);
+            if (ui_button("Use as the map tileset")) W.tileset = spr_sheet_sel;
+            ui_row1(26);
+            if (ui_button_col("Remove this sheet", UI_WARN)) {
+                sheet_remove(spr_sheet_sel);
+                if (W.tileset >= NSHEET) W.tileset = NSHEET ? 0 : -1;
+            }
+        }
+    }
+    ui_panel_end();
+
+    ui_panel(ui_r(area.x + 338, area.y, area.w - 338, area.h), "WHAT IS IN IT");
+    {
+        ui_rect in = ui_panel_rect();
+        if (!NSHEET) {
+            ui_clip_off();
+            int cx = in.x + in.w / 2, cy = in.y + in.h / 2;
+            const char *a = "Drop a PNG anywhere on this window";
+            const char *b = "tiles, zombies, guns, anything";
+            ui_draw_text(cx - ui_text_w(a) / 2, cy - ui_line_h(), a, UI_MINT);
+            ui_draw_text(cx - ui_text_w(b) / 2, cy + 4, b, UI_MINT_DIM);
+            ui_rect box = ui_r(in.x + 30, in.y + 30, in.w - 60, in.h - 60);
+            ui_line_rect(box, UI_MINT_DIM);
+        } else {
+            sheet_t *sh = &SHEET[spr_sheet_sel];
+            int z = sh->cell >= 48 ? sh->cell : (sh->cell >= 24 ? sh->cell * 2 : sh->cell * 3);
+            int per = in.w / (z + 4); if (per < 1) per = 1;
+            int n = sheet_cells(spr_sheet_sel);
+            static int sc;
+            ui_fill(in, UI_SUNK);
+            if (ui_hover(in)) sc -= ui_scroll_y() * 48;
+            int rows = (n + per - 1) / per, maxs = rows * (z + 4) - in.h;
+            if (maxs < 0) maxs = 0;
+            if (sc > maxs) sc = maxs;
+            if (sc < 0) sc = 0;
+            ui_clip(in);
+            for (int i = 0; i < n; i++) {
+                int px = in.x + (i % per) * (z + 4) + 2;
+                int py = in.y + (i / per) * (z + 4) + 2 - sc;
+                if (py + z < in.y || py > in.y + in.h) continue;
+                ui_rect d = ui_r(px, py, z, z);
+                ui_fill(d, (ui_col){ 18, 22, 26, 255 });
+                spr_draw(r, spr_encode(spr_sheet_sel, i), d, 255);
+                if (ui_hover(d) && ui_hover(in)) ui_line_rect(d, UI_MINT);
+            }
+            ui_clip_off();
+            ui_line_rect(in, UI_EDGE);
+        }
+    }
+    ui_panel_end();
 }
 
 /* ------------------------------------------------------------------ self test */
@@ -177,16 +303,21 @@ static int selftest(void)
 int main(int argc, char **argv)
 {
     const char *shot = NULL; int frames = 0;
+    static char import_me[8][512]; int nimport = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
+            if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
+        }
         else snprintf(proj, sizeof proj, "%s", argv[i]);
     }
     if (shot && !frames) frames = 3;
 
     tables_init();
+    world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
     else snprintf(status, sizeof status, "Opened %s", proj);
 
@@ -198,12 +329,33 @@ int main(int argc, char **argv)
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
+    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
+    for (int i = 0; i < nimport; i++) {
+        int sh = sheet_import(import_me[i], r);
+        if (sh >= 0 && W.tileset < 0) W.tileset = sh;
+        if (sh >= 0) spr_sheet_sel = sh;
+    }
+
+    /* a .moon world beside the project */
+    char wpath[600];
+    snprintf(wpath, sizeof wpath, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+    world_load(wpath);
 
     int quit = 0, n = 0;
     while (!quit) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) quit = 1;
+            if (e.type == SDL_DROPFILE && e.drop.file) {
+                int sh = sheet_import(e.drop.file, r);
+                if (sh >= 0) {
+                    spr_sheet_sel = sh;
+                    if (W.tileset < 0) W.tileset = sh;
+                    snprintf(status, sizeof status, "Imported %s  -  %d pictures of %dx%d",
+                             SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell);
+                } else snprintf(status, sizeof status, "Could not read that file as a PNG");
+                SDL_free(e.drop.file);
+            }
             ui_event(&e);
         }
         int ww, wh; SDL_GetWindowSize(win, &ww, &wh);
@@ -211,9 +363,9 @@ int main(int argc, char **argv)
 
         if (!ui_want_text()) {
             if (ui_ctrl() && ui_key(SDL_SCANCODE_S)) {
-                snprintf(status, sizeof status, save_all(proj) ? "Saved %s" : "COULD NOT SAVE %s", proj);
+                { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
             }
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 9; i++)
                 if (ui_key((SDL_Scancode)(SDL_SCANCODE_1 + i))) cur = i;
         }
 
@@ -221,8 +373,8 @@ int main(int argc, char **argv)
         ui_fill(ui_r(0, 0, ww, 38), UI_PANEL);
         ui_hline(0, 38, ww, UI_MINT_DIM);
         int tx = 8;
-        for (int i = 0; i < 8; i++) {
-            int tw = ui_text_w(TABNAME[i]) + 22;
+        for (int i = 0; i < NTAB; i++) {
+            int tw = ui_text_w(TABNAME[i]) + 18;
             ui_rect tab = ui_r(tx, 4, tw, 31);
             int hov = ui_hover(tab);
             if (i == cur) { ui_fill(tab, UI_MINT_DIM); ui_fill(ui_r(tab.x, tab.y + tab.h - 3, tab.w, 3), UI_MINT); }
@@ -235,30 +387,50 @@ int main(int argc, char **argv)
             ui_rect sv = ui_r(ww - 150, 5, 68, 28), ld = ui_r(ww - 76, 5, 68, 28);
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);
-            if (ui_click(sv)) snprintf(status, sizeof status, save_all(proj) ? "Saved %s" : "COULD NOT SAVE %s", proj);
+            if (ui_click(sv)) { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
             if (ui_click(ld)) snprintf(status, sizeof status, load_all(proj) ? "Reloaded %s" : "No file %s", proj);
         }
 
-        /* ---- the tab itself: list on the left, form on the right ---- */
+        /* ---- the tab itself ---- */
         int top = 46, bot = wh - 30;
-        tbl_list_panel(&T[cur].t, ui_r(10, top, 300, bot - top));
-
-        char title[96];
-        snprintf(title, sizeof title, "%s  -  %s", T[cur].s->title,
-                 T[cur].t.n ? tbl_name(&T[cur].t, T[cur].t.sel) : "nothing yet");
-        ui_panel(ui_r(320, top, ww - 330, bot - top), title);
-        {
-            ui_rect in = ui_panel_rect();
-            if (!T[cur].t.n) {
-                ui_row1(26);
-                ui_label("This tab is empty. Press \"+ new\" on the left to make one.");
-            } else {
-                ui_scroll_begin("form", in.h);
-                ui_form(T[cur].s, tbl_sel(&T[cur].t));
+        ui_rect area = ui_r(10, top, ww - 20, bot - top);
+        if (cur == 0) tab_art(area, r);
+        else if (cur == 1) tab_tileset(area, r);
+        else if (cur == 2) tab_map(area, r);
+        else if (cur == 3) {
+            ui_panel(ui_r(area.x, area.y, area.w, area.h), "THE RULES OF YOUR GAME");
+            {
+                ui_rect in = ui_panel_rect();
+                ui_row1(22);
+                ui_label_dim("These apply to the whole game. Fields that do not apply stay hidden.");
+                ui_scroll_begin("gameform", in.h - 30);
+                ui_form(&GAMEPLAY_S, tbl_sel(&GAME));
                 ui_scroll_end();
             }
+            ui_panel_end();
         }
-        ui_panel_end();
+        else {
+            int d = cur - FIRST_DATA;
+            tbl_list_panel(&T[d].t, ui_r(10, top, 300, bot - top));
+            char title[96];
+            snprintf(title, sizeof title, "%s  -  %s", T[d].s->title,
+                     T[d].t.n ? tbl_name(&T[d].t, T[d].t.sel) : "nothing yet");
+            ui_panel(ui_r(320, top, ww - 330, bot - top), title);
+            {
+                ui_rect in = ui_panel_rect();
+                if (!T[d].t.n) {
+                    ui_row1(26);
+                    ui_label("This tab is empty. Press \"+ new\" on the left to make one.");
+                } else {
+                    ui_scroll_begin("form", in.h);
+                    ui_form(T[d].s, tbl_sel(&T[d].t));
+                    ui_scroll_end();
+                }
+            }
+            ui_panel_end();
+        }
+
+        spr_pick_draw(r, ww, wh);
 
         /* ---- status line ---- */
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);

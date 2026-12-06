@@ -221,3 +221,106 @@ static const ui_field FACTION_F[] = {
 };
 const ui_schema FACTION_S = { "faction", "FACTIONS", "faction", sizeof(faction_t),
     offsetof(faction_t, name), sizeof(((faction_t *)0)->name), FACTION_F, (int)(sizeof FACTION_F / sizeof *FACTION_F), 32 };
+
+/* ---------------------------------------------------------------- the rules of the game */
+static const char *const GENRE[]  = { "Action RPG (Zelda-like)", "Platformer", "Top-down shooter",
+                                      "Turn-based / grid", "Puzzle", "Something else" };
+static const char *const VIEW[]   = { "Top-down", "Side-on" };
+static const char *const MOVES[]  = { "Free in 8 directions", "Free in 4 directions",
+                                      "One tile at a time (grid)", "Left and right only" };
+static const char *const CAMERA[] = { "One screen at a time (flick between rooms)",
+                                      "Follows the player smoothly", "Locked on the player",
+                                      "Follows, but stops at the map edge" };
+static const char *const AIMS[]   = { "Shoots the way you walk", "Hold a button to lock your facing",
+                                      "Aim with the second stick / buttons", "Aims at the nearest enemy" };
+static const char *const RESPAWN[]= { "Back at the start of the map", "At the last door you used",
+                                      "Where you died", "Game over, back to the title" };
+static const char *const CURVE[]  = { "Even", "Gets steeper", "Gets much steeper" };
+static const char *const TRANS[]  = { "Cut", "Fade to black", "Wipe across", "Push the screen" };
+static const char *const FPSOPT[] = { "30 (more room for heavy games)", "60 (smooth)" };
+static const char *const SPEEDS[] = { "Slow", "Normal", "Fast", "Instant" };
+
+#define TOPDOWN_GENRES 0x3Du          /* every genre except Platformer (bit 1) */
+#define PLATFORM_ONLY  0x02u
+
+static const ui_field GAMEPLAY_F[] = {
+ { "title", "Game title", F_TEXT, F(gameplay_t, title), 0,0,0, NULL,0, NULL, "Shown on the console's menu.", 0 },
+
+ { "", "What kind of game is this", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "genre", "Genre", F_ENUM, N(gameplay_t, genre), 0,5,1, GENRE,6, NULL, "Sets sensible defaults. You can still change anything below.", 0 },
+ { "view", "Camera angle", F_ENUM, N(gameplay_t, view), 0,1,1, VIEW,2, NULL, "Top-down looks down at the floor. Side-on looks at it from the side.", 0 },
+ { "move_style", "Movement", F_ENUM, N(gameplay_t, move_style), 0,3,1, MOVES,4, NULL, NULL, 0 },
+ { "diagonals", "Allow diagonals", F_BOOL, N(gameplay_t, diagonals), 0,1,1, NULL,0, NULL, "Off means you only ever face up, down, left or right.", 0,
+   "move_style", 0x01u },
+ { "walk", "Walk speed", F_FLOAT, N(gameplay_t, walk), 0,8,0.05f, NULL,0, NULL, "Tiles per frame.", 0 },
+ { "run", "Run speed", F_FLOAT, N(gameplay_t, run), 0,12,0.05f, NULL,0, NULL, "Same as walk speed means no running.", 0 },
+ { "accel", "Gets going in", F_SLIDER, N(gameplay_t, accel), 0,30,0, NULL,0, NULL, "Frames to reach full speed. 0 is instant, arcade-like.", 0 },
+ { "friction", "Stops in", F_SLIDER, N(gameplay_t, friction), 0,30,0, NULL,0, NULL, "Frames to stop. High values feel like ice.", 0 },
+
+ { "", "Gravity and jumping", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0, "view", 0x02u },
+ { "gravity_on", "Things fall", F_BOOL, N(gameplay_t, gravity_on), 0,1,1, NULL,0, NULL, "Off makes a flying or swimming game.", 0, "view", 0x02u },
+ { "gravity", "Gravity", F_FLOAT, N(gameplay_t, gravity), 0,2,0.01f, NULL,0, NULL, "Pixels added to fall speed each frame.", 0, "view", 0x02u },
+ { "jump", "Jump height", F_FLOAT, N(gameplay_t, jump), 0,12,0.1f, NULL,0, NULL, "In tiles.", 0, "view", 0x02u },
+ { "fall_max", "Fastest fall", F_FLOAT, N(gameplay_t, fall_max), 0,20,0.1f, NULL,0, NULL, "Stops the player tunnelling through floors.", 0, "view", 0x02u },
+ { "jumps", "Jumps in a row", F_INT, N(gameplay_t, jumps), 1,4,1, NULL,0, NULL, "2 gives a double jump.", 0, "view", 0x02u },
+ { "coyote", "Grace after a ledge", F_INT, N(gameplay_t, coyote), 0,20,1, NULL,0, NULL, "Frames you can still jump after walking off. 6 feels forgiving.", 0, "view", 0x02u },
+ { "var_jump", "Taller jump if held", F_BOOL, N(gameplay_t, var_jump), 0,1,1, NULL,0, NULL, "Tap for a small hop, hold for a full one.", 0, "view", 0x02u },
+
+ { "", "Camera", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "camera", "Camera", F_ENUM, N(gameplay_t, camera), 0,3,1, CAMERA,4, NULL, "Room-at-a-time is the old Zelda feel. Following suits an open world.", 0 },
+ { "deadzone", "Slack before it moves", F_INT, N(gameplay_t, deadzone), 0,60,1, NULL,0, NULL, "Pixels the player can move before the camera follows.", 0, "camera", 0x0Eu },
+ { "shake", "Screen shake", F_BOOL, N(gameplay_t, shake), 0,1,1, NULL,0, NULL, "On explosions and big hits.", 0 },
+
+ { "", "The player", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "hearts", "Show health as hearts", F_BOOL, N(gameplay_t, hearts), 0,1,1, NULL,0, NULL, "Off shows a number instead.", 0 },
+ { "max_hp", "Starting health", F_INT, N(gameplay_t, max_hp), 1,999,1, NULL,0, NULL, NULL, 0 },
+ { "iframes", "Safe after a hit", F_INT, N(gameplay_t, iframes), 0,180,1, NULL,0, NULL, "Frames you cannot be hurt again. 60 = one second.", 0 },
+ { "knockback", "Knocked back when hit", F_BOOL, N(gameplay_t, knockback), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "respawn", "When you die", F_ENUM, N(gameplay_t, respawn), 0,3,1, RESPAWN,4, NULL, NULL, 0 },
+ { "permadeath", "One life only", F_BOOL, N(gameplay_t, permadeath), 0,1,1, NULL,0, NULL, "Wipes the save when you die. Brutal.", 0 },
+
+ { "", "Fighting", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "aim", "Aiming", F_ENUM, N(gameplay_t, aim), 0,3,1, AIMS,4, NULL, "Locking your facing is what lets you strafe round a horde.", 0 },
+ { "shoot_moving", "Can shoot while moving", F_BOOL, N(gameplay_t, shoot_moving), 0,1,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Surviving", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "hunger", "Hunger", F_BOOL, N(gameplay_t, hunger), 0,1,1, NULL,0, NULL, "The player must eat.", 0 },
+ { "hunger_rate", "Minutes to go hungry", F_INT, N(gameplay_t, hunger_rate), 1,240,1, NULL,0, NULL, NULL, 0, "hunger", 0x02u },
+ { "thirst", "Thirst", F_BOOL, N(gameplay_t, thirst), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "thirst_rate", "Minutes to go thirsty", F_INT, N(gameplay_t, thirst_rate), 1,240,1, NULL,0, NULL, NULL, 0, "thirst", 0x02u },
+ { "stamina", "Stamina", F_BOOL, N(gameplay_t, stamina), 0,1,1, NULL,0, NULL, "Running and swinging cost stamina.", 0 },
+ { "stamina_drain", "Seconds of running", F_INT, N(gameplay_t, stamina_drain), 1,120,1, NULL,0, NULL, NULL, 0, "stamina", 0x02u },
+ { "infection", "Infection", F_BOOL, N(gameplay_t, infection), 0,1,1, NULL,0, NULL, "A bite starts a clock. Medicine stops it.", 0 },
+ { "infect_time", "Minutes before you turn", F_INT, N(gameplay_t, infect_time), 1,240,1, NULL,0, NULL, NULL, 0, "infection", 0x02u },
+ { "daynight", "Day and night", F_BOOL, N(gameplay_t, daynight), 0,1,1, NULL,0, NULL, "Night can darken the screen and wake things up.", 0 },
+ { "day_len", "Minutes in a day", F_INT, N(gameplay_t, day_len), 1,240,1, NULL,0, NULL, NULL, 0, "daynight", 0x02u },
+
+ { "", "Carrying things", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "slots", "Inventory slots", F_INT, N(gameplay_t, slots), 0,64,1, NULL,0, NULL, "0 turns the inventory off entirely.", 0 },
+ { "hotbar", "Quick slots", F_INT, N(gameplay_t, hotbar), 0,8,1, NULL,0, NULL, "Reachable without opening the menu.", 0 },
+ { "weight_on", "Weight limit", F_BOOL, N(gameplay_t, weight_on), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "weight_max", "Can carry", F_INT, N(gameplay_t, weight_max), 1,999,1, NULL,0, NULL, NULL, 0, "weight_on", 0x02u },
+ { "drop_on_death", "Drop everything on death", F_BOOL, N(gameplay_t, drop_on_death), 0,1,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Getting stronger", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "xp_on", "Experience and levels", F_BOOL, N(gameplay_t, xp_on), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "max_level", "Highest level", F_INT, N(gameplay_t, max_level), 1,99,1, NULL,0, NULL, NULL, 0, "xp_on", 0x02u },
+ { "xp_curve", "Levels get harder", F_ENUM, N(gameplay_t, xp_curve), 0,2,1, CURVE,3, NULL, NULL, 0, "xp_on", 0x02u },
+
+ { "", "Sneaking", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "stealth", "Stealth", F_BOOL, N(gameplay_t, stealth), 0,1,1, NULL,0, NULL, "Turns on noise, cover tiles and line of sight.", 0 },
+ { "crouch", "Can crouch", F_BOOL, N(gameplay_t, crouch), 0,1,1, NULL,0, NULL, "Slower, quieter, hides in cover.", 0, "stealth", 0x02u },
+ { "noise_walk", "Walking is heard from", F_INT, N(gameplay_t, noise_walk), 0,40,1, NULL,0, NULL, "Tiles.", 0, "stealth", 0x02u },
+ { "noise_run", "Running is heard from", F_INT, N(gameplay_t, noise_run), 0,40,1, NULL,0, NULL, "Tiles.", 0, "stealth", 0x02u },
+ { "noise_shot", "A gunshot is heard from", F_INT, N(gameplay_t, noise_shot), 0,60,1, NULL,0, NULL, "Tiles. This is what brings the horde.", 0, "stealth", 0x02u },
+
+ { "", "The console", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "fps", "Frames per second", F_ENUM, N(gameplay_t, fps), 0,1,1, FPSOPT,2, NULL, NULL, 0 },
+ { "start_map", "Starting map", F_INT, N(gameplay_t, start_map), 0,63,1, NULL,0, NULL, "Which map on the Map tab the game opens on.", 0 },
+ { "text_speed", "Text speed", F_ENUM, N(gameplay_t, text_speed), 0,3,1, SPEEDS,4, NULL, NULL, 0 },
+ { "transition", "Between maps", F_ENUM, N(gameplay_t, transition), 0,3,1, TRANS,4, NULL, NULL, 0 },
+ { "notes", "Designer notes", F_NOTE, F(gameplay_t, notes), 0,0,0, NULL,0, NULL, NULL, 4 },
+};
+const ui_schema GAMEPLAY_S = { "gameplay", "GAMEPLAY", "game", sizeof(gameplay_t),
+    offsetof(gameplay_t, title), sizeof(((gameplay_t *)0)->title),
+    GAMEPLAY_F, (int)(sizeof GAMEPLAY_F / sizeof *GAMEPLAY_F), 1 };

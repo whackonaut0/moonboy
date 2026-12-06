@@ -96,3 +96,11 @@ int  ui_shift(void);
 int  ui_want_text(void);               /* a text field has focus: don't treat letters as shortcuts */
 
 #endif
+
+/* A modal panel (the sprite picker) blocks the widgets underneath it while it is up. */
+void ui_modal_set(ui_rect r);
+void ui_modal_clear(void);
+SDL_Renderer *ui_renderer(void);
+
+/* For the interaction test: is a dropdown list showing right now? */
+int ui_popup_open(void);
