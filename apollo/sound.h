@@ -20,43 +20,23 @@ extern const char *const FX_NAME[FX_COUNT];
 
 typedef struct { short note; unsigned char vol, fx, tie; } step_t;   /* note < 0 = rest */
 
-typedef struct {
-    int  used;
-    char name[28];
-    int  inst, speed;
-    int  loop_a, loop_b;          /* loop_b <= loop_a means no loop */
-    int  nsteps;
-    step_t step[MAXSTEPS];
-} sfx_t;
-
-typedef struct {
-    int used;
-    int lane[4];                  /* sfx number, or -1 */
-    int flag;                     /* 0 none, 1 loopstart, 2 loopend, 3 stop */
-} pattern_t;
-
-typedef struct {
-    sfx_t     sfx[MAXSFX];
-    pattern_t pat[MAXPATTERNS];
-    int sel_sfx, sel_step, sel_pat, note_scroll;
-} sound_t;
-extern sound_t SND;
-
-void sound_init(void);
+struct sound_t_fwd;
+void sound_init(void);                 /* fills the instrument list from the console's bank */
 int  inst_count(void);
 const char *inst_name(int n);
+extern const char *APOLLO_INST[129];
+extern int APOLLO_NINST;
+
 void note_text(char *buf, int cap, int n);
+int  note_parse(const char *s);
+int  steps_parse(const char *text, step_t *out, int max);
+void steps_write(char *out, int cap, const step_t *s, int n);
 
 void sound_audio_init(void);
 void sound_audio_quit(void);
-void sfx_audition(int n);
-void pattern_audition(int n);
+void sound_tick(void);                 /* call once a frame; keeps a looping preview going */
 void sound_stop(void);
-
-int  sound_write_files(const char *dir_or_prefix);   /* writes sfx.txt and music.txt */
-int  sound_read_files(const char *prefix);
-
-void tab_sounds(ui_rect area, SDL_Renderer *r);
-void tab_music(ui_rect area, SDL_Renderer *r);
+int  sound_playing(void);
+int  sound_looping(void);
 
 #endif

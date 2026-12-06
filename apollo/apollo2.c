@@ -13,6 +13,7 @@
 #include "sheets.h"
 #include "brand.h"
 #include "undo.h"
+#include "sound.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -436,10 +437,11 @@ static int selftest(void)
     for (int s = 0; s < NDATA; s++)
         for (int i = 0; i < all[s]->nf; i++) {
             const ui_field *f = &all[s]->f[i];
-            if (f->type == F_TITLE) continue;
+            if (f->type == F_TITLE || f->type == F_ANIM) continue;   /* these show, they do not store */
             if (!f->key || !*f->key) { printf("FAIL: %s field %d has no key\n", all[s]->kind, i); bad = 1; continue; }
             for (int j = i + 1; j < all[s]->nf; j++)
-                if (all[s]->f[j].type != F_TITLE && !strcmp(all[s]->f[j].key, f->key)) {
+                if (all[s]->f[j].type != F_TITLE && all[s]->f[j].type != F_ANIM &&
+                    all[s]->f[j].key && !strcmp(all[s]->f[j].key, f->key)) {
                     printf("FAIL: %s key '%s' used twice\n", all[s]->kind, f->key); bad = 1;
                 }
         }
@@ -599,6 +601,7 @@ int main(int argc, char **argv)
     if (shot && !frames) frames = 3;
 
     sheets_init();
+    sound_init();
     tables_init();
     world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
@@ -614,11 +617,21 @@ int main(int argc, char **argv)
     if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
     brand_init(r, win);
     undo_init();
+    sound_audio_init();
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (int i = 0; i < nimport; i++) {
         int sh = sheet_import(import_me[i], r);
         if (sh >= 0 && W.tileset < 0) W.tileset = sh;
         if (sh >= 0) spr_sheet_sel = sh;
+        /* --import is the testing path, so point the first actor at it to exercise the previews */
+        if (sh > 0 && T[2].t.n) {
+            enemy_t *z = tbl_at(&T[2].t, 0);
+            z->sprite = z->spr_move = spr_encode(sh, 0);
+            z->spr_attack = spr_encode(sh, 4);
+            z->spr_death  = spr_encode(sh, 8);
+            z->spr_hurt   = spr_encode(sh, 6);
+            z->n_move = 4; z->n_attack = 3; z->n_death = 5;
+        }
     }
 
     /* a .moon world beside the project */
@@ -783,6 +796,7 @@ int main(int argc, char **argv)
         pal_pick_draw(r, ww, wh);
         brand_splash(r, ww, wh);
 
+        sound_tick();
         undo_changed();
 
         ui_end();
@@ -798,6 +812,7 @@ int main(int argc, char **argv)
             quit = 1;
         }
     }
+    sound_audio_quit();
     brand_shutdown();
     ui_shutdown();
     SDL_DestroyRenderer(r); SDL_DestroyWindow(win); SDL_Quit();

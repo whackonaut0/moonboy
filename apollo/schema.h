@@ -26,7 +26,10 @@ typedef enum {
     F_ENUM,      /* int index into opts */
     F_SPRITE,    /* int tile number, picked from the sheet */
     F_REF,       /* int index into another table, picked by name */
-    F_PALETTE    /* int 0..44, picked from the console's 45 */
+    F_PALETTE,   /* int 0..44, picked from the console's 45 */
+    F_ANIM       /* not a value: a LIVE preview of an animation built from other fields in this record.
+                  * `ref` names them: "first sprite,count,ticks a frame,palette,scale". This is why the
+                  * editor shows you a walk cycle instead of three numbers. */
 } ftype;
 
 typedef struct {

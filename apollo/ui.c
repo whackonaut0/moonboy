@@ -425,6 +425,10 @@ void ui_row(int n, const int *widths, int h)
 
 void ui_row1(int h) { ui_row(1, NULL, h); }
 
+static ui_rect s_last;
+
+ui_rect ui_last_rect(void) { return s_last; }
+
 ui_rect ui_next(void)
 {
     panel_t *p = P();
@@ -433,6 +437,7 @@ ui_rect ui_next(void)
     p->col++;
     if (p->col >= p->ncols) { p->cy += p->row_h + 4; p->col = 0; }
     p->content_h = p->cy - p->r.y;
+    s_last = r;
     return r;
 }
 

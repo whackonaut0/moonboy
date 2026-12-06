@@ -1,5 +1,7 @@
 #include "schema.h"
 #include "sheets.h"
+#include "sound.h"
+#include "gamedata.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -106,6 +108,99 @@ void tbl_del(ui_table *t, int i)
 
 /* ------------------------------------------------------------------ the form */
 
+/* Find a sibling field's int value by key. */
+static int sib(const ui_schema *s, void *rec, const char *key, int fallback)
+{
+    if (!key || !*key) return fallback;
+    for (int i = 0; i < s->nf; i++)
+        if (s->f[i].key && !strcmp(s->f[i].key, key))
+            return *(int *)((unsigned char *)rec + s->f[i].off);
+    return fallback;
+}
+
+/* A live animation, running at the speed the fields next to it say. */
+static void draw_anim(const ui_schema *s, void *rec, const ui_field *f, ui_rect box)
+{
+    char spec[128];
+    snprintf(spec, sizeof spec, "%s", f->ref ? f->ref : "");
+    char *k[5] = { NULL, NULL, NULL, NULL, NULL };
+    int nk = 0;
+    for (char *p = spec; *p && nk < 5; ) {
+        k[nk++] = p;
+        char *c = strchr(p, ',');
+        if (!c) break;
+        *c = 0; p = c + 1;
+    }
+    int first = sib(s, rec, k[0], SPR_NONE);
+    int count = sib(s, rec, k[1], 1);
+    int ticks = sib(s, rec, k[2], 8);
+    int pal   = sib(s, rec, k[3], 0);
+    if (count < 1) count = 1;
+    if (ticks < 1) ticks = 1;
+
+    /* A stage on the left at the biggest zoom that fits, and the whole cycle laid out beside it, so you
+     * can see both the motion and the frames it is made of. */
+    int stage_w = box.h;
+    ui_rect stage = ui_r(box.x, box.y, stage_w, box.h);
+    ui_rect strip = ui_r(box.x + stage_w + 8, box.y, box.w - stage_w - 8, box.h);
+    ui_fill(stage, UI_SUNK);
+    ui_line_rect(stage, UI_EDGE);
+    if (!spr_valid(first)) {
+        ui_draw_text(stage.x + 6, stage.y + stage.h / 2 - 8, "no", UI_MINT_DIM);
+        ui_draw_text(strip.x, strip.y + strip.h / 2 - 8,
+                     "Pick a first frame above and this will start moving.", UI_MINT_DIM);
+        return;
+    }
+    unsigned ms = (unsigned)(ticks * 25 / 3);
+    if (ms < 16) ms = 16;
+    int frame = (int)((SDL_GetTicks() / ms) % (unsigned)count);
+
+    int cell = SHEET[spr_sheet(first)].cell;
+    int z = 1;
+    while ((z + 1) * cell <= stage.h - 8 && z < 10) z++;
+    int side = cell * z;
+    spr_draw(ui_renderer(), first + frame,
+             ui_r(stage.x + (stage.w - side) / 2, stage.y + (stage.h - side) / 2, side, side), 255, pal);
+
+    /* every frame of the cycle, the live one marked */
+    int sz = cell * 2;
+    if (sz > 40) sz = 40;
+    while (count * (sz + 3) > strip.w && sz > 8) sz -= 2;
+    for (int i = 0; i < count; i++) {
+        ui_rect q = ui_r(strip.x + i * (sz + 3), strip.y + 2, sz, sz);
+        if (q.x + sz > strip.x + strip.w) break;
+        ui_fill(q, i == frame ? UI_EDGE : UI_SUNK);
+        spr_draw(ui_renderer(), first + i, q, i == frame ? 255 : 130, pal);
+        if (i == frame) ui_line_rect(q, UI_MINT);
+    }
+    {
+        char lbl[96];
+        snprintf(lbl, sizeof lbl, "frame %d of %d   -   %d ticks each, about %d a second",
+                 frame + 1, count, ticks, 120 / (ticks > 0 ? ticks : 1));
+        ui_draw_text(strip.x, strip.y + strip.h - ui_line_h() + 2, lbl, UI_MINT_DIM);
+    }
+}
+
+/* Sound fields get a play and a loop button, because a sound you cannot hear is a number. */
+static int sound_buttons(ui_rect r, int id)
+{
+    extern ui_table *tbl_find(const char *kind);
+    ui_table *t = tbl_find("sound");
+    sound_t *snd = (t && id >= 0 && id < t->n) ? (sound_t *)tbl_at(t, id) : NULL;
+    ui_rect pb = ui_r(r.x + r.w - 54, r.y, 24, r.h);
+    ui_rect lb = ui_r(r.x + r.w - 27, r.y, 24, r.h);
+    int on = sound_looping();
+    ui_line_rect(pb, snd ? UI_MINT : UI_EDGE);
+    ui_draw_text_c(pb, ">", snd ? (ui_hover(pb) ? UI_PALE : UI_MINT) : UI_EDGE);
+    ui_line_rect(lb, on ? UI_MINT : (snd ? UI_MINT_DIM : UI_EDGE));
+    ui_draw_text_c(lb, "oo", on ? UI_PALE : (snd ? UI_MINT_DIM : UI_EDGE));
+    if (snd && ui_hover(pb)) ui_tip_at(pb.x, pb.y + r.h + 14, "play it");
+    if (snd && ui_hover(lb)) ui_tip_at(lb.x, lb.y + r.h + 14, "play it over and over");
+    if (snd && ui_click(pb)) sound_play(snd, 0);
+    if (snd && ui_click(lb)) { if (on) sound_stop(); else sound_play(snd, 1); }
+    return 54;
+}
+
 int ui_form(const ui_schema *s, void *rec)
 {
     if (!rec) { ui_row1(24); ui_label_dim("Nothing selected."); return 0; }
@@ -129,6 +224,16 @@ int ui_form(const ui_schema *s, void *rec)
 
         if (f->type == F_TITLE) { ui_space(3); ui_row1(24); ui_title(f->label); continue; }
         if (f->type == F_NOTE) { changed |= ui_textarea(f->label, (char *)p, f->cap, f->lines ? f->lines : 3); continue; }
+        if (f->type == F_ANIM) {
+            ui_row1(104);
+            ui_rect box = ui_next();
+            if (f->label && *f->label) {
+                ui_draw_text(box.x, box.y + 2, f->label, UI_MINT);
+                box.y += ui_line_h(); box.h -= ui_line_h();
+            }
+            draw_anim(s, rec, f, box);
+            continue;
+        }
 
         ui_row(f->help ? 2 : 1, f->help ? lw : NULL, f->type == F_SPRITE ? 42 : 26);
         switch (f->type) {
@@ -137,9 +242,16 @@ int ui_form(const ui_schema *s, void *rec)
         case F_FLOAT:  changed |= ui_float(f->label, (float *)p, f->lo, f->hi, f->step ? f->step : 0.05f); break;
         case F_SLIDER: changed |= ui_slider(f->label, (float *)p, f->lo, f->hi); break;
         case F_BOOL:   changed |= ui_checkbox(f->label, (int *)p); break;
-        case F_ENUM:   changed |= ui_dropdown(f->label, (int *)p, f->opts, f->nopts); break;
+        case F_ENUM: {
+            /* nopts 0 means the list is filled in at startup - the console's instrument bank */
+            int nn = f->nopts;
+            if (!nn && f->opts == APOLLO_INST) nn = APOLLO_NINST;
+            changed |= ui_dropdown(f->label, (int *)p, f->opts, nn);
+            break;
+        }
         case F_SPRITE:  changed |= ui_sprite_field(f->label, (int *)p, ui_renderer()); break;
         case F_PALETTE: changed |= ui_palette_field(f->label, (int *)p); break;
+        case F_ANIM: break;      /* handled above */
         case F_REF: {
             /* the choices are whatever that other table holds right now, plus "none" */
             static const char *names[257];
@@ -151,6 +263,10 @@ int ui_form(const ui_schema *s, void *rec)
             if (idx < 0) idx = 0;
             if (idx >= n) idx = 0;
             if (ui_dropdown(f->label, &idx, names, n)) { *(int *)p = idx - 1; changed = 1; }
+            if (!strcmp(f->ref, "sound")) {
+                ui_rect row = ui_last_rect();
+                sound_buttons(row, *(int *)p);
+            }
             break;
         }
         default: break;

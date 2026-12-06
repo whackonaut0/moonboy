@@ -1,9 +1,14 @@
-/* What a Moonboy action-RPG is made of.
+/* What a Moonboy game is made of - any Moonboy game.
  *
  * Each record type below is declared once. The editor's tab, its property form, its save format and its
  * loader all come out of these tables, so a new field is one line here and nothing else. Every field
- * carries a help line, because the person using this may never have made a game before. */
+ * carries a help line, because the person using this may never have made a game before.
+ *
+ * Nothing here belongs to one genre. A meter is health or hunger or mana or oxygen; a status is poison or
+ * burning or an infection that turns you; a projectile is a bullet or an arrow or a thrown rock. The test
+ * this file has to pass is whether the same console could make one game nine different ways. */
 #include "gamedata.h"
+#include "sound.h"
 #include <stddef.h>
 
 #define F(st, m)  offsetof(st, m), sizeof(((st *)0)->m)
@@ -62,14 +67,17 @@ static const ui_field ENEMY_F[] = {
  { "spr_move", "Walking - first frame", F_SPRITE, N(enemy_t, spr_move), 0,4095,1, NULL,0, NULL, "The frames that follow it on the sheet are used in order.", 0 },
  { "n_move", "Walking - how many", F_INT, N(enemy_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_move", "Walking - ticks a frame", F_INT, N(enemy_t, spd_move), 1,60,1, NULL,0, NULL, "Lower is faster. 8 is a steady shuffle.", 0 },
+ { "", "Walking, as it will look", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_move,n_move,spd_move,pal", NULL, 0 },
  { "spr_attack", "Attacking - first frame", F_SPRITE, N(enemy_t, spr_attack), 0,4095,1, NULL,0, NULL, NULL, 0 },
  { "n_attack", "Attacking - how many", F_INT, N(enemy_t, n_attack), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_attack", "Attacking - ticks a frame", F_INT, N(enemy_t, spd_attack), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Attacking", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_attack,n_attack,spd_attack,pal", NULL, 0 },
  { "spr_hurt", "Being hurt - first frame", F_SPRITE, N(enemy_t, spr_hurt), 0,4095,1, NULL,0, NULL, "Shown for the flinch after a hit.", 0 },
  { "n_hurt", "Being hurt - how many", F_INT, N(enemy_t, n_hurt), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spr_death", "Dying - first frame", F_SPRITE, N(enemy_t, spr_death), 0,4095,1, NULL,0, NULL, "Played once, then the corpse takes over.", 0 },
  { "n_death", "Dying - how many", F_INT, N(enemy_t, n_death), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_death", "Dying - ticks a frame", F_INT, N(enemy_t, spd_death), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Dying", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_death,n_death,spd_death,pal", NULL, 0 },
 
  { "", "The corpse", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "spr_corpse", "Corpse picture", F_SPRITE, N(enemy_t, spr_corpse), 0,4095,1, NULL,0, NULL, "What is left lying there.", 0 },
@@ -173,9 +181,11 @@ static const ui_field NPC_F[] = {
  { "spr_idle", "Standing - first frame", F_SPRITE, N(npc_t, spr_idle), 0,4095,1, NULL,0, NULL, "Frames that follow on the sheet are used in order.", 0 },
  { "n_idle", "Standing - how many", F_INT, N(npc_t, n_idle), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_idle", "Standing - ticks a frame", F_INT, N(npc_t, spd_idle), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Standing", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_idle,n_idle,spd_idle,pal", NULL, 0 },
  { "spr_move", "Walking - first frame", F_SPRITE, N(npc_t, spr_move), 0,4095,1, NULL,0, NULL, NULL, 0 },
  { "n_move", "Walking - how many", F_INT, N(npc_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_move", "Walking - ticks a frame", F_INT, N(npc_t, spd_move), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Walking", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_move,n_move,spd_move,pal", NULL, 0 },
  { "spr_talk", "Talking - first frame", F_SPRITE, N(npc_t, spr_talk), 0,4095,1, NULL,0, NULL, "Played while a dialogue box is open.", 0 },
  { "n_talk", "Talking - how many", F_INT, N(npc_t, n_talk), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spr_hurt", "Being hurt - first frame", F_SPRITE, N(npc_t, spr_hurt), 0,4095,1, NULL,0, NULL, NULL, 0 },
@@ -183,6 +193,7 @@ static const ui_field NPC_F[] = {
  { "spr_death", "Dying - first frame", F_SPRITE, N(npc_t, spr_death), 0,4095,1, NULL,0, NULL, NULL, 0 },
  { "n_death", "Dying - how many", F_INT, N(npc_t, n_death), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_death", "Dying - ticks a frame", F_INT, N(npc_t, spd_death), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Dying", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_death,n_death,spd_death,pal", NULL, 0 },
  { "spr_corpse", "Corpse picture", F_SPRITE, N(npc_t, spr_corpse), 0,4095,1, NULL,0, NULL, NULL, 0 },
  { "corpse_mode", "Corpses", F_ENUM, N(npc_t, corpse_mode), 0,3,1, CORPSE,4, NULL, NULL, 0 },
  { "corpse_secs", "Stays for (seconds)", F_INT, N(npc_t, corpse_secs), 1,600,1, NULL,0, NULL, NULL, 0, "corpse_mode", 0x0Au },
@@ -418,6 +429,7 @@ static const ui_field MOUNT_F[] = {
  { "spr_move", "Moving - first frame", F_SPRITE, N(mount_t, spr_move), 0,4095,1, NULL,0, NULL, NULL, 0 },
  { "n_move", "Moving - how many", F_INT, N(mount_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_move", "Moving - ticks a frame", F_INT, N(mount_t, spd_move), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "Moving", F_ANIM, 0,0, 0,0,0, NULL,0, "spr_move,n_move,spd_move,pal", NULL, 0 },
 
  { "", "Handling", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "speed", "Top speed", F_FLOAT, N(mount_t, speed), 0,12,0.05f, NULL,0, NULL, "Tiles per frame. The player walks at about 0.9.", 0 },
@@ -466,10 +478,8 @@ static const char *const ONEND[]   = { "Just wears off", "The victim dies", "The
 static const char *const PSIZE[]   = { "Tiny (a pixel or two)", "Small", "Medium", "Large" };
 static const char *const LIGHTS[]  = { "None", "A little", "A lot" };
 
-/* The instrument list is filled from the console's own bank at startup, not written here, so the editor
- * can never offer an instrument the hardware does not have. */
-const char *APOLLO_INST[129];
-int APOLLO_NINST;
+/* The instrument list lives in sound.c, filled from the console's own bank at startup, so the editor can
+ * never offer an instrument the hardware does not have. */
 
 static const ui_field SOUND_F[] = {
  { "name", "Name", F_TEXT, F(sound_t, name), 0,0,0, NULL,0, NULL, "What you will call it elsewhere in the editor.", 0 },
@@ -489,6 +499,7 @@ static const ui_field PROJ_F[] = {
  { "scale", "Sprite size", F_ENUM, N(proj_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
  { "frames", "Frames", F_INT, N(proj_t, frames), 1,16,1, NULL,0, NULL, "1 for a still bullet, more for a flickering flame.", 0 },
  { "spd_frame", "Ticks a frame", F_INT, N(proj_t, spd_frame), 1,60,1, NULL,0, NULL, NULL, 0, "frames", 0xFFFFFFFCu },
+ { "", "In flight", F_ANIM, 0,0, 0,0,0, NULL,0, "sprite,frames,spd_frame,pal", NULL, 0 },
  { "spin", "Spins as it flies", F_BOOL, N(proj_t, spin), 0,1,1, NULL,0, NULL, "For thrown things - axes, rocks, grenades.", 0 },
 
  { "", "Flight", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
@@ -528,6 +539,7 @@ static const ui_field EFFECT_F[] = {
  { "scale", "Sprite size", F_ENUM, N(effect_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
  { "frames", "Frames", F_INT, N(effect_t, frames), 1,16,1, NULL,0, NULL, NULL, 0 },
  { "spd_frame", "Ticks a frame", F_INT, N(effect_t, spd_frame), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "", "How it plays", F_ANIM, 0,0, 0,0,0, NULL,0, "sprite,frames,spd_frame,pal", NULL, 0 },
  { "loops", "Repeats", F_INT, N(effect_t, loops), 1,99,1, NULL,0, NULL, "1 plays once and disappears.", 0 },
  { "above", "Drawn over everything", F_BOOL, N(effect_t, above), 0,1,1, NULL,0, NULL, NULL, 0 },
  { "sound", "Sound", F_REF, N(effect_t, sound), 0,0,0, NULL,0, "sound", NULL, 0 },

@@ -15,7 +15,7 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
-add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c)
+add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c sound.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)
 target_link_libraries(apollo_ui PUBLIC mb_host SDL2::SDL2)

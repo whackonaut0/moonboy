@@ -222,3 +222,5 @@ typedef struct {
 } var_t;
 
 extern const ui_schema METER_S, VAR_S;
+
+void sound_play(const sound_t *s, int loop);
