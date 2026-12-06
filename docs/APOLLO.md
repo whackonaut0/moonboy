@@ -173,3 +173,34 @@ looted. Defined here, placed in the Map tab.
 * **Entity count at 60 fps** on a 160 MHz chip running Lua is unmeasured. Shooting plus hordes is the
   stress case. It may set a cap on zombies on screen, and that cap is not known yet.
 * **The instrument bank** is still a placeholder, and ruling 5 leans on it.
+
+## Ruling 6: the editor obeys the colour model, at the door
+
+The console has no free colour. Art is five shades plus transparency; the 45 palettes colour it at
+runtime. An editor that let you import a 24-bit PNG and paint a whole map with it would be lying to you
+until the moment the cart ran on hardware.
+
+So Apollo does not store imported art as a picture. It stores **shade numbers, 0 to 5**, exactly as the
+packer does, and it decides them at import:
+
+* a pixel in the five guide greys (`000000 404040 808080 BFBFBF FFFFFF`) is that shade;
+* a pixel in the exact colours of one of the 45 palettes is that palette's shade, and the sheet is
+  reported as drawn in that palette (this is how most people want to work - you can see the look while
+  you draw);
+* anything else is counted, **named in the report**, and snapped to the nearest grey by brightness.
+
+The report sits beside the sheet on the ART and TILES tabs, in red when the art is off-palette, listing
+the first offending colours so they can be found in Aseprite. Importing off-palette art jumps to the ART
+tab rather than letting it pass unnoticed. `tools/check_import_rules.sh` holds Apollo to this with three
+fixtures in `tests/art/`: guide greys, palette 6, and an off-palette sheet.
+
+Because art is only shades, **everything drawn in the editor is drawn through a palette**, and the
+palette is a thing you choose:
+
+* every map cell carries its own palette, painted with whatever is selected on the Map tab (the Pick tool
+  reads a cell's palette back);
+* every enemy, weapon, item, NPC and crop has a Palette field;
+* each sheet has a preview palette for the ART and TILES tabs and the sprite picker.
+
+The palette chooser lists all 45 in their own colours with names and authors. There is no way to pick a
+colour that is not one of them, which is the point.

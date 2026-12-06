@@ -203,6 +203,27 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
             }
             ui_row1(20); ui_label_dim("%d pictures  (%d across, %d down)",
                                       sheet_cells(spr_sheet_sel), sh->cols, sh->rows);
+            ui_row1(26); ui_palette_field("Show in", &sh->pal);
+            {
+                char rep[256];
+                sheet_report(spr_sheet_sel, rep, sizeof rep);
+                ui_row1(84);
+                ui_rect b = ui_next();
+                ui_fill(b, UI_SUNK);
+                ui_line_rect(b, sh->verdict == IMP_DIRTY ? UI_WARN : UI_MINT_DIM);
+                ui_clip(b);
+                const char *t = rep; int y = b.y + 3;
+                while (*t && y < b.y + b.h - 2) {
+                    char line[64]; int n = 0;
+                    while (t[n] && n < 36) n++;
+                    if (t[n]) { int k = n; while (k > 0 && t[k] != ' ') k--; if (k > 10) n = k; }
+                    snprintf(line, sizeof line, "%.*s", n, t);
+                    ui_draw_text(b.x + 4, y, line, sh->verdict == IMP_DIRTY ? UI_WARN : UI_MINT_DIM);
+                    t += n; while (*t == ' ') t++;
+                    y += ui_line_h() - 2;
+                }
+                ui_clip_off();
+            }
             ui_space(4);
             ui_row1(26);
             if (ui_button("Use as the map tileset")) W.tileset = spr_sheet_sel;
@@ -246,7 +267,7 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
                 if (py + z < in.y || py > in.y + in.h) continue;
                 ui_rect d = ui_r(px, py, z, z);
                 ui_fill(d, (ui_col){ 18, 22, 26, 255 });
-                spr_draw(r, spr_encode(spr_sheet_sel, i), d, 255);
+                spr_draw(r, spr_encode(spr_sheet_sel, i), d, 255, -1);
                 if (ui_hover(d) && ui_hover(in)) ui_line_rect(d, UI_MINT);
             }
             ui_clip_off();
@@ -298,6 +319,39 @@ static int selftest(void)
     return bad;
 }
 
+/* The colour rules, checked without a window: the console has 45 palettes of five shades and nothing
+ * else, so art that is not in the guide greys or in one palette's own colours must be reported, not
+ * quietly accepted. Expects: a guide-grey sheet, a sheet painted in palette 6, an off-palette sheet. */
+static int check_art(int n, char **paths)
+{
+    sheets_init();
+    int bad = 0;
+    const int want[3] = { IMP_GREYS, IMP_PALETTE, IMP_DIRTY };
+    const char *wname[3] = { "guide greys", "one palette's colours", "off-palette" };
+    for (int i = 0; i < n && i < 3; i++) {
+        int sh = sheet_import(paths[i], NULL);
+        if (sh < 0) { printf("FAIL: could not read %s\n", paths[i]); bad = 1; continue; }
+        char rep[256];
+        sheet_report(sh, rep, sizeof rep);
+        if (SHEET[sh].verdict != want[i]) {
+            printf("FAIL: %s read as verdict %d, wanted %s\n", paths[i], SHEET[sh].verdict, wname[i]);
+            bad = 1;
+        }
+        if (want[i] == IMP_DIRTY && (SHEET[sh].bad_px <= 0 || SHEET[sh].nbad == 0)) {
+            printf("FAIL: off-palette art did not name any offending colour\n"); bad = 1;
+        }
+        if (want[i] == IMP_PALETTE && SHEET[sh].matched_pal < 0) {
+            printf("FAIL: palette art did not say which palette\n"); bad = 1;
+        }
+        /* whatever came in, every pixel must end up a legal shade 0..5 */
+        for (long k = 0; k < (long)SHEET[sh].w * SHEET[sh].h; k++)
+            if (SHEET[sh].shade[k] > 5) { printf("FAIL: %s has shade %d\n", paths[i], SHEET[sh].shade[k]); bad = 1; break; }
+        printf("  %-22s -> %s\n", SHEET[sh].name, rep);
+    }
+    if (!bad) puts("ok: clean art passes, off-palette art is reported with its colours");
+    return bad;
+}
+
 /* ------------------------------------------------------------------ main */
 
 int main(int argc, char **argv)
@@ -306,6 +360,7 @@ int main(int argc, char **argv)
     static char import_me[8][512]; int nimport = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
+        else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
@@ -316,6 +371,7 @@ int main(int argc, char **argv)
     }
     if (shot && !frames) frames = 3;
 
+    sheets_init();
     tables_init();
     world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
@@ -351,8 +407,11 @@ int main(int argc, char **argv)
                 if (sh >= 0) {
                     spr_sheet_sel = sh;
                     if (W.tileset < 0) W.tileset = sh;
-                    snprintf(status, sizeof status, "Imported %s  -  %d pictures of %dx%d",
-                             SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell);
+                    char rep[256];
+                    sheet_report(sh, rep, sizeof rep);
+                    snprintf(status, sizeof status, "Imported %s (%d pictures of %dx%d).  %s",
+                             SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell, rep);
+                    if (SHEET[sh].verdict == IMP_DIRTY) cur = 0;   /* show them the problem */
                 } else snprintf(status, sizeof status, "Could not read that file as a PNG");
                 SDL_free(e.drop.file);
             }
@@ -431,6 +490,7 @@ int main(int argc, char **argv)
         }
 
         spr_pick_draw(r, ww, wh);
+        pal_pick_draw(r, ww, wh);
 
         /* ---- status line ---- */
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);

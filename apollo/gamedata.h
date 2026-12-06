@@ -11,6 +11,7 @@
 typedef struct {
     char name[NM];
     int sprite, scale, frames;
+    int pal;
     int hp, armour, headshot;
     float speed, chase_speed;
     int move, spot;
@@ -28,6 +29,7 @@ typedef struct {
 typedef struct {
     char name[NM];
     int kind, sprite;
+    int pal;
     int damage, pellets;
     float spread, range, knockback;
     int rate, ammo, mag, reload, noise;
@@ -38,6 +40,7 @@ typedef struct {
 typedef struct {
     char name[NM];
     int kind, sprite, stack;
+    int pal;
     float weight;
     int value, use, amount, duration, consumed;
     char notes[NOTE];
@@ -46,6 +49,7 @@ typedef struct {
 typedef struct {
     char name[NM];
     int sprite, scale, mood, faction, move, hp, essential;
+    int pal;
     char greeting[NOTE];
     int gives, trades;
     char notes[NOTE];
@@ -70,6 +74,7 @@ typedef struct {
 typedef struct {
     char name[NM];
     int seed, yield, yield_n, stages, sprite, days, water, season, regrows, attracts;
+    int pal;
 } crop_t;
 
 typedef struct {

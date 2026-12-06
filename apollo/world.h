@@ -36,6 +36,7 @@ typedef struct {
     char name[48];
     int w, h;
     unsigned short *cell[NLAYER];    /* w*h each; 0 = empty, else tile number + 1 */
+    unsigned char  *pal[NLAYER];     /* w*h each; which of the 45 palettes that cell is drawn in */
 } map_t;
 
 typedef struct {
@@ -48,7 +49,7 @@ typedef struct {
     int    nmaps, cur;
 
     /* editing */
-    int    layer, sel_tile;
+    int    layer, sel_tile, sel_pal;
     int    tool;                     /* 0 paint 1 fill 2 rect 3 pick 4 erase */
     int    show_grid, show_flags, dim_others;
     int    vis[NLAYER];
@@ -60,15 +61,16 @@ void world_init(void);
 int  world_tile_count(void);
 int  world_ts(void);                 /* the tile size of the current tileset */
 int  world_has_sheet(void);
-void world_draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha);
+void world_draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha, int pal);
 
 map_t *world_map(void);
 int  world_add_map(const char *name, int w, int h);
 void world_del_map(int i);
 void world_resize_map(map_t *m, int w, int h);
 unsigned short *world_cell(map_t *m, int layer, int x, int y);
-void world_paint(map_t *m, int layer, int x, int y, int tile);
-void world_fill(map_t *m, int layer, int x, int y, int tile);
+int  world_cell_pal(map_t *m, int layer, int x, int y);
+void world_paint(map_t *m, int layer, int x, int y, int tile, int pal);
+void world_fill(map_t *m, int layer, int x, int y, int tile, int pal);
 
 int  world_save(const char *path);
 int  world_load(const char *path);

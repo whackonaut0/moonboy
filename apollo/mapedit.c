@@ -18,10 +18,10 @@ static const char *const TOOLTIP[] = {
     "Click or drag to clear cells on this layer."
 };
 
-static void draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha)
+static void draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha, int pal)
 {
     if (tile < 0 || tile >= world_tile_count()) return;
-    world_draw_tile(r, tile, dst, alpha);
+    world_draw_tile(r, tile, dst, alpha, pal);
 }
 
 /* ================================================================ TILESET */
@@ -36,7 +36,7 @@ void tab_tileset(ui_rect area, SDL_Renderer *r)
             ui_row1(22); ui_label_dim("Drag a PNG from your folder");
             ui_row1(22); ui_label_dim("and drop it on this window.");
         } else {
-            ui_row1(22); ui_label_dim("Which sheet are the map tiles on?");
+            ui_row1(22); ui_label_dim("Which sheet are the tiles on?");
             for (int i = 0; i < NSHEET; i++) {
                 ui_row1(24);
                 ui_rect b = ui_next();
@@ -63,7 +63,30 @@ void tab_tileset(ui_rect area, SDL_Renderer *r)
             ui_row1(20);
             ui_label_dim("%d tiles  (%d across)", world_tile_count(),
                          world_has_sheet() ? SHEET[W.tileset].cols : 0);
-            ui_row1(22); ui_label_dim("Drop the PNG again to refresh it.");
+            ui_row1(26); ui_palette_field("Preview in", &W.sel_pal);
+            ui_space(4);
+            {
+                char rep[256];
+                sheet_report(W.tileset, rep, sizeof rep);
+                sheet_t *sh = world_has_sheet() ? &SHEET[W.tileset] : NULL;
+                ui_row1(84);
+                ui_rect b = ui_next();
+                ui_fill(b, UI_SUNK);
+                ui_line_rect(b, sh && sh->verdict == IMP_DIRTY ? UI_WARN : UI_MINT_DIM);
+                ui_clip(b);
+                /* wrap the report over the lines available */
+                const char *t = rep; int y = b.y + 3;
+                while (*t && y < b.y + b.h - 2) {
+                    char line[64]; int n = 0;
+                    while (t[n] && n < 36) n++;
+                    if (t[n]) { int k = n; while (k > 0 && t[k] != ' ') k--; if (k > 10) n = k; }
+                    snprintf(line, sizeof line, "%.*s", n, t);
+                    ui_draw_text(b.x + 4, y, line, sh && sh->verdict == IMP_DIRTY ? UI_WARN : UI_MINT_DIM);
+                    t += n; while (*t == ' ') t++;
+                    y += ui_line_h() - 2;
+                }
+                ui_clip_off();
+            }
         }
 
         ui_sep();
@@ -75,7 +98,7 @@ void tab_tileset(ui_rect area, SDL_Renderer *r)
             ui_rect pv = ui_next();
             ui_rect box = ui_r(pv.x, pv.y - 14, 48, 48);
             ui_fill(box, UI_SUNK);
-            draw_tile(r, W.sel_tile, box, 255);
+            draw_tile(r, W.sel_tile, box, 255, W.sel_pal);
             ui_line_rect(box, UI_MINT);
             ui_draw_text(box.x + 58, pv.y + 2, "tile", UI_MINT_DIM);
             {
@@ -103,9 +126,9 @@ void tab_tileset(ui_rect area, SDL_Renderer *r)
                     fl->value = (short)v;
             }
             ui_space(4);
-            ui_row1(26); ui_checkbox("Show behaviour colours", &W.show_flags);
-            ui_row1(22); ui_label_dim("Shift-click paints behaviour onto");
-            ui_row1(18); ui_label_dim("every matching tile.");
+            ui_row1(26); ui_checkbox("Show colours", &W.show_flags);
+            ui_row1(22); ui_label_dim("Shift-click copies this behaviour");
+            ui_row1(18); ui_label_dim("onto the tile you click.");
         } else {
             ui_row1(26); ui_label_dim("Load a sheet, then click a tile.");
         }
@@ -130,7 +153,7 @@ void tab_tileset(ui_rect area, SDL_Renderer *r)
                     if (sx > c.x + c.w || sy > c.y + c.h || sx + z < c.x || sy + z < c.y) continue;
                     int tile = ty * (world_has_sheet() ? SHEET[W.tileset].cols : 1) + tx;
                     ui_rect d = ui_r(sx, sy, z, z);
-                    draw_tile(r, tile, d, 255);
+                    draw_tile(r, tile, d, 255, W.sel_pal);
                     if (W.show_flags && W.flag[tile].type) ui_fill(d, TT_COL[W.flag[tile].type]);
                     if (W.show_grid) ui_line_rect(d, (ui_col){ 46, 60, 66, 90 });
                     if (tile == W.sel_tile) {
@@ -218,6 +241,12 @@ void tab_map(ui_rect area, SDL_Renderer *r)
         ui_row1(26); ui_checkbox("Show grid", &W.show_grid);
 
         ui_sep();
+        ui_row1(24); ui_title("Palette");
+        ui_row1(26); ui_palette_field("Painting in", &W.sel_pal);
+        ui_row1(20); ui_label_dim("Every cell remembers its own palette.");
+        ui_row1(20); ui_label_dim("Pick tells you what a cell is using.");
+
+        ui_sep();
         ui_row1(24); ui_title("Tool");
         {
             int ws3[] = { 0, 0, 0 };
@@ -257,7 +286,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 int py = box.y + (i / per) * (z + 2) + 1 - pscroll;
                 if (py + z < box.y || py > box.y + box.h) continue;
                 ui_rect d = ui_r(px, py, z, z);
-                draw_tile(r, i, d, 255);
+                draw_tile(r, i, d, 255, W.sel_pal);
                 if (W.show_flags && W.flag[i].type) ui_fill(d, TT_COL[W.flag[i].type]);
                 if (i == W.sel_tile) ui_line_rect(ui_r(d.x - 1, d.y - 1, d.w + 2, d.h + 2), UI_MINT);
                 else if (ui_hover(d) && ui_hover(box)) ui_line_rect(d, UI_PALE);
@@ -297,7 +326,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                         if (sx + z < c.x || sx > c.x + c.w) continue;
                         unsigned short v = m->cell[l][(size_t)y * m->w + x];
                         if (!v) continue;
-                        draw_tile(r, v - 1, ui_r(sx, sy, z, z), alpha);
+                        draw_tile(r, v - 1, ui_r(sx, sy, z, z), alpha, world_cell_pal(m, l, x, y));
                     }
                 }
             }
@@ -325,29 +354,29 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             int cx, cy;
             if (ui_canvas_cell(c, map_zoom, map_px, map_py, world_ts(), &cx, &cy) && cx < m->w && cy < m->h) {
                 ui_rect d = ui_r(c.x + cx * z - map_px, c.y + cy * z - map_py, z, z);
-                if (W.tool != 4 && world_has_sheet()) draw_tile(r, W.sel_tile, d, 140);
+                if (W.tool != 4 && world_has_sheet()) draw_tile(r, W.sel_tile, d, 140, W.sel_pal);
                 ui_line_rect(d, UI_MINT);
 
                 if (ui_down()) {
                     switch (W.tool) {
-                    case 0: world_paint(m, W.layer, cx, cy, W.sel_tile); break;
-                    case 4: world_paint(m, W.layer, cx, cy, -1); break;
+                    case 0: world_paint(m, W.layer, cx, cy, W.sel_tile, W.sel_pal); break;
+                    case 4: world_paint(m, W.layer, cx, cy, -1, 0); break;
                     case 2:
                         if (!rect_on) { rect_on = 1; rect_x0 = cx; rect_y0 = cy; }
                         break;
                     default: break;
                     }
                 } else {
-                    if (W.tool == 1 && ui_click(c)) world_fill(m, W.layer, cx, cy, W.sel_tile);
+                    if (W.tool == 1 && ui_click(c)) world_fill(m, W.layer, cx, cy, W.sel_tile, W.sel_pal);
                     if (W.tool == 3 && ui_click(c)) {
                         unsigned short *p = world_cell(m, W.layer, cx, cy);
-                        if (p && *p) W.sel_tile = *p - 1;
+                        if (p && *p) { W.sel_tile = *p - 1; W.sel_pal = world_cell_pal(m, W.layer, cx, cy); }
                     }
                     if (W.tool == 2 && rect_on) {
                         int x0 = rect_x0 < cx ? rect_x0 : cx, x1 = rect_x0 > cx ? rect_x0 : cx;
                         int y0 = rect_y0 < cy ? rect_y0 : cy, y1 = rect_y0 > cy ? rect_y0 : cy;
                         for (int y = y0; y <= y1; y++)
-                            for (int x = x0; x <= x1; x++) world_paint(m, W.layer, x, y, W.sel_tile);
+                            for (int x = x0; x <= x1; x++) world_paint(m, W.layer, x, y, W.sel_tile, W.sel_pal);
                         rect_on = 0;
                     }
                 }

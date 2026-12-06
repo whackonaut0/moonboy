@@ -1,51 +1,81 @@
-/* Imported artwork.
+/* Imported artwork, held the way the console holds it.
  *
- * Every picture you bring in - tiles, zombies, guns, cans of beans - lands here as a sheet: one PNG cut
- * into cells of 8, 16, 32 or 64 pixels. Anything in the editor that needs a picture refers to a sprite id,
- * which is just "sheet number, cell number" packed together.
+ * The Moonboy has no free colour. Art is drawn in five GUIDE GREYS - 000000, 404040, 808080, BFBFBF,
+ * FFFFFF - plus transparency, and the console colours it at runtime by choosing one of 45 palettes. So a
+ * sheet is NOT stored here as a picture; it is stored as shade numbers, 0 (see-through) to 5 (lightest),
+ * exactly like the packer stores it.
  *
- * Importing is meant to be the easiest thing in the program: drag the PNG from your folder onto the Apollo
- * window and drop it. No dialog, no path to type. */
+ * That means importing has to check. A PNG full of colours the console cannot show is refused with the
+ * offending colours named, the way GB Studio refuses art that breaks its palette rules - it is far kinder
+ * to say so at import than to let someone paint a whole map and discover it on the hardware.
+ *
+ * You may also draw in the exact five colours of one of the 45 palettes, which is how most people want to
+ * work; the importer recognises that and reads them back as shades 1..5.
+ *
+ * Because art is only shades, the same sheet can be shown in any palette, and that is what the editor
+ * does: you pick a palette while you build and see what the console will actually show. */
 #ifndef APOLLO_SHEETS_H
 #define APOLLO_SHEETS_H
 
 #include "ui.h"
 
 #define MAXSHEETS 12
-#define SPR_SHIFT 12                 /* 4096 cells per sheet */
+#define SPR_SHIFT 12
 #define SPR_NONE  (-1)
+#define NPAL      45
+#define PALCACHE  6
+
+/* How an imported PNG measured up. */
+enum { IMP_GREYS, IMP_PALETTE, IMP_DIRTY };
 
 typedef struct {
     char path[512];
     char name[64];
-    unsigned char *px;
+    unsigned char *shade;            /* w*h, each 0..5. This IS the art. */
     int  w, h;
-    SDL_Texture *tex;
-    int  cell;                       /* 8, 16, 32 or 64 */
-    int  cols, rows;
+    int  cell, cols, rows;
+    int  pal;                        /* the palette this sheet is previewed in */
+
+    int  verdict;                    /* IMP_* */
+    int  matched_pal;                /* when drawn in a palette's own colours, which one */
+    long bad_px;                     /* pixels that were not a legal colour */
+    unsigned bad_rgb[4]; int nbad;   /* the first few offenders, to name them */
+
+    struct { int pal; SDL_Texture *tex; } cache[PALCACHE];
+    int cache_next;
 } sheet_t;
 
 extern sheet_t SHEET[MAXSHEETS];
 extern int     NSHEET;
 
-int  sheet_import(const char *path, SDL_Renderer *r);   /* sheet index, or -1 */
+void sheets_init(void);              /* loads the console's 45 palettes */
+int  sheet_import(const char *path, SDL_Renderer *r);
 void sheet_set_cell(int i, int cell);
 void sheet_remove(int i);
 int  sheet_cells(int i);
+void sheet_report(int i, char *out, int n);    /* one line a person can act on */
 
-static inline int  spr_encode(int sh, int idx) { return (sh << SPR_SHIFT) | idx; }
-static inline int  spr_sheet(int id)  { return id < 0 ? -1 : (id >> SPR_SHIFT); }
-static inline int  spr_index(int id)  { return id < 0 ? -1 : (id & ((1 << SPR_SHIFT) - 1)); }
+const unsigned char *pal_rgb(int pal, int shade);   /* shade 1..5 */
+const char *pal_name(int pal);
+const char *pal_author(int pal);
+
+static inline int spr_encode(int sh, int idx) { return (sh << SPR_SHIFT) | idx; }
+static inline int spr_sheet(int id) { return id < 0 ? -1 : (id >> SPR_SHIFT); }
+static inline int spr_index(int id) { return id < 0 ? -1 : (id & ((1 << SPR_SHIFT) - 1)); }
 int  spr_valid(int id);
-void spr_draw(SDL_Renderer *r, int id, ui_rect dst, int alpha);
+void spr_draw(SDL_Renderer *r, int id, ui_rect dst, int alpha, int pal);
 void spr_name(int id, char *out, int n);
 
-/* The picker: a grid of every imported sprite, opened by clicking a sprite field. */
 void spr_pick_open(int *target);
 int  spr_pick_active(void);
 void spr_pick_draw(SDL_Renderer *r, int winw, int winh);
 
-/* A sprite field: a thumbnail you click to choose a picture. Used by the schema forms. */
+/* The palette chooser: all 45, each shown in its own colours. */
+void pal_pick_open(int *target);
+int  pal_pick_active(void);
+void pal_pick_draw(SDL_Renderer *r, int winw, int winh);
+int  ui_palette_field(const char *label, int *pal);
+
 int  ui_sprite_field(const char *label, int *id, SDL_Renderer *r);
 
 #endif

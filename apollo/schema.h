@@ -25,7 +25,8 @@ typedef enum {
     F_BOOL,      /* int 0/1 */
     F_ENUM,      /* int index into opts */
     F_SPRITE,    /* int tile number, picked from the sheet */
-    F_REF        /* int index into another table, picked by name */
+    F_REF,       /* int index into another table, picked by name */
+    F_PALETTE    /* int 0..44, picked from the console's 45 */
 } ftype;
 
 typedef struct {

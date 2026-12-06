@@ -53,10 +53,10 @@ int world_has_sheet(void) { return W.tileset >= 0 && W.tileset < NSHEET; }
 int world_ts(void)        { return world_has_sheet() ? SHEET[W.tileset].cell : 16; }
 int world_tile_count(void){ return world_has_sheet() ? sheet_cells(W.tileset) : 0; }
 
-void world_draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha)
+void world_draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha, int pal)
 {
     if (!world_has_sheet()) return;
-    spr_draw(r, spr_encode(W.tileset, tile), dst, alpha);
+    spr_draw(r, spr_encode(W.tileset, tile), dst, alpha, pal);
 }
 
 /* ---------------------------------------------------------------- maps */
@@ -66,15 +66,18 @@ map_t *world_map(void) { return W.nmaps ? &W.map[W.cur] : NULL; }
 int world_add_map(const char *name, int w, int h)
 {
     if (W.nmaps >= MAXMAPS) return -1;
-    if (w < 1) w = 1; if (w > MAXMAPW) w = MAXMAPW;
-    if (h < 1) h = 1; if (h > MAXMAPH) h = MAXMAPH;
+    if (w < 1) w = 1;
+    if (w > MAXMAPW) w = MAXMAPW;
+    if (h < 1) h = 1;
+    if (h > MAXMAPH) h = MAXMAPH;
     map_t *m = &W.map[W.nmaps];
     memset(m, 0, sizeof *m);
     snprintf(m->name, sizeof m->name, "%s", name && *name ? name : "Map");
     m->w = w; m->h = h;
     for (int l = 0; l < NLAYER; l++) {
         m->cell[l] = calloc((size_t)w * h, sizeof(unsigned short));
-        if (!m->cell[l]) return -1;
+        m->pal[l]  = calloc((size_t)w * h, 1);
+        if (!m->cell[l] || !m->pal[l]) return -1;
     }
     W.cur = W.nmaps;
     return W.nmaps++;
@@ -83,7 +86,7 @@ int world_add_map(const char *name, int w, int h)
 void world_del_map(int i)
 {
     if (i < 0 || i >= W.nmaps || W.nmaps <= 1) return;
-    for (int l = 0; l < NLAYER; l++) free(W.map[i].cell[l]);
+    for (int l = 0; l < NLAYER; l++) { free(W.map[i].cell[l]); free(W.map[i].pal[l]); }
     memmove(&W.map[i], &W.map[i + 1], (size_t)(W.nmaps - i - 1) * sizeof(map_t));
     W.nmaps--;
     if (W.cur >= W.nmaps) W.cur = W.nmaps - 1;
@@ -96,12 +99,15 @@ void world_resize_map(map_t *m, int w, int h)
     if (w == m->w && h == m->h) return;
     for (int l = 0; l < NLAYER; l++) {
         unsigned short *n = calloc((size_t)w * h, sizeof(unsigned short));
-        if (!n) return;
+        unsigned char  *q = calloc((size_t)w * h, 1);
+        if (!n || !q) { free(n); free(q); return; }
         int cw = w < m->w ? w : m->w, chh = h < m->h ? h : m->h;
-        for (int y = 0; y < chh; y++)
+        for (int y = 0; y < chh; y++) {
             memcpy(n + (size_t)y * w, m->cell[l] + (size_t)y * m->w, (size_t)cw * sizeof(unsigned short));
-        free(m->cell[l]);
-        m->cell[l] = n;
+            memcpy(q + (size_t)y * w, m->pal[l]  + (size_t)y * m->w, (size_t)cw);
+        }
+        free(m->cell[l]); free(m->pal[l]);
+        m->cell[l] = n;  m->pal[l] = q;
     }
     m->w = w; m->h = h;
 }
@@ -113,14 +119,22 @@ unsigned short *world_cell(map_t *m, int layer, int x, int y)
     return m->cell[layer] + (size_t)y * m->w + x;
 }
 
-void world_paint(map_t *m, int layer, int x, int y, int tile)
+void world_paint(map_t *m, int layer, int x, int y, int tile, int pal)
 {
     unsigned short *c = world_cell(m, layer, x, y);
-    if (c) *c = (unsigned short)(tile < 0 ? 0 : tile + 1);
+    if (!c) return;
+    *c = (unsigned short)(tile < 0 ? 0 : tile + 1);
+    if (tile >= 0 && pal >= 0 && pal < 45) m->pal[layer][(size_t)y * m->w + x] = (unsigned char)pal;
+}
+
+int world_cell_pal(map_t *m, int layer, int x, int y)
+{
+    if (!m || layer < 0 || layer >= NLAYER || x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
+    return m->pal[layer][(size_t)y * m->w + x];
 }
 
 /* Flood fill over the cells that match what was clicked. */
-void world_fill(map_t *m, int layer, int x, int y, int tile)
+void world_fill(map_t *m, int layer, int x, int y, int tile, int pal)
 {
     unsigned short *start = world_cell(m, layer, x, y);
     if (!start) return;
@@ -137,6 +151,7 @@ void world_fill(map_t *m, int layer, int x, int y, int tile)
         unsigned short *c = world_cell(m, layer, px, py);
         if (!c || *c != from) continue;
         *c = to;
+        if (tile >= 0 && pal >= 0 && pal < 45) m->pal[layer][(size_t)py * m->w + px] = (unsigned char)pal;
         if (px > 0)          stack[top++] = p - 1;
         if (px < m->w - 1)   stack[top++] = p + 1;
         if (py > 0)          stack[top++] = p - m->w;
@@ -165,7 +180,8 @@ int world_save(const char *path)
             fprintf(f, "layer %d\n", l);
             for (int y = 0; y < m->h; y++) {
                 for (int x = 0; x < m->w; x++)
-                    fprintf(f, "%u%s", m->cell[l][y * m->w + x], x == m->w - 1 ? "" : ",");
+                    fprintf(f, "%u:%u%s", m->cell[l][y * m->w + x], m->pal[l][y * m->w + x],
+                            x == m->w - 1 ? "" : ",");
                 fputc('\n', f);
             }
         }
@@ -205,7 +221,7 @@ int world_load(const char *path)
             }
             continue;
         }
-        if (m && !strncmp(line, "name = ", 7)) { snprintf(m->name, sizeof m->name, "%s", line + 7); continue; }
+        if (m && !strncmp(line, "name = ", 7)) { snprintf(m->name, sizeof m->name, "%.47s", line + 7); continue; }
         if (m && !strncmp(line, "size = ", 7)) {
             int w = 8, h = 8;
             sscanf(line + 7, "%d %d", &w, &h);
@@ -217,9 +233,11 @@ int world_load(const char *path)
             const char *s = line;
             for (int x = 0; x < m->w; x++) {
                 m->cell[layer][(size_t)row * m->w + x] = (unsigned short)atoi(s);
-                const char *c = strchr(s, ',');
-                if (!c) break;
-                s = c + 1;
+                const char *colon = strchr(s, ':'), *comma = strchr(s, ',');
+                if (colon && (!comma || colon < comma))
+                    m->pal[layer][(size_t)row * m->w + x] = (unsigned char)atoi(colon + 1);
+                if (!comma) break;
+                s = comma + 1;
             }
             row++;
         }

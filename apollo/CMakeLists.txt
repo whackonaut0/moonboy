@@ -56,6 +56,7 @@ endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_widgets_respond COMMAND ui_test)
+  add_test(NAME apollo_import_rules COMMAND ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:apollo2>)
   add_test(NAME apollo_schema_roundtrip COMMAND apollo2 --selftest)
   add_test(NAME apollo_budget COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)
   add_test(NAME apollo_autotile COMMAND ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:apollo>)

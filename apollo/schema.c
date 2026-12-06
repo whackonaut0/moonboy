@@ -50,7 +50,7 @@ static void fill_defaults(const ui_schema *s, void *rec)
         const ui_field *f = &s->f[i];
         unsigned char *p = (unsigned char *)rec + f->off;
         switch (f->type) {
-        case F_INT: case F_ENUM: case F_BOOL: *(int *)p = (int)f->lo; break;
+        case F_INT: case F_ENUM: case F_BOOL: case F_PALETTE: *(int *)p = (int)f->lo; break;
         case F_SPRITE: *(int *)p = SPR_NONE; break;
         case F_REF: *(int *)p = -1; break;
         case F_FLOAT: case F_SLIDER: *(float *)p = f->lo; break;
@@ -138,7 +138,8 @@ int ui_form(const ui_schema *s, void *rec)
         case F_SLIDER: changed |= ui_slider(f->label, (float *)p, f->lo, f->hi); break;
         case F_BOOL:   changed |= ui_checkbox(f->label, (int *)p); break;
         case F_ENUM:   changed |= ui_dropdown(f->label, (int *)p, f->opts, f->nopts); break;
-        case F_SPRITE: changed |= ui_sprite_field(f->label, (int *)p, ui_renderer()); break;
+        case F_SPRITE:  changed |= ui_sprite_field(f->label, (int *)p, ui_renderer()); break;
+        case F_PALETTE: changed |= ui_palette_field(f->label, (int *)p); break;
         case F_REF: {
             /* the choices are whatever that other table holds right now, plus "none" */
             static const char *names[257];
@@ -207,7 +208,7 @@ int tbl_save(FILE *f, ui_table *t)
             case F_TITLE: break;
             case F_TEXT: case F_NOTE:
                 fprintf(f, "%s = ", fd->key); put_escaped(f, (char *)p); fputc('\n', f); break;
-            case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF:
+            case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF: case F_PALETTE:
                 fprintf(f, "%s = %d\n", fd->key, *(int *)p); break;
             case F_FLOAT: case F_SLIDER:
                 fprintf(f, "%s = %.4f\n", fd->key, *(float *)p); break;
@@ -261,7 +262,7 @@ int tbl_load_line(ui_table *t, const char *line)
             d[w] = 0;
             break;
         }
-        case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF:
+        case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF: case F_PALETTE:
             *(int *)p = atoi(val); break;
         case F_FLOAT: case F_SLIDER:
             *(float *)p = (float)atof(val); break;
