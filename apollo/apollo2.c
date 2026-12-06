@@ -14,6 +14,7 @@
 #include "brand.h"
 #include "undo.h"
 #include "sound.h"
+#include "theme.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +46,10 @@ static const int GROUPTABS[NGROUP][8] = {
     { 18, 19, 20, 21, -1 },             /* quests, crafting, farming, factions */
 };
 static int group;
+static int theme_sel = 6;            /* which console palette the editor wears, when it wears one */
+
+/* Which of the director's icons belongs to which group. */
+static const int GROUPICON[NGROUP] = { IC_WORLD, IC_RULES, IC_ACTORS, IC_THINGS, IC_SOUND, IC_LOGIC, IC_PLAY };
 
 typedef struct { ui_table t; const ui_schema *s; } tab_t;
 
@@ -692,7 +697,7 @@ static int check_undo(void)
 int main(int argc, char **argv)
 {
     const char *shot = NULL; int frames = 0;
-    static char import_me[8][512]; int nimport = 0;
+    static char import_me[8][512]; int nimport = 0; int want_skin = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
@@ -700,6 +705,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--skin") && i + 1 < argc) { theme_sel = atoi(argv[++i]); want_skin = 1; }
         else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
             if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
         }
@@ -723,6 +729,7 @@ int main(int argc, char **argv)
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
     brand_init(r, win);
+    theme_set(want_skin ? theme_sel : THEME_OWN, r);
     undo_init();
     sound_audio_init();
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
@@ -807,18 +814,24 @@ int main(int argc, char **argv)
                 if (GROUPTABS[g][k] == cur) group = g;
 
         int left = brand_corner_w() + 6;
-        int gx = left;
+        int gx = left, icon = theme_icons_ready() ? 22 : 0;
         for (int g = 0; g < NGROUP; g++) {
-            int w = ui_text_w(GROUPNAME[g]) + 20;
+            int w = ui_text_w(GROUPNAME[g]) + 20 + icon;
             ui_rect t = ui_r(gx, 3, w, 27);
             int hov = ui_hover(t), on = (g == group);
             if (on) ui_fill(t, UI_MINT_DIM);
             else if (hov) ui_fill(t, UI_EDGE);
-            ui_draw_text_c(t, GROUPNAME[g], on || hov ? UI_PALE : UI_MINT_DIM);
+            if (icon) theme_icon(GROUPICON[g], ui_r(t.x + 5, t.y + 5, 18, 18), on || hov ? 255 : 170);
+            ui_draw_text(t.x + 6 + icon, t.y + 5, GROUPNAME[g], on || hov ? UI_PALE : UI_MINT_DIM);
             if (ui_click(t) && !on) { group = g; cur = GROUPTABS[g][0]; }
             gx += w + 4;
         }
         {
+            /* the editor's own skin, chosen from the console's 45 */
+            {
+                ui_rect th = ui_r(left, 34 + 0, 0, 0);
+                (void)th;
+            }
             ui_rect un = ui_r(ww - 338, 4, 64, 26), rd = ui_r(ww - 270, 4, 64, 26);
             int uc = undo_can(), rc = redo_can();
             ui_line_rect(un, uc ? UI_MINT : UI_EDGE);
@@ -836,15 +849,34 @@ int main(int argc, char **argv)
             if (ui_click(ld)) snprintf(status, sizeof status, load_all(proj) ? "Reloaded %s" : "No file %s", proj);
         }
 
+        /* the skin picker sits at the right of the tab row */
+        {
+            char lbl[96];
+            snprintf(lbl, sizeof lbl, "skin:  %s", theme_label());
+            int w = ui_text_w(lbl) + 18;
+            ui_rect t = ui_r(ww - w - 10, 34, w, 29);
+            int hov = ui_hover(t);
+            ui_line_rect(t, hov ? UI_MINT : UI_EDGE);
+            ui_draw_text_c(t, lbl, hov ? UI_PALE : UI_MINT_DIM);
+            if (ui_hover(t)) ui_tip_at(t.x, t.y + 42, "Wear one of the console's 45 palettes. Right-click for Apollo's own.");
+            if (ui_click(t)) pal_pick_open(&theme_sel);
+            if (ui_rclick(t)) theme_set(theme_get() == THEME_OWN ? theme_sel : THEME_OWN, NULL);
+        }
+        if (theme_get() != THEME_OWN && theme_get() != theme_sel) theme_set(theme_sel, NULL);
+        if (theme_get() == THEME_OWN && pal_pick_active()) theme_set(theme_sel, NULL);
+
         int tx = left;
         for (int k = 0; GROUPTABS[group][k] >= 0; k++) {
             int i = GROUPTABS[group][k];
-            int w = ui_text_w(TABNAME[i]) + 18;
+            int ic = (i == 16) ? IC_TRIGGERS : (i == 17) ? IC_ACTIONS : -1;
+            int iw = (ic >= 0 && theme_icons_ready()) ? 22 : 0;
+            int w = ui_text_w(TABNAME[i]) + 18 + iw;
             ui_rect t = ui_r(tx, 34, w, 29);
             int hov = ui_hover(t), on = (i == cur);
             if (on) { ui_fill(t, UI_MINT_DIM); ui_fill(ui_r(t.x, t.y + t.h - 3, t.w, 3), UI_MINT); }
             else if (hov) ui_fill(t, UI_EDGE);
-            ui_draw_text_c(t, TABNAME[i], on || hov ? UI_PALE : UI_MINT);
+            if (iw) theme_icon(ic, ui_r(t.x + 5, t.y + 6, 18, 18), on || hov ? 255 : 170);
+            ui_draw_text(t.x + 9 + iw, t.y + 6, TABNAME[i], on || hov ? UI_PALE : UI_MINT);
             if (ui_click(t)) cur = i;
             tx += w + 3;
         }
