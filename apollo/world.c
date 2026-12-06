@@ -12,12 +12,12 @@ const char *const TT_NAME[TT_COUNT] = {
 const char *const TT_HELP[TT_COUNT] = {
     "Walk over it. Nothing happens.",
     "Cannot be walked through. Bullets stop here too.",
-    "Walkable, slower, and it makes noise. Zombies hear splashing.",
+    "Walkable, slower, and it makes noise. Anything that listens hears splashing.",
     "Cannot be crossed on foot.",
     "Takes health while you stand on it. Value = damage per second.",
     "Gives health while you stand on it. Value = heal per second.",
     "Walkable at half speed. Mud, rubble, tall grass.",
-    "Walkable and hides you. Zombies that use sight cannot see you here.",
+    "Walkable and hides you. Anything that hunts by sight cannot see you here.",
     "You can jump or drop down it one way only.",
     "Steps to another map. Value = which map."
 };

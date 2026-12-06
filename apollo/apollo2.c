@@ -17,12 +17,30 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define NTAB 13
+/* Tabs are grouped, because a row of seventeen is its own obstacle. The group row picks a family; the
+ * tab row shows that family. WORLD is where you build, RULES is how the game behaves, ACTORS is what
+ * moves, THINGS is what they use, PLAY is what the player is doing it all for. */
+#define NDATA 15
+#define NTAB  (4 + NDATA)
 #define FIRST_DATA 4
-#define NDATA 9
-static const char *const TABNAME[NTAB] = { "ART", "TILES", "MAP", "GAME",
-                                           "ENEMIES", "NPCs", "MOUNTS", "WEAPONS", "ITEMS",
-                                           "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+static const char *const TABNAME[NTAB] = {
+    "ART", "TILES", "MAP", "GAME",
+    "METERS", "VARIABLES",
+    "ENEMIES", "NPCs", "MOUNTS",
+    "WEAPONS", "PROJECTILES", "ITEMS", "EFFECTS", "STATUSES",
+    "SOUNDS",
+    "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+
+#define NGROUP 5
+static const char *const GROUPNAME[NGROUP] = { "WORLD", "RULES", "ACTORS", "THINGS", "PLAY" };
+static const int GROUPTABS[NGROUP][8] = {
+    { 0, 1, 2, -1 },                    /* art, tiles, map */
+    { 3, 4, 5, -1 },                    /* game, meters, variables */
+    { 6, 7, 8, -1 },                    /* enemies, npcs, mounts */
+    { 9, 10, 11, 12, 13, 14, -1 },      /* weapons, projectiles, items, effects, statuses, sounds */
+    { 15, 16, 17, 18, -1 },             /* quests, crafting, farming, factions */
+};
+static int group;
 
 typedef struct { ui_table t; const ui_schema *s; } tab_t;
 
@@ -38,7 +56,9 @@ static char status[800] = "";
 
 static void tables_init(void)
 {
-    const ui_schema *all[NDATA] = { &ENEMY_S, &NPC_S, &MOUNT_S, &WEAPON_S, &ITEM_S,
+    const ui_schema *all[NDATA] = { &METER_S, &VAR_S,
+                                    &ENEMY_S, &NPC_S, &MOUNT_S,
+                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S, &SOUND_S,
                                     &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
     for (int i = 0; i < NDATA; i++) {
         T[i].s = all[i];
@@ -114,7 +134,7 @@ static int load_all(const char *path)
 /* A little starter world, so the editor is never a blank page. */
 static void seed(void)
 {
-    ui_table *e = &T[0].t, *w = &T[3].t, *it = &T[4].t, *fa = &T[8].t;
+    ui_table *e = &T[2].t, *w = &T[5].t, *it = &T[7].t, *fa = &T[14].t;
     struct { const char *n; int hp, dmg, spot, move, atk, boss; float sp, ch; } zs[] = {
         { "Shambler",  12, 2, 1, 1, 0, 0, 0.35f, 0.55f },
         { "Runner",     8, 3, 4, 1, 1, 0, 0.60f, 2.10f },
@@ -181,7 +201,7 @@ static void seed(void)
         g->enemy_of = -1; g->spill = 50;
     }
     /* a couple of people and something to ride, so no tab opens blank */
-    ui_table *np = &T[1].t, *mo = &T[2].t;
+    ui_table *np = &T[3].t, *mo = &T[4].t;
     struct { const char *n; int role, mood; } ppl[] = {
         { "Marcy at the Gate", 1, 3 }, { "Doc Yusuf",      6, 0 },
         { "Hollis",            4, 1 }, { "Sister Agatha", 3, 0 },
@@ -216,6 +236,63 @@ static void seed(void)
         v->stays_put = 1; v->mount_time = rides[i].kind >= 4 ? 45 : 20;
         v->fuel_item = v->repair_item = -1;
     }
+    /* Three meters that behave nothing alike, built from the same fields. That is the whole point:
+     * mana, oxygen, sanity, fuel and radiation are this object too. */
+    ui_table *me = &T[0].t, *stt = &T[9].t, *pr = &T[6].t, *ef = &T[8].t, *so = &T[10].t;
+    struct { const char *n; int units, mx, drain, run, atk, regen, empty, dps, block; } mt[] = {
+        { "Health",  1,  6, 0,  0, 0,  0, 1, 0, 0 },
+        { "Hunger",  0, 20, 4,  0, 0,  0, 2, 1, 0 },
+        { "Stamina", 2, 10, 0, 90, 0, 60, 0, 0, 1 },
+    };
+    for (unsigned i = 0; i < sizeof mt / sizeof *mt; i++) {
+        int k = tbl_add(me); if (k < 0) break;
+        meter_t *g = tbl_at(me, k);
+        snprintf(g->name, sizeof g->name, "%s", mt[i].n);
+        g->units = mt[i].units; g->maximum = mt[i].mx; g->start = mt[i].mx;
+        g->drain_per_min = mt[i].drain; g->drain_running = mt[i].run;
+        g->drain_attacking = mt[i].atk; g->regen_per_min = mt[i].regen;
+        g->empty_does = mt[i].empty; g->empty_dps = mt[i].dps;
+        g->blocks_running = mt[i].block; g->hud = 1; g->hud_slot = (int)i % 4;
+        g->colour_shade = 4; g->low_at = mt[i].mx / 4; g->regen_delay = 5;
+        g->icon = SPR_NONE; g->empty_status = g->empty_meter = g->full_status = g->snd_low = -1;
+        g->refill_kind = i == 2 ? 4 : 0;
+    }
+    /* "Infection" is no longer a switch in the engine - it is a status somebody authored. */
+    {
+        int k = tbl_add(stt);
+        if (k >= 0) {
+            status_t *g = tbl_at(stt, k);
+            snprintf(g->name, sizeof g->name, "Infected");
+            g->seconds = 480; g->dps = 0; g->speed_pct = 100; g->damage_pct = 100; g->defence_pct = 100;
+            g->on_end = 1; g->cure_chance = 100; g->flashes = 1; g->icon = SPR_NONE;
+            g->effect = g->snd_start = g->snd_end = g->cured_by = g->becomes = -1;
+        }
+        k = tbl_add(stt);
+        if (k >= 0) {
+            status_t *g = tbl_at(stt, k);
+            snprintf(g->name, sizeof g->name, "Burning");
+            g->seconds = 6; g->dps = 2; g->speed_pct = 120; g->damage_pct = 100; g->defence_pct = 100;
+            g->stacks = 1; g->max_stacks = 3; g->flashes = 1; g->cure_chance = 100; g->icon = SPR_NONE;
+            g->effect = g->snd_start = g->snd_end = g->cured_by = g->becomes = -1;
+        }
+    }
+    { int k = tbl_add(pr);
+      if (k >= 0) { proj_t *g = tbl_at(pr, k);
+        snprintf(g->name, sizeof g->name, "Pistol Bullet");
+        g->sprite = SPR_NONE; g->frames = 1; g->spd_frame = 4; g->speed = 6.0f; g->range = 12.0f;
+        g->damage = 7; g->size = 0; g->stopped_by = 1;
+        g->trail = g->hit_effect = g->miss_effect = -1;
+        g->snd_fire = g->snd_fly = g->snd_hit = g->snd_miss = g->snd_bounce = g->applies = -1; } }
+    { int k = tbl_add(ef);
+      if (k >= 0) { effect_t *g = tbl_at(ef, k);
+        snprintf(g->name, sizeof g->name, "Dust Puff");
+        g->sprite = SPR_NONE; g->frames = 4; g->spd_frame = 4; g->loops = 1; g->sound = g->applies = -1; } }
+    { int k = tbl_add(so);
+      if (k >= 0) { sound_t *g = tbl_at(so, k);
+        snprintf(g->name, sizeof g->name, "Pistol Shot");
+        g->inst = 0; g->speed = 3;
+        snprintf(g->steps, sizeof g->steps, "C5:15 G4:10:drop E4:6:drop -"); } }
+
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     seed_gameplay();
 }
@@ -332,7 +409,7 @@ static int selftest(void)
 {
     tables_init();
     seed();
-    enemy_t *a = tbl_sel(&T[0].t);
+    enemy_t *a = tbl_sel(&T[2].t);
     snprintf(a->notes, sizeof a->notes, "two\nlines \\ here");
     a->speed = 1.2345f;
     int counts[NDATA];
@@ -344,15 +421,17 @@ static int selftest(void)
     int bad = 0;
     for (int i = 0; i < NDATA; i++)
         if (T[i].t.n != counts[i]) { printf("FAIL: %s %d -> %d\n", TABNAME[i], counts[i], T[i].t.n); bad = 1; }
-    enemy_t *b = tbl_at(&T[0].t, 0);
+    enemy_t *b = tbl_at(&T[2].t, 0);
     if (!b || strcmp(b->name, "Shambler")) { puts("FAIL: name"); bad = 1; }
     else if (strcmp(b->notes, "two\nlines \\ here")) { printf("FAIL: notes [%s]\n", b->notes); bad = 1; }
     else if (b->speed < 1.2f || b->speed > 1.27f) { printf("FAIL: speed %f\n", (double)b->speed); bad = 1; }
-    else if (b->boss != 0 || tbl_at(&T[0].t, 5) == NULL ||
-             ((enemy_t *)tbl_at(&T[0].t, 5))->boss != 1) { puts("FAIL: boss flag"); bad = 1; }
+    else if (b->boss != 0 || tbl_at(&T[2].t, 5) == NULL ||
+             ((enemy_t *)tbl_at(&T[2].t, 5))->boss != 1) { puts("FAIL: boss flag"); bad = 1; }
 
     /* every field must have a key, and keys must be unique within a schema */
-    const ui_schema *all[NDATA] = { &ENEMY_S, &NPC_S, &MOUNT_S, &WEAPON_S, &ITEM_S,
+    const ui_schema *all[NDATA] = { &METER_S, &VAR_S,
+                                    &ENEMY_S, &NPC_S, &MOUNT_S,
+                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S, &SOUND_S,
                                     &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
     for (int s = 0; s < NDATA; s++)
         for (int i = 0; i < all[s]->nf; i++) {
@@ -448,40 +527,40 @@ static int check_undo(void)
 
     /* a table edit */
     seed();
-    undo_watch(&T[0].t, "enemy");
-    enemy_t *e = tbl_sel(&T[0].t);
+    undo_watch(&T[2].t, "enemy");
+    enemy_t *e = tbl_sel(&T[2].t);
     int was = e->hp;
     e->hp = was + 40;
     undo_changed();
     undo_do();
-    e = tbl_sel(&T[0].t);
+    e = tbl_sel(&T[2].t);
     if (!e || e->hp != was) { printf("FAIL: undo of a field gave %d, wanted %d\n", e ? e->hp : -1, was); bad = 1; }
     undo_redo();
-    e = tbl_sel(&T[0].t);
+    e = tbl_sel(&T[2].t);
     if (!e || e->hp != was + 40) { puts("FAIL: redo of a field"); bad = 1; }
 
     /* adding a record */
-    int n0 = T[0].t.n;
-    undo_watch(&T[0].t, "enemy");
-    tbl_add(&T[0].t);
+    int n0 = T[2].t.n;
+    undo_watch(&T[2].t, "enemy");
+    tbl_add(&T[2].t);
     undo_changed();
-    if (T[0].t.n != n0 + 1) { puts("FAIL: add"); bad = 1; }
+    if (T[2].t.n != n0 + 1) { puts("FAIL: add"); bad = 1; }
     undo_do();
-    if (T[0].t.n != n0) { printf("FAIL: undo of add left %d, wanted %d\n", T[0].t.n, n0); bad = 1; }
+    if (T[2].t.n != n0) { printf("FAIL: undo of add left %d, wanted %d\n", T[2].t.n, n0); bad = 1; }
 
     /* deleting one */
-    undo_watch(&T[0].t, "enemy");
-    tbl_del(&T[0].t, 0);
+    undo_watch(&T[2].t, "enemy");
+    tbl_del(&T[2].t, 0);
     undo_changed();
-    if (T[0].t.n != n0 - 1) { puts("FAIL: delete"); bad = 1; }
+    if (T[2].t.n != n0 - 1) { puts("FAIL: delete"); bad = 1; }
     undo_do();
-    if (T[0].t.n != n0) { puts("FAIL: undo of delete"); bad = 1; }
-    enemy_t *back = tbl_at(&T[0].t, 0);
+    if (T[2].t.n != n0) { puts("FAIL: undo of delete"); bad = 1; }
+    enemy_t *back = tbl_at(&T[2].t, 0);
     if (!back || strcmp(back->name, "Shambler")) { puts("FAIL: the deleted record came back wrong"); bad = 1; }
 
     /* a new edit throws away the redo future */
-    undo_watch(&T[0].t, "enemy");
-    ((enemy_t *)tbl_sel(&T[0].t))->hp = 99;
+    undo_watch(&T[2].t, "enemy");
+    ((enemy_t *)tbl_sel(&T[2].t))->hp = 99;
     undo_changed();
     if (redo_can()) { puts("FAIL: redo survived a new edit"); bad = 1; }
 
@@ -583,37 +662,44 @@ int main(int argc, char **argv)
             if (ui_ctrl() && ui_key(SDL_SCANCODE_S)) {
                 { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
             }
+            /* 1-9 pick a tab inside the group you are in; ctrl+tab steps between groups */
             for (int i = 0; i < 9; i++)
-                if (ui_key((SDL_Scancode)(SDL_SCANCODE_1 + i))) cur = i;
+                if (ui_key((SDL_Scancode)(SDL_SCANCODE_1 + i))) {
+                    int c = 0;
+                    while (GROUPTABS[group][c] >= 0) c++;
+                    if (i < c) cur = GROUPTABS[group][i];
+                }
+            if (ui_key(SDL_SCANCODE_TAB)) {
+                group = (group + (ui_shift() ? NGROUP - 1 : 1)) % NGROUP;
+                cur = GROUPTABS[group][0];
+            }
         }
 
-        /* ---- top bar: the tabs ----
-         * Thirteen tabs plus the buttons will not fit on a narrow window, so they wrap onto a second
-         * row and the bar grows, rather than sliding under the save button. */
-        int right_edge = ww - 352;                     /* save, reload and the mark live past here */
-        int tw[NTAB], rowof[NTAB], tabx[NTAB];
-        int left = brand_corner_w() + 6;        /* the mark sits in the corner; tabs begin after it */
-        int x = left, rows = 1;
-        for (int i = 0; i < NTAB; i++) {
-            tw[i] = ui_text_w(TABNAME[i]) + 16;
-            if (x + tw[i] > right_edge && x > left) { x = left; rows++; }
-            rowof[i] = rows - 1; tabx[i] = x;
-            x += tw[i] + 3;
-        }
-        int bar = 6 + rows * 32;
+        /* ---- top bar: a group row, then that group's tabs ---- */
+        int bar = 6 + 2 * 32;
         ui_fill(ui_r(0, 0, ww, bar), UI_PANEL);
         ui_hline(0, bar, ww, UI_MINT_DIM);
         brand_corner(r, ww);
-        for (int i = 0; i < NTAB; i++) {
-            ui_rect tab = ui_r(tabx[i], 3 + rowof[i] * 32, tw[i], 29);
-            int hov = ui_hover(tab);
-            if (i == cur) { ui_fill(tab, UI_MINT_DIM); ui_fill(ui_r(tab.x, tab.y + tab.h - 3, tab.w, 3), UI_MINT); }
-            else if (hov) ui_fill(tab, UI_EDGE);
-            ui_draw_text_c(tab, TABNAME[i], i == cur || hov ? UI_PALE : UI_MINT);
-            if (ui_click(tab)) cur = i;
+
+        /* keep the group in step with the tab, however the tab was chosen */
+        for (int g = 0; g < NGROUP; g++)
+            for (int k = 0; GROUPTABS[g][k] >= 0; k++)
+                if (GROUPTABS[g][k] == cur) group = g;
+
+        int left = brand_corner_w() + 6;
+        int gx = left;
+        for (int g = 0; g < NGROUP; g++) {
+            int w = ui_text_w(GROUPNAME[g]) + 20;
+            ui_rect t = ui_r(gx, 3, w, 27);
+            int hov = ui_hover(t), on = (g == group);
+            if (on) ui_fill(t, UI_MINT_DIM);
+            else if (hov) ui_fill(t, UI_EDGE);
+            ui_draw_text_c(t, GROUPNAME[g], on || hov ? UI_PALE : UI_MINT_DIM);
+            if (ui_click(t) && !on) { group = g; cur = GROUPTABS[g][0]; }
+            gx += w + 4;
         }
         {
-            ui_rect un = ui_r(ww - 338, 5, 64, 28), rd = ui_r(ww - 270, 5, 64, 28);
+            ui_rect un = ui_r(ww - 338, 4, 64, 26), rd = ui_r(ww - 270, 4, 64, 26);
             int uc = undo_can(), rc = redo_can();
             ui_line_rect(un, uc ? UI_MINT : UI_EDGE);
             ui_draw_text_c(un, "undo", uc ? (ui_hover(un) ? UI_PALE : UI_MINT) : UI_EDGE);
@@ -623,12 +709,24 @@ int main(int argc, char **argv)
             if (rc && ui_hover(rd)) ui_tip_at(rd.x, rd.y + 30, redo_label());
             if (uc && ui_click(un)) { snprintf(status, sizeof status, "Undid %s", undo_label()); undo_do(); }
             if (rc && ui_click(rd)) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); }
-
-            ui_rect sv = ui_r(ww - 196, 5, 68, 28), ld = ui_r(ww - 122, 5, 68, 28);
+            ui_rect sv = ui_r(ww - 196, 4, 68, 26), ld = ui_r(ww - 122, 4, 68, 26);
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);
             if (ui_click(sv)) { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
             if (ui_click(ld)) snprintf(status, sizeof status, load_all(proj) ? "Reloaded %s" : "No file %s", proj);
+        }
+
+        int tx = left;
+        for (int k = 0; GROUPTABS[group][k] >= 0; k++) {
+            int i = GROUPTABS[group][k];
+            int w = ui_text_w(TABNAME[i]) + 18;
+            ui_rect t = ui_r(tx, 34, w, 29);
+            int hov = ui_hover(t), on = (i == cur);
+            if (on) { ui_fill(t, UI_MINT_DIM); ui_fill(ui_r(t.x, t.y + t.h - 3, t.w, 3), UI_MINT); }
+            else if (hov) ui_fill(t, UI_EDGE);
+            ui_draw_text_c(t, TABNAME[i], on || hov ? UI_PALE : UI_MINT);
+            if (ui_click(t)) cur = i;
+            tx += w + 3;
         }
 
         /* ---- the tab itself ---- */
@@ -677,7 +775,7 @@ int main(int argc, char **argv)
         ui_hline(0, wh - 26, ww, UI_EDGE);
         ui_draw_text(12, wh - 20, status, UI_MINT_DIM);
         {
-            const char *hint = "ctrl+Z undo   ctrl+shift+Z redo   ctrl+S save   drag a number or click to type it";
+            const char *hint = "tab switches group   1-9 pick a tab   ctrl+Z undo   ctrl+S save";
             ui_draw_text(ww - ui_text_w(hint) - 12, wh - 20, hint, UI_MINT_DIM);
         }
 

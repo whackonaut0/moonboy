@@ -15,7 +15,7 @@ static const char *const MOVE[]    = { "Stand still", "Wander", "Pace left and r
 static const char *const SPOT[]    = { "Never (always asleep)", "Sight", "Sound", "Smell",
                                        "Sight and sound", "Anything nearby" };
 static const char *const ATTACK[]  = { "Touch", "Swipe (short reach)", "Lunge", "Spit (ranged)",
-                                       "Throw", "Explode", "Call the horde" };
+                                       "Throw", "Explode", "Call for help" };
 static const char *const DEATH[]   = { "Vanish", "Leave a corpse", "Split into two", "Explode",
                                        "Drop and stay down (can get up)" };
 static const char *const CORPSE[]  = { "Gone at once", "Stays for a while", "Stays forever",
@@ -24,7 +24,7 @@ static const char *const WKIND[]   = { "Melee", "Pistol", "Shotgun", "Rifle", "A
 static const char *const AMMO[]    = { "None", "Pistol rounds", "Shells", "Rifle rounds", "Fuel", "Battery" };
 static const char *const IKIND[]   = { "Junk", "Food", "Medicine", "Ammo", "Material", "Key item",
                                        "Clothing", "Seed", "Tool" };
-static const char *const USES[]    = { "Cannot be used", "Heals", "Cures infection", "Restores stamina",
+static const char *const USES[]    = { "Cannot be used", "Heals", "Cures a status", "Restores stamina",
                                        "Buffs for a while", "Unlocks something", "Plants a crop" };
 static const char *const NPCMOOD[] = { "Friendly", "Wary", "Hostile", "Trader", "Quest giver", "Silent" };
 static const char *const ROLE[]    = { "Just lives here", "Shopkeeper", "Travelling trader", "Quest giver",
@@ -89,7 +89,7 @@ static const ui_field ENEMY_F[] = {
  { "spot", "Notices the player by", F_ENUM, N(enemy_t, spot), 0,5,1, SPOT,6, NULL, "Sound hears gunfire and running. Smell ignores walls.", 0 },
  { "sight", "Notice range", F_SLIDER, N(enemy_t, sight), 0,24,0, NULL,0, NULL, "In tiles.", 0 },
  { "lose", "Gives up after", F_INT, N(enemy_t, lose), 0,600,1, NULL,0, NULL, "Frames of not seeing the player before it wanders off. 60 = one second.", 0 },
- { "calls", "Calls other zombies", F_BOOL, N(enemy_t, calls), 0,1,1, NULL,0, NULL, "Wakes everything inside its notice range.", 0 },
+ { "calls", "Calls others nearby", F_BOOL, N(enemy_t, calls), 0,1,1, NULL,0, NULL, "Wakes every other actor inside its notice range.", 0 },
 
  { "", "Attack", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "attack", "Attack", F_ENUM, N(enemy_t, attack), 0,6,1, ATTACK,7, NULL, NULL, 0 },
@@ -129,7 +129,7 @@ static const ui_field WEAPON_F[] = {
  { "ammo", "Ammo type", F_ENUM, N(weapon_t, ammo), 0,5,1, AMMO,6, NULL, "Melee weapons use None.", 0 },
  { "mag", "Magazine", F_INT, N(weapon_t, mag), 0,200,1, NULL,0, NULL, "0 means it never reloads.", 0 },
  { "reload", "Reload frames", F_INT, N(weapon_t, reload), 0,600,1, NULL,0, NULL, NULL, 0 },
- { "noise", "Noise", F_ENUM, N(weapon_t, noise), 0,4,1, NOISE,5, NULL, "Loud weapons wake zombies that hear.", 0 },
+ { "noise", "Noise", F_ENUM, N(weapon_t, noise), 0,4,1, NOISE,5, NULL, "Loud weapons wake anything that listens for sound.", 0 },
 
  { "", "Wear", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "durability", "Durability", F_INT, N(weapon_t, durability), 0,9999,1, NULL,0, NULL, "Uses before it breaks. 0 never breaks.", 0 },
@@ -365,19 +365,13 @@ static const ui_field GAMEPLAY_F[] = {
  { "permadeath", "One life only", F_BOOL, N(gameplay_t, permadeath), 0,1,1, NULL,0, NULL, "Wipes the save when you die. Brutal.", 0 },
 
  { "", "Fighting", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
- { "aim", "Aiming", F_ENUM, N(gameplay_t, aim), 0,3,1, AIMS,4, NULL, "Locking your facing is what lets you strafe round a horde.", 0 },
+ { "aim", "Aiming", F_ENUM, N(gameplay_t, aim), 0,3,1, AIMS,4, NULL, "Locking your facing is what lets you circle an enemy while still shooting at it.", 0 },
  { "shoot_moving", "Can shoot while moving", F_BOOL, N(gameplay_t, shoot_moving), 0,1,1, NULL,0, NULL, NULL, 0 },
 
- { "", "Surviving", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
- { "hunger", "Hunger", F_BOOL, N(gameplay_t, hunger), 0,1,1, NULL,0, NULL, "The player must eat.", 0 },
- { "hunger_rate", "Minutes to go hungry", F_INT, N(gameplay_t, hunger_rate), 1,240,1, NULL,0, NULL, NULL, 0, "hunger", 0x02u },
- { "thirst", "Thirst", F_BOOL, N(gameplay_t, thirst), 0,1,1, NULL,0, NULL, NULL, 0 },
- { "thirst_rate", "Minutes to go thirsty", F_INT, N(gameplay_t, thirst_rate), 1,240,1, NULL,0, NULL, NULL, 0, "thirst", 0x02u },
- { "stamina", "Stamina", F_BOOL, N(gameplay_t, stamina), 0,1,1, NULL,0, NULL, "Running and swinging cost stamina.", 0 },
- { "stamina_drain", "Seconds of running", F_INT, N(gameplay_t, stamina_drain), 1,120,1, NULL,0, NULL, NULL, 0, "stamina", 0x02u },
- { "infection", "Infection", F_BOOL, N(gameplay_t, infection), 0,1,1, NULL,0, NULL, "A bite starts a clock. Medicine stops it.", 0 },
- { "infect_time", "Minutes before you turn", F_INT, N(gameplay_t, infect_time), 1,240,1, NULL,0, NULL, NULL, 0, "infection", 0x02u },
- { "daynight", "Day and night", F_BOOL, N(gameplay_t, daynight), 0,1,1, NULL,0, NULL, "Night can darken the screen and wake things up.", 0 },
+ /* Hunger, thirst, stamina and infection used to live here as four fixed switches. They are meters and
+  * statuses now, which you author yourself on their own tabs - so are mana, oxygen, sanity and fuel. */
+ { "", "Day and night", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "daynight", "Day and night", F_BOOL, N(gameplay_t, daynight), 0,1,1, NULL,0, NULL, "Night can darken the screen and change what is awake.", 0 },
  { "day_len", "Minutes in a day", F_INT, N(gameplay_t, day_len), 1,240,1, NULL,0, NULL, NULL, 0, "daynight", 0x02u },
 
  { "", "Carrying things", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
@@ -397,7 +391,7 @@ static const ui_field GAMEPLAY_F[] = {
  { "crouch", "Can crouch", F_BOOL, N(gameplay_t, crouch), 0,1,1, NULL,0, NULL, "Slower, quieter, hides in cover.", 0, "stealth", 0x02u },
  { "noise_walk", "Walking is heard from", F_INT, N(gameplay_t, noise_walk), 0,40,1, NULL,0, NULL, "Tiles.", 0, "stealth", 0x02u },
  { "noise_run", "Running is heard from", F_INT, N(gameplay_t, noise_run), 0,40,1, NULL,0, NULL, "Tiles.", 0, "stealth", 0x02u },
- { "noise_shot", "A gunshot is heard from", F_INT, N(gameplay_t, noise_shot), 0,60,1, NULL,0, NULL, "Tiles. This is what brings the horde.", 0, "stealth", 0x02u },
+ { "noise_shot", "A gunshot is heard from", F_INT, N(gameplay_t, noise_shot), 0,60,1, NULL,0, NULL, "Tiles. The loudest thing most games have.", 0, "stealth", 0x02u },
 
  { "", "The console", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "fps", "Frames per second", F_ENUM, N(gameplay_t, fps), 0,1,1, FPSOPT,2, NULL, NULL, 0 },
@@ -451,12 +445,12 @@ static const ui_field MOUNT_F[] = {
  { "seats", "Seats", F_INT, N(mount_t, seats), 1,8,1, NULL,0, NULL, "Allies can ride along.", 0 },
  { "cargo", "Extra inventory slots", F_INT, N(mount_t, cargo), 0,64,1, NULL,0, NULL, NULL, 0 },
  { "shoot_riding", "Can shoot while riding", F_BOOL, N(mount_t, shoot_riding), 0,1,1, NULL,0, NULL, NULL, 0 },
- { "run_over", "Runs zombies down", F_BOOL, N(mount_t, run_over), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "run_over", "Runs actors down", F_BOOL, N(mount_t, run_over), 0,1,1, NULL,0, NULL, NULL, 0 },
  { "run_over_damage", "Damage done by ramming", F_INT, N(mount_t, run_over_damage), 0,999,1, NULL,0, NULL, NULL, 0, "run_over", 0x02u },
 
  { "", "The world", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "noise", "Noise", F_ENUM, N(mount_t, noise), 0,4,1, NOISE,5, NULL, "A loud engine is a dinner bell.", 0 },
- { "draws_horde", "Draws the horde", F_BOOL, N(mount_t, draws_horde), 0,1,1, NULL,0, NULL, "Zombies that hear it come towards it, not towards you.", 0 },
+ { "draws_horde", "Draws listeners to it", F_BOOL, N(mount_t, draws_horde), 0,1,1, NULL,0, NULL, "Anything that hears it heads for the vehicle rather than for you.", 0 },
  { "crosses_water", "Crosses water", F_BOOL, N(mount_t, crosses_water), 0,1,1, NULL,0, NULL, NULL, 0 },
  { "crosses_rubble", "Crosses rubble", F_BOOL, N(mount_t, crosses_rubble), 0,1,1, NULL,0, NULL, NULL, 0 },
  { "blocked_by", "Stopped by", F_ENUM, N(mount_t, blocked_by), 0,4,1, BLOCKEDBY,5, NULL, NULL, 0 },
@@ -465,3 +459,183 @@ static const ui_field MOUNT_F[] = {
 };
 const ui_schema MOUNT_S = { "mount", "MOUNTS", "mount", sizeof(mount_t),
     offsetof(mount_t, name), sizeof(((mount_t *)0)->name), MOUNT_F, (int)(sizeof MOUNT_F / sizeof *MOUNT_F), 32 };
+
+/* ---------------------------------------------------------------- sounds, projectiles, effects, statuses */
+static const char *const STOPBY[]  = { "Walls", "Walls and actors", "Nothing - flies through everything" };
+static const char *const ONEND[]   = { "Just wears off", "The victim dies", "The victim turns into something" };
+static const char *const PSIZE[]   = { "Tiny (a pixel or two)", "Small", "Medium", "Large" };
+static const char *const LIGHTS[]  = { "None", "A little", "A lot" };
+
+/* The instrument list is filled from the console's own bank at startup, not written here, so the editor
+ * can never offer an instrument the hardware does not have. */
+const char *APOLLO_INST[129];
+int APOLLO_NINST;
+
+static const ui_field SOUND_F[] = {
+ { "name", "Name", F_TEXT, F(sound_t, name), 0,0,0, NULL,0, NULL, "What you will call it elsewhere in the editor.", 0 },
+ { "inst", "Instrument", F_ENUM, N(sound_t, inst), 0,127,1, APOLLO_INST,0, NULL, "From the console's built-in bank. Every sound is an instrument playing notes.", 0 },
+ { "speed", "Ticks a step", F_INT, N(sound_t, speed), 1,255,1, NULL,0, NULL, "One tick is about 8.3ms. 6 is brisk, 20 is slow.", 0 },
+ { "loop_a", "Loop from step", F_INT, N(sound_t, loop_a), 0,31,1, NULL,0, NULL, "Used while the sound is held. Leave both at 0 for no loop.", 0 },
+ { "loop_b", "Loop to step", F_INT, N(sound_t, loop_b), 0,32,1, NULL,0, NULL, NULL, 0 },
+ { "steps", "Steps", F_TEXT, F(sound_t, steps), 0,0,0, NULL,0, NULL, "The console's own notation: C4:12 E4 G4:15:slide - . The grid below writes this for you.", 0 },
+};
+const ui_schema SOUND_S = { "sound", "SOUNDS", "sound", sizeof(sound_t),
+    offsetof(sound_t, name), sizeof(((sound_t *)0)->name), SOUND_F, (int)(sizeof SOUND_F / sizeof *SOUND_F), 64 };
+
+static const ui_field PROJ_F[] = {
+ { "name", "Name", F_TEXT, F(proj_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "sprite", "Sprite", F_SPRITE, N(proj_t, sprite), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "pal", "Palette", F_PALETTE, N(proj_t, pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+ { "scale", "Sprite size", F_ENUM, N(proj_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
+ { "frames", "Frames", F_INT, N(proj_t, frames), 1,16,1, NULL,0, NULL, "1 for a still bullet, more for a flickering flame.", 0 },
+ { "spd_frame", "Ticks a frame", F_INT, N(proj_t, spd_frame), 1,60,1, NULL,0, NULL, NULL, 0, "frames", 0xFFFFFFFCu },
+ { "spin", "Spins as it flies", F_BOOL, N(proj_t, spin), 0,1,1, NULL,0, NULL, "For thrown things - axes, rocks, grenades.", 0 },
+
+ { "", "Flight", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "speed", "Speed", F_FLOAT, N(proj_t, speed), 0.1f,16,0.1f, NULL,0, NULL, "Tiles per frame.", 0 },
+ { "range", "Range", F_FLOAT, N(proj_t, range), 0.5f,64,0.5f, NULL,0, NULL, "Tiles before it gives up and plays its miss.", 0 },
+ { "gravity", "Falls", F_FLOAT, N(proj_t, gravity), 0,2,0.01f, NULL,0, NULL, "0 flies flat. Raise it for arrows and grenades.", 0 },
+ { "homing", "Follows its target", F_SLIDER, N(proj_t, homing), 0,100,0, NULL,0, NULL, "0 flies straight, 100 never misses.", 0 },
+ { "size", "Size", F_ENUM, N(proj_t, size), 0,3,1, PSIZE,4, NULL, "How big a thing it counts as when deciding what it hit.", 0 },
+ { "stopped_by", "Stopped by", F_ENUM, N(proj_t, stopped_by), 0,2,1, STOPBY,3, NULL, NULL, 0 },
+ { "pierce", "Passes through", F_INT, N(proj_t, pierce), 0,16,1, NULL,0, NULL, "How many actors it can hit before it stops. 0 stops at the first.", 0 },
+ { "bounces", "Bounces", F_INT, N(proj_t, bounces), 0,16,1, NULL,0, NULL, "Off walls.", 0 },
+
+ { "", "What it does", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "damage", "Damage", F_INT, N(proj_t, damage), 0,999,1, NULL,0, NULL, NULL, 0 },
+ { "applies", "Leaves behind", F_REF, N(proj_t, applies), 0,0,0, NULL,0, "status", "A status on whatever it hits - burning, poisoned, frozen.", 0 },
+
+ { "", "What you see", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "trail", "Trail", F_REF, N(proj_t, trail), 0,0,0, NULL,0, "effect", "Left behind it as it flies - smoke, sparks.", 0 },
+ { "hit_effect", "When it hits", F_REF, N(proj_t, hit_effect), 0,0,0, NULL,0, "effect", NULL, 0 },
+ { "miss_effect", "When it misses", F_REF, N(proj_t, miss_effect), 0,0,0, NULL,0, "effect", "Played where it ran out or hit a wall.", 0 },
+
+ { "", "What you hear", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "snd_fire", "Fired", F_REF, N(proj_t, snd_fire), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "snd_fly", "While flying", F_REF, N(proj_t, snd_fly), 0,0,0, NULL,0, "sound", "Loops until it lands.", 0 },
+ { "snd_hit", "Hit something", F_REF, N(proj_t, snd_hit), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "snd_miss", "Missed", F_REF, N(proj_t, snd_miss), 0,0,0, NULL,0, "sound", "Hit a wall, or ran out of range.", 0 },
+ { "snd_bounce", "Bounced", F_REF, N(proj_t, snd_bounce), 0,0,0, NULL,0, "sound", NULL, 0, "bounces", 0xFFFFFFFEu },
+ { "notes", "Designer notes", F_NOTE, F(proj_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema PROJ_S = { "projectile", "PROJECTILES", "projectile", sizeof(proj_t),
+    offsetof(proj_t, name), sizeof(((proj_t *)0)->name), PROJ_F, (int)(sizeof PROJ_F / sizeof *PROJ_F), 64 };
+
+static const ui_field EFFECT_F[] = {
+ { "name", "Name", F_TEXT, F(effect_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "sprite", "First frame", F_SPRITE, N(effect_t, sprite), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "pal", "Palette", F_PALETTE, N(effect_t, pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+ { "scale", "Sprite size", F_ENUM, N(effect_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
+ { "frames", "Frames", F_INT, N(effect_t, frames), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_frame", "Ticks a frame", F_INT, N(effect_t, spd_frame), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "loops", "Repeats", F_INT, N(effect_t, loops), 1,99,1, NULL,0, NULL, "1 plays once and disappears.", 0 },
+ { "above", "Drawn over everything", F_BOOL, N(effect_t, above), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "sound", "Sound", F_REF, N(effect_t, sound), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "shake", "Shakes the screen", F_INT, N(effect_t, shake), 0,20,1, NULL,0, NULL, "0 is none.", 0 },
+ { "light", "Lights the area", F_ENUM, N(effect_t, light), 0,2,1, LIGHTS,3, NULL, "Only visible at night.", 0 },
+ { "damage", "Hurts anything nearby", F_INT, N(effect_t, damage), 0,999,1, NULL,0, NULL, "For explosions. 0 is harmless.", 0 },
+ { "radius", "Out to (tiles)", F_INT, N(effect_t, radius), 0,24,1, NULL,0, NULL, NULL, 0, "damage", 0xFFFFFFFEu },
+ { "applies", "Leaves behind", F_REF, N(effect_t, applies), 0,0,0, NULL,0, "status", NULL, 0 },
+ { "notes", "Designer notes", F_NOTE, F(effect_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema EFFECT_S = { "effect", "EFFECTS", "effect", sizeof(effect_t),
+    offsetof(effect_t, name), sizeof(((effect_t *)0)->name), EFFECT_F, (int)(sizeof EFFECT_F / sizeof *EFFECT_F), 64 };
+
+static const ui_field STATUS_F[] = {
+ { "name", "Name", F_TEXT, F(status_t, name), 0,0,0, NULL,0, NULL, "Poisoned, Burning, Frozen, Infected, Blessed.", 0 },
+ { "icon", "Icon", F_SPRITE, N(status_t, icon), 0,4095,1, NULL,0, NULL, "Shown beside the health bar while it lasts.", 0 },
+ { "pal", "Palette", F_PALETTE, N(status_t, pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "How long", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "seconds", "Lasts (seconds)", F_INT, N(status_t, seconds), 0,3600,1, NULL,0, NULL, "0 lasts until something cures it.", 0 },
+ { "stacks", "Can stack", F_BOOL, N(status_t, stacks), 0,1,1, NULL,0, NULL, "Getting it again makes it worse rather than resetting the clock.", 0 },
+ { "max_stacks", "Up to", F_INT, N(status_t, max_stacks), 1,99,1, NULL,0, NULL, NULL, 0, "stacks", 0x02u },
+
+ { "", "What it does", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "dps", "Damage a second", F_INT, N(status_t, dps), 0,99,1, NULL,0, NULL, NULL, 0 },
+ { "hps", "Healing a second", F_INT, N(status_t, hps), 0,99,1, NULL,0, NULL, NULL, 0 },
+ { "speed_pct", "Speed", F_INT, N(status_t, speed_pct), 0,400,1, NULL,0, NULL, "Per cent of normal. 50 is a bad limp, 150 is a sprint.", 0 },
+ { "damage_pct", "Damage dealt", F_INT, N(status_t, damage_pct), 0,400,1, NULL,0, NULL, "Per cent of normal.", 0 },
+ { "defence_pct", "Damage taken", F_INT, N(status_t, defence_pct), 0,400,1, NULL,0, NULL, "Per cent of normal.", 0 },
+ { "flashes", "Flashes the sprite", F_BOOL, N(status_t, flashes), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "effect", "Shows", F_REF, N(status_t, effect), 0,0,0, NULL,0, "effect", "Played over the victim now and then.", 0 },
+
+ { "", "Starting and ending", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "snd_start", "Sound when it starts", F_REF, N(status_t, snd_start), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "snd_end", "Sound when it ends", F_REF, N(status_t, snd_end), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "cured_by", "Cured by", F_REF, N(status_t, cured_by), 0,0,0, NULL,0, "item", NULL, 0 },
+ { "cure_chance", "Cure works (per cent)", F_INT, N(status_t, cure_chance), 1,100,1, NULL,0, NULL, NULL, 0 },
+ { "on_end", "When the time runs out", F_ENUM, N(status_t, on_end), 0,2,1, ONEND,3, NULL, "This is how you build an infection that turns you.", 0 },
+ { "becomes", "Turns into", F_REF, N(status_t, becomes), 0,0,0, NULL,0, "enemy", NULL, 0, "on_end", 0x04u },
+ { "notes", "Designer notes", F_NOTE, F(status_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema STATUS_S = { "status", "STATUSES", "status", sizeof(status_t),
+    offsetof(status_t, name), sizeof(((status_t *)0)->name), STATUS_F, (int)(sizeof STATUS_F / sizeof *STATUS_F), 32 };
+
+/* ---------------------------------------------------------------- meters and variables */
+static const char *const UNITS[]   = { "A bar", "Hearts", "Pips", "A number", "Hidden" };
+static const char *const EMPTYD[]  = { "Nothing", "The player dies", "Takes damage over time",
+                                       "Applies a status", "Drains another meter" };
+static const char *const FULLD[]   = { "Nothing", "Applies a status", "Overflows into health" };
+static const char *const REFILL[]  = { "Only items", "Items and resting", "Resting alone",
+                                       "Standing on a tile", "Over time, always" };
+static const char *const VKIND[]   = { "Yes or no (a flag)", "A whole number", "A timer (counts down)" };
+static const char *const HUDSLOT[] = { "Top left", "Top right", "Bottom left", "Bottom right", "Under the player" };
+
+static const ui_field METER_F[] = {
+ { "name", "Name", F_TEXT, F(meter_t, name), 0,0,0, NULL,0, NULL, "Health, Hunger, Stamina, Mana, Oxygen, Sanity, Fuel.", 0 },
+ { "icon", "Icon", F_SPRITE, N(meter_t, icon), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "pal", "Palette", F_PALETTE, N(meter_t, pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "How it reads", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "units", "Drawn as", F_ENUM, N(meter_t, units), 0,4,1, UNITS,5, NULL, NULL, 0 },
+ { "hud", "Shown on screen", F_BOOL, N(meter_t, hud), 0,1,1, NULL,0, NULL, "Off keeps it working but hidden - good for a hidden sanity or suspicion meter.", 0 },
+ { "hud_slot", "Where", F_ENUM, N(meter_t, hud_slot), 0,4,1, HUDSLOT,5, NULL, NULL, 0, "hud", 0x02u },
+ { "colour_shade", "Shade", F_INT, N(meter_t, colour_shade), 1,5,1, NULL,0, NULL, "Which shade of its palette the bar is filled with.", 0, "hud", 0x02u },
+
+ { "", "The numbers", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "maximum", "Maximum", F_INT, N(meter_t, maximum), 1,9999,1, NULL,0, NULL, NULL, 0 },
+ { "start", "Starts at", F_INT, N(meter_t, start), 0,9999,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "What empties it", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "drain_per_min", "Drains a minute", F_INT, N(meter_t, drain_per_min), 0,9999,1, NULL,0, NULL, "0 means it only changes when something changes it. Health works this way.", 0 },
+ { "drain_running", "Extra while running", F_INT, N(meter_t, drain_running), 0,999,1, NULL,0, NULL, "Per minute. This is what makes a stamina meter.", 0 },
+ { "drain_attacking", "Cost per swing or shot", F_INT, N(meter_t, drain_attacking), 0,999,1, NULL,0, NULL, "This is what makes a mana meter.", 0 },
+ { "drain_at_night", "Extra at night", F_INT, N(meter_t, drain_at_night), 0,999,1, NULL,0, NULL, "Per minute.", 0 },
+
+ { "", "What fills it", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "refill_kind", "Refilled by", F_ENUM, N(meter_t, refill_kind), 0,4,1, REFILL,5, NULL, NULL, 0 },
+ { "regen_per_min", "Comes back a minute", F_INT, N(meter_t, regen_per_min), 0,9999,1, NULL,0, NULL, NULL, 0 },
+ { "regen_delay", "After resting (seconds)", F_INT, N(meter_t, regen_delay), 0,600,1, NULL,0, NULL, "How long you must go unhurt before it starts coming back.", 0 },
+
+ { "", "When it runs out", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "empty_does", "At zero", F_ENUM, N(meter_t, empty_does), 0,4,1, EMPTYD,5, NULL, NULL, 0 },
+ { "empty_dps", "Damage a second", F_INT, N(meter_t, empty_dps), 0,99,1, NULL,0, NULL, NULL, 0, "empty_does", 0x04u },
+ { "empty_status", "Applies", F_REF, N(meter_t, empty_status), 0,0,0, NULL,0, "status", NULL, 0, "empty_does", 0x08u },
+ { "empty_meter", "Drains", F_REF, N(meter_t, empty_meter), 0,0,0, NULL,0, "meter", "Hunger at zero eating into health is how most survival games do it.", 0, "empty_does", 0x10u },
+ { "blocks_running", "Cannot run at zero", F_BOOL, N(meter_t, blocks_running), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "blocks_attacking", "Cannot attack at zero", F_BOOL, N(meter_t, blocks_attacking), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "low_at", "Counts as low below", F_INT, N(meter_t, low_at), 0,9999,1, NULL,0, NULL, NULL, 0 },
+ { "snd_low", "Sound when low", F_REF, N(meter_t, snd_low), 0,0,0, NULL,0, "sound", "A heartbeat, a gasp, a warning beep.", 0 },
+
+ { "", "When it is full", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "full_does", "At full", F_ENUM, N(meter_t, full_does), 0,2,1, FULLD,3, NULL, NULL, 0 },
+ { "full_status", "Applies", F_REF, N(meter_t, full_status), 0,0,0, NULL,0, "status", NULL, 0, "full_does", 0x02u },
+ { "notes", "Designer notes", F_NOTE, F(meter_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema METER_S = { "meter", "METERS", "meter", sizeof(meter_t),
+    offsetof(meter_t, name), sizeof(((meter_t *)0)->name), METER_F, (int)(sizeof METER_F / sizeof *METER_F), 16 };
+
+static const ui_field VAR_F[] = {
+ { "name", "Name", F_TEXT, F(var_t, name), 0,0,0, NULL,0, NULL, "Met the doctor, Coins, Doors opened, Alarm raised.", 0 },
+ { "kind", "Kind", F_ENUM, N(var_t, kind), 0,2,1, VKIND,3, NULL, NULL, 0 },
+ { "start", "Starts at", F_INT, N(var_t, start), -9999,9999,1, NULL,0, NULL, NULL, 0 },
+ { "minimum", "Lowest", F_INT, N(var_t, minimum), -9999,9999,1, NULL,0, NULL, NULL, 0, "kind", 0x06u },
+ { "maximum", "Highest", F_INT, N(var_t, maximum), -9999,9999,1, NULL,0, NULL, NULL, 0, "kind", 0x06u },
+ { "saved", "Kept in the save file", F_BOOL, N(var_t, saved), 0,1,1, NULL,0, NULL, "Off resets it every time the game starts.", 0 },
+ { "shown", "Shown on screen", F_BOOL, N(var_t, shown), 0,1,1, NULL,0, NULL, "For a coin count or a timer.", 0 },
+ { "show_icon", "Beside this icon", F_SPRITE, N(var_t, show_icon), 0,4095,1, NULL,0, NULL, NULL, 0, "shown", 0x02u },
+ { "notes", "Designer notes", F_NOTE, F(var_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema VAR_S = { "variable", "VARIABLES", "variable", sizeof(var_t),
+    offsetof(var_t, name), sizeof(((var_t *)0)->name), VAR_F, (int)(sizeof VAR_F / sizeof *VAR_F), 128 };

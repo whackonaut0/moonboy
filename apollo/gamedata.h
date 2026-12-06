@@ -147,3 +147,78 @@ typedef struct {
 } gameplay_t;
 
 extern const ui_schema GAMEPLAY_S;
+
+/* ---- the pieces that let things compose ----------------------------------------------------------
+ * A ranged attack used to be the word "ranged" in a dropdown, with nowhere to put a sprite or a sound.
+ * These four records are what everything else now points at. */
+
+/* A sound effect. The steps are kept as the console's own sfx.txt text, which means the schema saves
+ * them, undo covers them, and the exporter writes them out unchanged. */
+typedef struct {
+    char name[NM];
+    int  inst, speed, loop_a, loop_b;
+    char steps[224];
+} sound_t;
+
+/* Something that flies: a bullet, an arrow, a fireball, a thrown rock, a spell. */
+typedef struct {
+    char name[NM];
+    int  sprite, pal, scale, frames, spd_frame, spin;
+    float speed, range, gravity, homing;
+    int  damage, pierce, bounces, stopped_by, size;
+    int  trail, hit_effect, miss_effect;
+    int  snd_fire, snd_fly, snd_hit, snd_miss, snd_bounce;
+    int  applies;                 /* a status it inflicts */
+    char notes[NOTE];
+} proj_t;
+
+/* A one-shot thing that happens somewhere: an impact, an explosion, a puff of dust, a pickup sparkle. */
+typedef struct {
+    char name[NM];
+    int  sprite, pal, scale, frames, spd_frame, loops;
+    int  sound, shake, light, above;
+    int  damage, radius, applies;
+    char notes[NOTE];
+} effect_t;
+
+/* Something that happens to you over time. Infection, poison, burning, frozen, blessed, bleeding. */
+typedef struct {
+    char name[NM];
+    int  icon, pal;
+    int  seconds, stacks, max_stacks;
+    int  dps, hps;
+    int  speed_pct, damage_pct, defence_pct;
+    int  flashes, effect, snd_start, snd_end;
+    int  cured_by, cure_chance;
+    int  on_end, becomes;
+    char notes[NOTE];
+} status_t;
+
+extern const ui_schema SOUND_S, PROJ_S, EFFECT_S, STATUS_S;
+
+/* A meter. Health, hunger, thirst, stamina, mana, oxygen, sanity, fuel, heat, radiation - they are all
+ * one thing: a number that drains or fills, shows somewhere, and does something when it empties. Four
+ * hardcoded survival switches became this. */
+typedef struct {
+    char name[NM];
+    int  icon, pal, hud, hud_slot, colour_shade;
+    int  start, maximum, units;
+    int  drain_per_min, regen_per_min, regen_delay;
+    int  drain_running, drain_attacking, drain_at_night;
+    int  empty_does, empty_dps, empty_status, empty_meter;
+    int  full_does, full_status;
+    int  refill_kind, snd_low, low_at;
+    int  blocks_running, blocks_attacking;
+    char notes[NOTE];
+} meter_t;
+
+/* A variable or a flag: the memory a game keeps about itself. Quest progress, switches, counters,
+ * whether a door was opened, how many coins you have. */
+typedef struct {
+    char name[NM];
+    int  kind, start, minimum, maximum;
+    int  saved, shown, show_icon;
+    char notes[NOTE];
+} var_t;
+
+extern const ui_schema METER_S, VAR_S;
