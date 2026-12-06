@@ -15,7 +15,7 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
-add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c)
+add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)
 target_link_libraries(apollo_ui PUBLIC mb_host SDL2::SDL2)
@@ -35,7 +35,12 @@ target_compile_definitions(ui_test PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(ui_test PRIVATE apollo_ui SDL2::SDL2)
 
 # The new editor shell: eight data tabs, every one of them generated from a schema.
-add_executable(apollo2 apollo2.c)
+if(WIN32)
+  # gives Apollo.exe its icon in Explorer, the taskbar and the title bar
+  enable_language(RC)
+  set(APOLLO_RC ${CMAKE_CURRENT_SOURCE_DIR}/apollo.rc)
+endif()
+add_executable(apollo2 apollo2.c ${APOLLO_RC})
 target_compile_definitions(apollo2 PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(apollo2 PRIVATE apollo_ui SDL2::SDL2)
 if(NOT MSVC)

@@ -12,6 +12,12 @@ typedef struct {
     char name[NM];
     int sprite, scale, frames;
     int pal;
+    /* Animation. Each state is a run of frames starting at a sprite on the sheet. */
+    int spr_move,   n_move,   spd_move;
+    int spr_attack, n_attack, spd_attack;
+    int spr_hurt,   n_hurt;
+    int spr_death,  n_death,  spd_death;
+    int spr_corpse, corpse_mode, corpse_secs, corpse_blocks;
     int hp, armour, headshot;
     float speed, chase_speed;
     int move, spot;
@@ -50,10 +56,44 @@ typedef struct {
     char name[NM];
     int sprite, scale, mood, faction, move, hp, essential;
     int pal;
+    int role;
+    /* animation, the same states an enemy has */
+    int spr_idle, n_idle, spd_idle;
+    int spr_move, n_move, spd_move;
+    int spr_talk, n_talk;
+    int spr_hurt, n_hurt;
+    int spr_death, n_death, spd_death;
+    int spr_corpse, corpse_mode, corpse_secs;
+    /* trading */
+    int sells1, sells2, sells3, sells4, buys_kind, markup, restock;
+    /* hiring and allying */
+    int hire_cost, hire_item, loyalty, ally_style, ally_weapon, revive;
+    /* fighting */
+    int weapon, damage, armed;
+    /* talking */
     char greeting[NOTE];
     int gives, trades;
+    int schedule, home_map;
     char notes[NOTE];
 } npc_t;
+
+/* Mounts and vehicles: anything the player rides or drives. */
+typedef struct {
+    char name[NM];
+    int kind, sprite, scale, pal;
+    int spr_move, n_move, spd_move;
+    int spr_idle, n_idle;
+    float speed, accel, turn;
+    int   hp, armour, can_break, repair_item;
+    int   fuel_on, fuel_item, fuel_burn, fuel_max;
+    int   stamina_on, stamina_max, rest_rate;
+    int   seats, cargo;
+    int   shoot_riding, run_over, run_over_damage;
+    int   noise, draws_horde;
+    int   crosses_water, crosses_rubble, blocked_by;
+    int   mount_time, stays_put, scared_by;
+    char  notes[NOTE];
+} mount_t;
 
 typedef struct {
     char name[NM];
@@ -83,7 +123,7 @@ typedef struct {
     char notes[NOTE];
 } faction_t;
 
-extern const ui_schema ENEMY_S, WEAPON_S, ITEM_S, NPC_S, QUEST_S, RECIPE_S, CROP_S, FACTION_S;
+extern const ui_schema ENEMY_S, WEAPON_S, ITEM_S, NPC_S, QUEST_S, RECIPE_S, CROP_S, FACTION_S, MOUNT_S;
 
 #endif
 

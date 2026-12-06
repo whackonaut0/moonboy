@@ -11,18 +11,21 @@
 #include "gamedata.h"
 #include "world.h"
 #include "sheets.h"
+#include "brand.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#define NTAB 13
+#define FIRST_DATA 4
+#define NDATA 9
+static const char *const TABNAME[NTAB] = { "ART", "TILES", "MAP", "GAME",
+                                           "ENEMIES", "NPCs", "MOUNTS", "WEAPONS", "ITEMS",
+                                           "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+
 typedef struct { ui_table t; const ui_schema *s; } tab_t;
 
-static tab_t T[8];
-#define NTAB 12
-#define FIRST_DATA 4
-static const char *const TABNAME[NTAB] = { "ART", "TILES", "MAP", "GAME",
-                                           "ENEMIES", "WEAPONS", "ITEMS", "NPCs",
-                                           "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+static tab_t T[NDATA];
 static ui_table GAME;        /* exactly one record: the rules of the whole game */
 static int cur;
 static int spr_sheet_sel;
@@ -34,9 +37,9 @@ static char status[800] = "";
 
 static void tables_init(void)
 {
-    const ui_schema *all[8] = { &ENEMY_S, &WEAPON_S, &ITEM_S, &NPC_S,
-                                &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
-    for (int i = 0; i < 8; i++) {
+    const ui_schema *all[NDATA] = { &ENEMY_S, &NPC_S, &MOUNT_S, &WEAPON_S, &ITEM_S,
+                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
+    for (int i = 0; i < NDATA; i++) {
         T[i].s = all[i];
         tbl_init(&T[i].t, all[i]);
         tbl_register(&T[i].t);
@@ -76,7 +79,7 @@ static int save_all(const char *path)
     if (!f) return 0;
     fputs("# Moonboy project. Written by Apollo. Safe to read and to keep in version control.\n\n", f);
     tbl_save(f, &GAME);
-    for (int i = 0; i < 8; i++) tbl_save(f, &T[i].t);
+    for (int i = 0; i < NDATA; i++) tbl_save(f, &T[i].t);
     fclose(f);
     return 1;
 }
@@ -85,7 +88,7 @@ static int load_all(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
-    for (int i = 0; i < 8; i++) { tbl_free(&T[i].t); tbl_init(&T[i].t, T[i].s); }
+    for (int i = 0; i < NDATA; i++) { tbl_free(&T[i].t); tbl_init(&T[i].t, T[i].s); }
     tbl_free(&GAME); tbl_init(&GAME, &GAMEPLAY_S);
     char line[1024];
     ui_table *into = NULL;
@@ -101,7 +104,7 @@ static int load_all(const char *path)
         if (into) tbl_load_line(into, line);
     }
     fclose(f);
-    for (int i = 0; i < 8; i++) T[i].t.sel = 0;
+    for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
     return 1;
 }
@@ -109,7 +112,7 @@ static int load_all(const char *path)
 /* A little starter world, so the editor is never a blank page. */
 static void seed(void)
 {
-    ui_table *e = &T[0].t, *w = &T[1].t, *it = &T[2].t, *fa = &T[7].t;
+    ui_table *e = &T[0].t, *w = &T[3].t, *it = &T[4].t, *fa = &T[8].t;
     struct { const char *n; int hp, dmg, spot, move, atk, boss; float sp, ch; } zs[] = {
         { "Shambler",  12, 2, 1, 1, 0, 0, 0.35f, 0.55f },
         { "Runner",     8, 3, 4, 1, 1, 0, 0.60f, 2.10f },
@@ -167,7 +170,43 @@ static void seed(void)
         g->start = st[i]; g->standing = (st[i] - 2) * 25; g->attacks = -40; g->trades = 10;
         g->enemy_of = -1; g->spill = 50;
     }
-    for (int i = 0; i < 8; i++) T[i].t.sel = 0;
+    /* a couple of people and something to ride, so no tab opens blank */
+    ui_table *np = &T[1].t, *mo = &T[2].t;
+    struct { const char *n; int role, mood; } ppl[] = {
+        { "Marcy at the Gate", 1, 3 }, { "Doc Yusuf",      6, 0 },
+        { "Hollis",            4, 1 }, { "Sister Agatha", 3, 0 },
+    };
+    for (unsigned i = 0; i < sizeof ppl / sizeof *ppl; i++) {
+        int k = tbl_add(np); if (k < 0) break;
+        npc_t *c = tbl_at(np, k);
+        snprintf(c->name, sizeof c->name, "%s", ppl[i].n);
+        c->role = ppl[i].role; c->mood = ppl[i].mood; c->hp = 20; c->scale = 1;
+        c->n_idle = 2; c->spd_idle = 20; c->n_move = 4; c->spd_move = 8; c->n_talk = 2;
+        c->n_hurt = 1; c->n_death = 4; c->spd_death = 8; c->corpse_mode = 1; c->corpse_secs = 60;
+        c->markup = 140; c->restock = 3; c->buys_kind = 1; c->loyalty = -20;
+        c->ally_style = 0; c->schedule = 2; c->damage = 2;
+        c->sells1 = c->sells2 = c->sells3 = c->sells4 = -1;
+        c->hire_item = c->ally_weapon = c->weapon = c->gives = c->faction = -1;
+    }
+    struct { const char *n; int kind, noise; float sp; } rides[] = {
+        { "Rusty Bicycle", 1, 1, 1.8f }, { "Dirt Bike", 2, 4, 3.2f }, { "Box Truck", 4, 4, 2.6f },
+    };
+    for (unsigned i = 0; i < sizeof rides / sizeof *rides; i++) {
+        int k = tbl_add(mo); if (k < 0) break;
+        mount_t *v = tbl_at(mo, k);
+        snprintf(v->name, sizeof v->name, "%s", rides[i].n);
+        v->kind = rides[i].kind; v->noise = rides[i].noise; v->speed = rides[i].sp;
+        v->accel = rides[i].kind >= 4 ? 40 : 12; v->turn = rides[i].kind >= 4 ? 3 : 7;
+        v->hp = rides[i].kind >= 4 ? 120 : 40; v->can_break = 1; v->seats = rides[i].kind >= 4 ? 3 : 1;
+        v->cargo = rides[i].kind >= 4 ? 24 : 4; v->scale = 1; v->n_idle = 1; v->n_move = 4; v->spd_move = 6;
+        v->fuel_on = rides[i].kind >= 2; v->fuel_max = 60; v->fuel_burn = 20;
+        v->stamina_on = rides[i].kind == 1; v->stamina_max = 30; v->rest_rate = 20;
+        v->draws_horde = rides[i].noise >= 3; v->run_over = rides[i].kind >= 2;
+        v->run_over_damage = rides[i].kind >= 4 ? 40 : 10; v->shoot_riding = rides[i].kind != 1;
+        v->stays_put = 1; v->mount_time = rides[i].kind >= 4 ? 45 : 20;
+        v->fuel_item = v->repair_item = -1;
+    }
+    for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     seed_gameplay();
 }
 
@@ -286,14 +325,14 @@ static int selftest(void)
     enemy_t *a = tbl_sel(&T[0].t);
     snprintf(a->notes, sizeof a->notes, "two\nlines \\ here");
     a->speed = 1.2345f;
-    int counts[8];
-    for (int i = 0; i < 8; i++) counts[i] = T[i].t.n;
+    int counts[NDATA];
+    for (int i = 0; i < NDATA; i++) counts[i] = T[i].t.n;
 
     if (!save_all("/tmp/_apollo_rt.moon")) { puts("FAIL: save"); return 1; }
     if (!load_all("/tmp/_apollo_rt.moon")) { puts("FAIL: load"); return 1; }
 
     int bad = 0;
-    for (int i = 0; i < 8; i++)
+    for (int i = 0; i < NDATA; i++)
         if (T[i].t.n != counts[i]) { printf("FAIL: %s %d -> %d\n", TABNAME[i], counts[i], T[i].t.n); bad = 1; }
     enemy_t *b = tbl_at(&T[0].t, 0);
     if (!b || strcmp(b->name, "Shambler")) { puts("FAIL: name"); bad = 1; }
@@ -303,8 +342,9 @@ static int selftest(void)
              ((enemy_t *)tbl_at(&T[0].t, 5))->boss != 1) { puts("FAIL: boss flag"); bad = 1; }
 
     /* every field must have a key, and keys must be unique within a schema */
-    const ui_schema *all[8] = { &ENEMY_S, &WEAPON_S, &ITEM_S, &NPC_S, &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
-    for (int s = 0; s < 8; s++)
+    const ui_schema *all[NDATA] = { &ENEMY_S, &NPC_S, &MOUNT_S, &WEAPON_S, &ITEM_S,
+                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
+    for (int s = 0; s < NDATA; s++)
         for (int i = 0; i < all[s]->nf; i++) {
             const ui_field *f = &all[s]->f[i];
             if (f->type == F_TITLE) continue;
@@ -314,8 +354,11 @@ static int selftest(void)
                     printf("FAIL: %s key '%s' used twice\n", all[s]->kind, f->key); bad = 1;
                 }
         }
-    if (!bad) printf("ok: 8 tables, %d records, round trip clean\n",
-                     counts[0]+counts[1]+counts[2]+counts[3]+counts[4]+counts[5]+counts[6]+counts[7]);
+    if (!bad) {
+        int tot = 0;
+        for (int i = 0; i < NDATA; i++) tot += counts[i];
+        printf("ok: %d tables, %d records, round trip clean\n", NDATA, tot);
+    }
     return bad;
 }
 
@@ -385,6 +428,7 @@ int main(int argc, char **argv)
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
+    brand_init(r, win);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (int i = 0; i < nimport; i++) {
         int sh = sheet_import(import_me[i], r);
@@ -402,6 +446,7 @@ int main(int argc, char **argv)
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) quit = 1;
+            if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN) brand_splash_skip();
             if (e.type == SDL_DROPFILE && e.drop.file) {
                 int sh = sheet_import(e.drop.file, r);
                 if (sh >= 0) {
@@ -428,22 +473,31 @@ int main(int argc, char **argv)
                 if (ui_key((SDL_Scancode)(SDL_SCANCODE_1 + i))) cur = i;
         }
 
-        /* ---- top bar: the tabs ---- */
-        ui_fill(ui_r(0, 0, ww, 38), UI_PANEL);
-        ui_hline(0, 38, ww, UI_MINT_DIM);
-        int tx = 8;
+        /* ---- top bar: the tabs ----
+         * Thirteen tabs plus the buttons will not fit on a narrow window, so they wrap onto a second
+         * row and the bar grows, rather than sliding under the save button. */
+        int right_edge = ww - 210;                     /* save, reload and the mark live past here */
+        int tw[NTAB], rowof[NTAB], tabx[NTAB];
+        int x = 8, rows = 1;
         for (int i = 0; i < NTAB; i++) {
-            int tw = ui_text_w(TABNAME[i]) + 18;
-            ui_rect tab = ui_r(tx, 4, tw, 31);
+            tw[i] = ui_text_w(TABNAME[i]) + 16;
+            if (x + tw[i] > right_edge && x > 8) { x = 8; rows++; }
+            rowof[i] = rows - 1; tabx[i] = x;
+            x += tw[i] + 3;
+        }
+        int bar = 6 + rows * 32;
+        ui_fill(ui_r(0, 0, ww, bar), UI_PANEL);
+        ui_hline(0, bar, ww, UI_MINT_DIM);
+        for (int i = 0; i < NTAB; i++) {
+            ui_rect tab = ui_r(tabx[i], 3 + rowof[i] * 32, tw[i], 29);
             int hov = ui_hover(tab);
             if (i == cur) { ui_fill(tab, UI_MINT_DIM); ui_fill(ui_r(tab.x, tab.y + tab.h - 3, tab.w, 3), UI_MINT); }
             else if (hov) ui_fill(tab, UI_EDGE);
             ui_draw_text_c(tab, TABNAME[i], i == cur || hov ? UI_PALE : UI_MINT);
             if (ui_click(tab)) cur = i;
-            tx += tw + 3;
         }
         {
-            ui_rect sv = ui_r(ww - 150, 5, 68, 28), ld = ui_r(ww - 76, 5, 68, 28);
+            ui_rect sv = ui_r(ww - 196, 5, 68, 28), ld = ui_r(ww - 122, 5, 68, 28);
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);
             if (ui_click(sv)) { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
@@ -451,7 +505,7 @@ int main(int argc, char **argv)
         }
 
         /* ---- the tab itself ---- */
-        int top = 46, bot = wh - 30;
+        int top = bar + 8, bot = wh - 30;
         ui_rect area = ui_r(10, top, ww - 20, bot - top);
         if (cur == 0) tab_art(area, r);
         else if (cur == 1) tab_tileset(area, r);
@@ -489,9 +543,6 @@ int main(int argc, char **argv)
             ui_panel_end();
         }
 
-        spr_pick_draw(r, ww, wh);
-        pal_pick_draw(r, ww, wh);
-
         /* ---- status line ---- */
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);
         ui_hline(0, wh - 26, ww, UI_EDGE);
@@ -500,6 +551,11 @@ int main(int argc, char **argv)
             const char *hint = "1-8 switch tabs   ctrl+S saves   drag a number or click to type it";
             ui_draw_text(ww - ui_text_w(hint) - 12, wh - 20, hint, UI_MINT_DIM);
         }
+
+        spr_pick_draw(r, ww, wh);
+        pal_pick_draw(r, ww, wh);
+        brand_corner(r, ww);
+        brand_splash(r, ww, wh);
 
         ui_end();
         SDL_RenderPresent(r);
@@ -514,6 +570,7 @@ int main(int argc, char **argv)
             quit = 1;
         }
     }
+    brand_shutdown();
     ui_shutdown();
     SDL_DestroyRenderer(r); SDL_DestroyWindow(win); SDL_Quit();
     return 0;

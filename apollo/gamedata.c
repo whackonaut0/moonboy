@@ -18,6 +18,8 @@ static const char *const ATTACK[]  = { "Touch", "Swipe (short reach)", "Lunge", 
                                        "Throw", "Explode", "Call the horde" };
 static const char *const DEATH[]   = { "Vanish", "Leave a corpse", "Split into two", "Explode",
                                        "Drop and stay down (can get up)" };
+static const char *const CORPSE[]  = { "Gone at once", "Stays for a while", "Stays forever",
+                                       "Sinks into the ground" };
 static const char *const WKIND[]   = { "Melee", "Pistol", "Shotgun", "Rifle", "Automatic", "Thrown", "Placed trap" };
 static const char *const AMMO[]    = { "None", "Pistol rounds", "Shells", "Rifle rounds", "Fuel", "Battery" };
 static const char *const IKIND[]   = { "Junk", "Food", "Medicine", "Ammo", "Material", "Key item",
@@ -25,6 +27,21 @@ static const char *const IKIND[]   = { "Junk", "Food", "Medicine", "Ammo", "Mate
 static const char *const USES[]    = { "Cannot be used", "Heals", "Cures infection", "Restores stamina",
                                        "Buffs for a while", "Unlocks something", "Plants a crop" };
 static const char *const NPCMOOD[] = { "Friendly", "Wary", "Hostile", "Trader", "Quest giver", "Silent" };
+static const char *const ROLE[]    = { "Just lives here", "Shopkeeper", "Travelling trader", "Quest giver",
+                                       "Gun for hire", "Joins you as an ally", "Healer", "Trainer",
+                                       "Guard", "Mechanic", "Farmer", "Story character", "Enemy in disguise" };
+static const char *const BUYS[]    = { "Anything", "Junk and materials", "Food and water", "Medicine",
+                                       "Ammo", "Weapons", "Nothing - sells only" };
+static const char *const ALLYST[]  = { "Follows and fights", "Follows, hangs back", "Holds position",
+                                       "Guards a place", "Scavenges for you", "Carries your things" };
+static const char *const SCHED[]   = { "Always in the same place", "Indoors at night",
+                                       "Works by day, sleeps at night", "Only appears at night",
+                                       "Wanders between maps" };
+static const char *const MKIND[]   = { "Animal mount", "Bicycle", "Motorbike", "Car", "Truck", "Boat",
+                                       "Cart (pulled)", "Something else" };
+static const char *const BLOCKEDBY[] = { "Nothing", "Rubble and debris", "Water", "Fences and doors",
+                                         "Anything solid" };
+static const char *const SCARED[]  = { "Nothing", "Gunfire", "Zombies nearby", "Fire", "The dark" };
 static const char *const QKIND[]   = { "Fetch (bring me things)", "Kill (clear them out)",
                                        "Reach a place", "Talk to someone", "Survive for a time",
                                        "Escort someone", "Build or craft something" };
@@ -41,6 +58,24 @@ static const ui_field ENEMY_F[] = {
  { "scale", "Sprite size", F_ENUM, N(enemy_t, scale), 0,3,1, SCALES,4, NULL, "Bigger sprites cost more of the 256-tile budget.", 0 },
  { "pal", "Palette", F_PALETTE, N(enemy_t, pal), 0,44,1, NULL,0, NULL, "Which of the console's 45 palettes this is drawn in.", 0 },
  { "frames", "Walk frames", F_INT, N(enemy_t, frames), 1,8,1, NULL,0, NULL, "How many frames the walk cycle uses.", 0 },
+ { "", "Animation", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "spr_move", "Walking - first frame", F_SPRITE, N(enemy_t, spr_move), 0,4095,1, NULL,0, NULL, "The frames that follow it on the sheet are used in order.", 0 },
+ { "n_move", "Walking - how many", F_INT, N(enemy_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_move", "Walking - ticks a frame", F_INT, N(enemy_t, spd_move), 1,60,1, NULL,0, NULL, "Lower is faster. 8 is a steady shuffle.", 0 },
+ { "spr_attack", "Attacking - first frame", F_SPRITE, N(enemy_t, spr_attack), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_attack", "Attacking - how many", F_INT, N(enemy_t, n_attack), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_attack", "Attacking - ticks a frame", F_INT, N(enemy_t, spd_attack), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "spr_hurt", "Being hurt - first frame", F_SPRITE, N(enemy_t, spr_hurt), 0,4095,1, NULL,0, NULL, "Shown for the flinch after a hit.", 0 },
+ { "n_hurt", "Being hurt - how many", F_INT, N(enemy_t, n_hurt), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spr_death", "Dying - first frame", F_SPRITE, N(enemy_t, spr_death), 0,4095,1, NULL,0, NULL, "Played once, then the corpse takes over.", 0 },
+ { "n_death", "Dying - how many", F_INT, N(enemy_t, n_death), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_death", "Dying - ticks a frame", F_INT, N(enemy_t, spd_death), 1,60,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "The corpse", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "spr_corpse", "Corpse picture", F_SPRITE, N(enemy_t, spr_corpse), 0,4095,1, NULL,0, NULL, "What is left lying there.", 0 },
+ { "corpse_mode", "Corpses", F_ENUM, N(enemy_t, corpse_mode), 0,3,1, CORPSE,4, NULL, "Corpses that stay cost sprites on screen. Many of them at once will slow the console.", 0 },
+ { "corpse_secs", "Stays for (seconds)", F_INT, N(enemy_t, corpse_secs), 1,600,1, NULL,0, NULL, NULL, 0, "corpse_mode", 0x0Au },
+ { "corpse_blocks", "Corpse blocks the way", F_BOOL, N(enemy_t, corpse_blocks), 0,1,1, NULL,0, NULL, "Off means you walk over it. On makes a pile of bodies into cover.", 0, "corpse_mode", 0x0Eu },
 
  { "", "Body", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "hp", "Health", F_INT, N(enemy_t, hp), 1,999,1, NULL,0, NULL, "Damage it soaks before dying.", 0 },
@@ -132,6 +167,51 @@ static const ui_field NPC_F[] = {
  { "scale", "Sprite size", F_ENUM, N(npc_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
  { "pal", "Palette", F_PALETTE, N(npc_t, pal), 0,44,1, NULL,0, NULL, "Which of the console's 45 palettes this is drawn in.", 0 },
  { "mood", "Mood", F_ENUM, N(npc_t, mood), 0,5,1, NPCMOOD,6, NULL, NULL, 0 },
+ { "role", "What they are", F_ENUM, N(npc_t, role), 0,12,1, ROLE,13, NULL, "Decides which sections below apply.", 0 },
+
+ { "", "Animation", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "spr_idle", "Standing - first frame", F_SPRITE, N(npc_t, spr_idle), 0,4095,1, NULL,0, NULL, "Frames that follow on the sheet are used in order.", 0 },
+ { "n_idle", "Standing - how many", F_INT, N(npc_t, n_idle), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_idle", "Standing - ticks a frame", F_INT, N(npc_t, spd_idle), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "spr_move", "Walking - first frame", F_SPRITE, N(npc_t, spr_move), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_move", "Walking - how many", F_INT, N(npc_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_move", "Walking - ticks a frame", F_INT, N(npc_t, spd_move), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "spr_talk", "Talking - first frame", F_SPRITE, N(npc_t, spr_talk), 0,4095,1, NULL,0, NULL, "Played while a dialogue box is open.", 0 },
+ { "n_talk", "Talking - how many", F_INT, N(npc_t, n_talk), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spr_hurt", "Being hurt - first frame", F_SPRITE, N(npc_t, spr_hurt), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_hurt", "Being hurt - how many", F_INT, N(npc_t, n_hurt), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spr_death", "Dying - first frame", F_SPRITE, N(npc_t, spr_death), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_death", "Dying - how many", F_INT, N(npc_t, n_death), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_death", "Dying - ticks a frame", F_INT, N(npc_t, spd_death), 1,60,1, NULL,0, NULL, NULL, 0 },
+ { "spr_corpse", "Corpse picture", F_SPRITE, N(npc_t, spr_corpse), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "corpse_mode", "Corpses", F_ENUM, N(npc_t, corpse_mode), 0,3,1, CORPSE,4, NULL, NULL, 0 },
+ { "corpse_secs", "Stays for (seconds)", F_INT, N(npc_t, corpse_secs), 1,600,1, NULL,0, NULL, NULL, 0, "corpse_mode", 0x0Au },
+
+ { "", "Shop", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0, "role", 0x0446u },
+ { "sells1", "Sells", F_REF, N(npc_t, sells1), 0,0,0, NULL,0, "item", NULL, 0, "role", 0x0446u },
+ { "sells2", "Sells", F_REF, N(npc_t, sells2), 0,0,0, NULL,0, "item", NULL, 0, "role", 0x0446u },
+ { "sells3", "Sells", F_REF, N(npc_t, sells3), 0,0,0, NULL,0, "item", NULL, 0, "role", 0x0446u },
+ { "sells4", "Sells", F_REF, N(npc_t, sells4), 0,0,0, NULL,0, "item", NULL, 0, "role", 0x0446u },
+ { "buys_kind", "Buys", F_ENUM, N(npc_t, buys_kind), 0,6,1, BUYS,7, NULL, NULL, 0, "role", 0x0446u },
+ { "markup", "Mark-up (per cent)", F_INT, N(npc_t, markup), 0,500,1, NULL,0, NULL, "100 means they sell at an item's trade value. 150 means half again.", 0, "role", 0x0446u },
+ { "restock", "Restocks every (days)", F_INT, N(npc_t, restock), 0,60,1, NULL,0, NULL, "0 never restocks.", 0, "role", 0x0446u },
+
+ { "", "Hiring and allying", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0, "role", 0x0030u },
+ { "hire_cost", "Costs to hire", F_INT, N(npc_t, hire_cost), 0,9999,1, NULL,0, NULL, NULL, 0, "role", 0x0030u },
+ { "hire_item", "Or wants this item", F_REF, N(npc_t, hire_item), 0,0,0, NULL,0, "item", NULL, 0, "role", 0x0030u },
+ { "loyalty", "Leaves if standing drops below", F_INT, N(npc_t, loyalty), -100,100,1, NULL,0, NULL, NULL, 0, "role", 0x0030u },
+ { "ally_style", "While with you they", F_ENUM, N(npc_t, ally_style), 0,5,1, ALLYST,6, NULL, NULL, 0, "role", 0x0030u },
+ { "ally_weapon", "Fights with", F_REF, N(npc_t, ally_weapon), 0,0,0, NULL,0, "weapon", NULL, 0, "role", 0x0030u },
+ { "revive", "Can be revived when downed", F_BOOL, N(npc_t, revive), 0,1,1, NULL,0, NULL, "Off means losing them is permanent.", 0, "role", 0x0030u },
+
+ { "", "If it comes to a fight", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "armed", "Armed", F_BOOL, N(npc_t, armed), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "weapon", "Carries", F_REF, N(npc_t, weapon), 0,0,0, NULL,0, "weapon", NULL, 0, "armed", 0x02u },
+ { "damage", "Damage", F_INT, N(npc_t, damage), 0,99,1, NULL,0, NULL, "Used when they carry no weapon.", 0 },
+
+ { "", "Where they are", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "schedule", "Routine", F_ENUM, N(npc_t, schedule), 0,4,1, SCHED,5, NULL, NULL, 0 },
+ { "home_map", "Lives on map", F_INT, N(npc_t, home_map), 0,63,1, NULL,0, NULL, NULL, 0 },
  { "faction", "Faction", F_REF, N(npc_t, faction), 0,0,0, NULL,0, "faction", "Their standing with the player follows this faction.", 0 },
  { "move", "Behaviour", F_ENUM, N(npc_t, move), 0,7,1, MOVE,8, NULL, NULL, 0 },
  { "hp", "Health", F_INT, N(npc_t, hp), 1,999,1, NULL,0, NULL, NULL, 0 },
@@ -329,3 +409,59 @@ static const ui_field GAMEPLAY_F[] = {
 const ui_schema GAMEPLAY_S = { "gameplay", "GAMEPLAY", "game", sizeof(gameplay_t),
     offsetof(gameplay_t, title), sizeof(((gameplay_t *)0)->title),
     GAMEPLAY_F, (int)(sizeof GAMEPLAY_F / sizeof *GAMEPLAY_F), 1 };
+
+/* ---------------------------------------------------------------- mounts and vehicles */
+static const ui_field MOUNT_F[] = {
+ { "name", "Name", F_TEXT, F(mount_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "kind", "Kind", F_ENUM, N(mount_t, kind), 0,7,1, MKIND,8, NULL, "Animals get stamina, engines get fuel.", 0 },
+ { "sprite", "Sprite", F_SPRITE, N(mount_t, sprite), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "scale", "Sprite size", F_ENUM, N(mount_t, scale), 0,3,1, SCALES,4, NULL, NULL, 0 },
+ { "pal", "Palette", F_PALETTE, N(mount_t, pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Animation", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "spr_idle", "Standing - first frame", F_SPRITE, N(mount_t, spr_idle), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_idle", "Standing - how many", F_INT, N(mount_t, n_idle), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spr_move", "Moving - first frame", F_SPRITE, N(mount_t, spr_move), 0,4095,1, NULL,0, NULL, NULL, 0 },
+ { "n_move", "Moving - how many", F_INT, N(mount_t, n_move), 1,16,1, NULL,0, NULL, NULL, 0 },
+ { "spd_move", "Moving - ticks a frame", F_INT, N(mount_t, spd_move), 1,60,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Handling", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "speed", "Top speed", F_FLOAT, N(mount_t, speed), 0,12,0.05f, NULL,0, NULL, "Tiles per frame. The player walks at about 0.9.", 0 },
+ { "accel", "Gets going in", F_SLIDER, N(mount_t, accel), 0,60,0, NULL,0, NULL, "Frames to reach top speed. A truck should be slow.", 0 },
+ { "turn", "Turning", F_SLIDER, N(mount_t, turn), 0,10,0, NULL,0, NULL, "Low turns like a boat, high turns on the spot.", 0 },
+ { "mount_time", "Takes (frames) to get on", F_INT, N(mount_t, mount_time), 0,180,1, NULL,0, NULL, "A long mount time makes a chase frightening.", 0 },
+
+ { "", "Keeping it going", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "fuel_on", "Burns fuel", F_BOOL, N(mount_t, fuel_on), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "fuel_item", "Runs on", F_REF, N(mount_t, fuel_item), 0,0,0, NULL,0, "item", NULL, 0, "fuel_on", 0x02u },
+ { "fuel_max", "Tank holds", F_INT, N(mount_t, fuel_max), 1,999,1, NULL,0, NULL, NULL, 0, "fuel_on", 0x02u },
+ { "fuel_burn", "Seconds a unit lasts", F_INT, N(mount_t, fuel_burn), 1,600,1, NULL,0, NULL, NULL, 0, "fuel_on", 0x02u },
+ { "stamina_on", "Tires out", F_BOOL, N(mount_t, stamina_on), 0,1,1, NULL,0, NULL, "For animals, and for pedalling.", 0 },
+ { "stamina_max", "Seconds of running", F_INT, N(mount_t, stamina_max), 1,600,1, NULL,0, NULL, NULL, 0, "stamina_on", 0x02u },
+ { "rest_rate", "Seconds to recover fully", F_INT, N(mount_t, rest_rate), 1,600,1, NULL,0, NULL, NULL, 0, "stamina_on", 0x02u },
+ { "scared_by", "Spooked by", F_ENUM, N(mount_t, scared_by), 0,4,1, SCARED,5, NULL, "A spooked mount throws you off.", 0 },
+
+ { "", "Taking damage", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "hp", "Condition", F_INT, N(mount_t, hp), 1,999,1, NULL,0, NULL, NULL, 0 },
+ { "armour", "Protects the rider by", F_INT, N(mount_t, armour), 0,20,1, NULL,0, NULL, "Taken off damage that reaches you while riding.", 0 },
+ { "can_break", "Can be wrecked", F_BOOL, N(mount_t, can_break), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "repair_item", "Repaired with", F_REF, N(mount_t, repair_item), 0,0,0, NULL,0, "item", NULL, 0, "can_break", 0x02u },
+
+ { "", "Carrying and fighting", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "seats", "Seats", F_INT, N(mount_t, seats), 1,8,1, NULL,0, NULL, "Allies can ride along.", 0 },
+ { "cargo", "Extra inventory slots", F_INT, N(mount_t, cargo), 0,64,1, NULL,0, NULL, NULL, 0 },
+ { "shoot_riding", "Can shoot while riding", F_BOOL, N(mount_t, shoot_riding), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "run_over", "Runs zombies down", F_BOOL, N(mount_t, run_over), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "run_over_damage", "Damage done by ramming", F_INT, N(mount_t, run_over_damage), 0,999,1, NULL,0, NULL, NULL, 0, "run_over", 0x02u },
+
+ { "", "The world", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "noise", "Noise", F_ENUM, N(mount_t, noise), 0,4,1, NOISE,5, NULL, "A loud engine is a dinner bell.", 0 },
+ { "draws_horde", "Draws the horde", F_BOOL, N(mount_t, draws_horde), 0,1,1, NULL,0, NULL, "Zombies that hear it come towards it, not towards you.", 0 },
+ { "crosses_water", "Crosses water", F_BOOL, N(mount_t, crosses_water), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "crosses_rubble", "Crosses rubble", F_BOOL, N(mount_t, crosses_rubble), 0,1,1, NULL,0, NULL, NULL, 0 },
+ { "blocked_by", "Stopped by", F_ENUM, N(mount_t, blocked_by), 0,4,1, BLOCKEDBY,5, NULL, NULL, 0 },
+ { "stays_put", "Stays where you leave it", F_BOOL, N(mount_t, stays_put), 0,1,1, NULL,0, NULL, "Off means an animal wanders off.", 0 },
+ { "notes", "Designer notes", F_NOTE, F(mount_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema MOUNT_S = { "mount", "MOUNTS", "mount", sizeof(mount_t),
+    offsetof(mount_t, name), sizeof(((mount_t *)0)->name), MOUNT_F, (int)(sizeof MOUNT_F / sizeof *MOUNT_F), 32 };
