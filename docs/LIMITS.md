@@ -1,0 +1,94 @@
+# Moonboy limits
+
+Every number here is read from the source, not from memory. `core/mb_config.h` and
+`core/mb_soundbank.h` are the authority; if they change, this page is wrong until it is regenerated.
+Anything marked **PROPOSED** has not been measured on real hardware, because the board has not arrived.
+
+## Picture
+
+| | Limit | Where it comes from |
+|---|---|---|
+| Logical screen | **160 x 120** pixels | `MB_SCREEN_W/H` |
+| Panel | 320 x 240, each logical pixel drawn 2 x 2 | hardware |
+| Palettes | **45**, of **5 colours** each, plus transparency | `MB_NUM_PALETTES`, `MB_PAL_COLORS` |
+| Colour id | `palette * 5 + shade - 1`, so 0..224 | `MB_NUM_COLORS` |
+| Live palette | one more (number 45), system carts only | `MB_LIVE_PALETTE` |
+| Sprite sheet | **128 x 128 pixels = 256 sprites of 8 x 8** | `MB_SHEET_W/H`, `MB_NUM_SPRITES` |
+| Tile map | **64 x 64 cells** | `MB_MAP_W/H` |
+| Fonts | 8 built in | `MB_NUM_FONTS` |
+| Frame rate | **60** by default, `setfps(30)` available | `MB_FPS_DEFAULT` (PROPOSED on hardware) |
+| 3D depth | -8 to +8 pixels | `MB_DEPTH_MAX` |
+
+### The 256-tile budget, which is the one that bites
+
+A cart holds **256 distinct 8 x 8 tiles in total** - every map tile *and* every sprite frame, out of one
+sheet. Identical 8 x 8 blocks are deduplicated on export, so flat colour is nearly free and fine noise is
+expensive.
+
+| Sprite size | Costs | A six-frame cycle costs |
+|---|---|---|
+| 8 x 8 | 1 tile | 6 |
+| 16 x 16 | 4 tiles | 24 |
+| 32 x 32 | 16 tiles | 96 |
+| 64 x 64 | 64 tiles | 384 - over budget by itself |
+
+## Sound
+
+| | Limit | Where |
+|---|---|---|
+| Sample rate | **22050 Hz**, 8-bit samples | `MB_AUDIO_RATE` (PROPOSED) |
+| Voices at once | **12** | `MB_SVOICES` |
+| Sequencer lanes | 4 (a pattern plays one sfx per lane) | `MB_AUDIO_CHANNELS` |
+| One tick | 184 samples, about 8.3 ms, 120 a second | `MB_TICK_SAMPLES` |
+| Sound effects | **64**, at most **32 steps** each | `MB_NUM_SFX`, `MB_SFX_STEPS` |
+| Note range | C1 to D#6 | `docs/API.md` |
+| Step volume | 0 to 15 | `docs/API.md` |
+| Music patterns | **64** | `MB_NUM_PATTERNS` |
+| Instruments in the bank | **128** | `MB_BANK_MAX_INSTRUMENTS` |
+| Samples / zones | 1023 each, 255 zones per instrument | `MB_BANK_MAX_SAMPLES/ZONES` |
+| Longest single sample | 65535 frames (about 3 seconds at 22050) | `MB_BANK_MAX_SAMPLE_FRAMES` |
+| All sample data together | **1536 KB** | `MB_BANK_MAX_BYTES` |
+
+The bank budget is for the console's **instruments**, not for a game's music. Music is notes: sixty
+patterns is on the order of 25 KB.
+
+## Carts and memory
+
+| | Limit | Where |
+|---|---|---|
+| Files in a cart | 64 | `MB_CART_MAX_FILES` |
+| Cart size, desktop emulator | 512 KB | `MB_CART_MAX_BYTES` |
+| Cart size, loaded from SD | **128 KB** | `CONFIG_MB_CART_MAX_KB` (PROPOSED, 16-512) |
+| Carts built into the firmware | not copied to RAM, not limited by the above | firmware |
+| Lua heap | **192 KB** | `MB_LUA_MEM_LIMIT` |
+| Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
+| Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
+| Board RAM | 512 KB total, no PSRAM | ESP32-C6 |
+
+## Controls
+
+Nine buttons - left, right, up, down, A, B, X, Y, start - plus the touch screen.
+Four LEDs (`MB_NUM_LEDS`).
+
+## What Apollo allows on top
+
+These are the editor's own limits, not the console's. The console's limits above always win, and export
+checks them.
+
+| | Limit |
+|---|---|
+| Imported sheets | 12, up to 4096 cells each |
+| Cell sizes | 8, 16, 32 or 64 - width and height should divide evenly |
+| Maps | 64, up to 256 x 256 cells each, 5 layers |
+| Enemies / NPCs | 128 each |
+| Items | 255 |
+| Weapons / projectiles / effects / sounds / patterns / quests / recipes | 64 each |
+| Mounts / statuses | 32 each |
+| Meters | 16 |
+| Variables | 128 |
+| Triggers | 128, up to 8 actions each |
+| Actions | 255 |
+| Undo history | 64 steps |
+
+A map bigger than 64 x 64 is fine to paint in Apollo but the console's tile map is 64 x 64, so large maps
+are for the Moonbase or for export in sections.
