@@ -132,6 +132,14 @@ static void seed(void)
         z->scale = 1; z->frames = 4; z->sight = 7; z->lose = 180; z->cooldown = 45;
         z->reach = 1.0f; z->infects = 1; z->death = 1; z->drop_pct = 25; z->xp = 10 + 10 * (int)i;
         z->drop = -1;
+        /* animation that reads as a shuffle rather than a flicker */
+        z->n_move = 4;   z->spd_move = zs[i].sp > 0.5f ? 5 : 9;
+        z->n_attack = 3; z->spd_attack = 6;
+        z->n_hurt = 1;
+        z->n_death = 5;  z->spd_death = 7;
+        z->corpse_mode = 1; z->corpse_secs = 90; z->corpse_blocks = 0;
+        z->spr_move = z->spr_attack = z->spr_hurt = z->spr_death = z->spr_corpse = SPR_NONE;
+        z->sprite = SPR_NONE;
     }
     struct { const char *n; int kind, dmg, ammo, mag, rate, noise; } ws[] = {
         { "Pipe",         0,  4, 0,  0, 28, 1 },
@@ -584,16 +592,18 @@ int main(int argc, char **argv)
          * row and the bar grows, rather than sliding under the save button. */
         int right_edge = ww - 352;                     /* save, reload and the mark live past here */
         int tw[NTAB], rowof[NTAB], tabx[NTAB];
-        int x = 8, rows = 1;
+        int left = brand_corner_w() + 6;        /* the mark sits in the corner; tabs begin after it */
+        int x = left, rows = 1;
         for (int i = 0; i < NTAB; i++) {
             tw[i] = ui_text_w(TABNAME[i]) + 16;
-            if (x + tw[i] > right_edge && x > 8) { x = 8; rows++; }
+            if (x + tw[i] > right_edge && x > left) { x = left; rows++; }
             rowof[i] = rows - 1; tabx[i] = x;
             x += tw[i] + 3;
         }
         int bar = 6 + rows * 32;
         ui_fill(ui_r(0, 0, ww, bar), UI_PANEL);
         ui_hline(0, bar, ww, UI_MINT_DIM);
+        brand_corner(r, ww);
         for (int i = 0; i < NTAB; i++) {
             ui_rect tab = ui_r(tabx[i], 3 + rowof[i] * 32, tw[i], 29);
             int hov = ui_hover(tab);
@@ -673,7 +683,6 @@ int main(int argc, char **argv)
 
         spr_pick_draw(r, ww, wh);
         pal_pick_draw(r, ww, wh);
-        brand_corner(r, ww);
         brand_splash(r, ww, wh);
 
         undo_changed();

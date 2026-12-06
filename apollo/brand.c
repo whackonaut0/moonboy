@@ -48,17 +48,16 @@ int brand_init(SDL_Renderer *r, SDL_Window *win)
 
 void brand_shutdown(void) { if (s_tex) SDL_DestroyTexture(s_tex); s_tex = NULL; }
 
+int brand_corner_w(void) { return s_tex ? CORNER + 12 : 0; }
+
 void brand_corner(SDL_Renderer *r, int winw)
 {
-    (void)r;
+    (void)r; (void)winw;
     if (!s_tex) return;
-    ui_rect d = ui_r(winw - CORNER - 8, 2, CORNER, CORNER);
+    ui_rect d = ui_r(6, 2, CORNER, CORNER);
     SDL_SetTextureAlphaMod(s_tex, 255);
     ui_tex(s_tex, ui_r(0, 0, s_w, s_h), d);
-    if (ui_hover(d)) {
-        ui_rect t = ui_r(d.x - 150, d.y + CORNER + 2, 0, 0);
-        (void)t;
-    }
+    if (ui_hover(d)) ui_tip_at(d.x, d.y + CORNER + 16, "Apollo Editor  -  made by gremlincode");
 }
 
 void brand_splash_skip(void) { s_done = 1; }
