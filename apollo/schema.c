@@ -52,10 +52,17 @@ static void fill_defaults(const ui_schema *s, void *rec)
         const ui_field *f = &s->f[i];
         unsigned char *p = (unsigned char *)rec + f->off;
         switch (f->type) {
-        case F_INT: case F_ENUM: case F_BOOL: case F_PALETTE: *(int *)p = (int)f->lo; break;
+        /* Zero is the sensible start for a field whose range spans it - a condition value, a standing
+         * change, a modifier. Only clamp to an end when zero is out of range. */
+        case F_INT:
+            *(int *)p = f->lo > 0 ? (int)f->lo : (f->hi < 0 ? (int)f->hi : 0);
+            break;
+        case F_ENUM: case F_BOOL: case F_PALETTE: *(int *)p = (int)f->lo; break;
         case F_SPRITE: *(int *)p = SPR_NONE; break;
         case F_REF: *(int *)p = -1; break;
-        case F_FLOAT: case F_SLIDER: *(float *)p = f->lo; break;
+        case F_FLOAT: case F_SLIDER:
+            *(float *)p = f->lo > 0 ? f->lo : (f->hi < 0 ? f->hi : 0.0f);
+            break;
         default: break;
         }
     }
@@ -329,7 +336,7 @@ char *tbl_save_str(ui_table *t)
                 const ui_field *fd = &s->f[k];
                 unsigned char *p = rec + fd->off;
                 switch (fd->type) {
-                case F_TITLE: continue;
+                case F_TITLE: case F_ANIM: continue;
                 case F_TEXT: case F_NOTE: {
                     w = snprintf(line, sizeof line, "%s = ", fd->key);
                     for (const char *c = (char *)p; *c && w < (int)sizeof line - 4; c++) {
@@ -394,6 +401,7 @@ int tbl_save(FILE *f, ui_table *t)
             case F_TITLE: break;
             case F_TEXT: case F_NOTE:
                 fprintf(f, "%s = ", fd->key); put_escaped(f, (char *)p); fputc('\n', f); break;
+            case F_ANIM: break;        /* shows, stores nothing */
             case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF: case F_PALETTE:
                 fprintf(f, "%s = %d\n", fd->key, *(int *)p); break;
             case F_FLOAT: case F_SLIDER:

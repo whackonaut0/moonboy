@@ -651,3 +651,140 @@ static const ui_field VAR_F[] = {
 };
 const ui_schema VAR_S = { "variable", "VARIABLES", "variable", sizeof(var_t),
     offsetof(var_t, name), sizeof(((var_t *)0)->name), VAR_F, (int)(sizeof VAR_F / sizeof *VAR_F), 128 };
+
+/* ---------------------------------------------------------------- music, actions, triggers */
+static const char *const PFLAG[]  = { "Play on to the next", "Loop starts here", "Loop back from here",
+                                      "Stop after this" };
+static const char *const WHEN[]   = { "The player steps in", "The player leaves",
+                                      "The player presses the button here", "The map starts",
+                                      "A timer, over and over", "A variable changes",
+                                      "An actor here dies", "The player touches it" };
+static const char *const REPEAT[] = { "Once ever", "Once each visit", "Every time", "While inside" };
+static const char *const VOP[]    = { "is", "is not", "is more than", "is less than", "is at least" };
+static const char *const BYWHO[]  = { "The player", "Anyone", "Only an ally", "Only an enemy" };
+
+/* The actions. Adding one is a line here plus its fields; nothing else changes. */
+static const char *const WHAT[] = {
+ "Do nothing",
+ "Show some words",
+ "Give an item", "Take an item",
+ "Change a meter", "Apply a status", "Clear a status",
+ "Set a variable", "Add to a variable",
+ "Play a sound", "Play music", "Stop the music",
+ "Show an effect here",
+ "Spawn an enemy", "Spawn an NPC", "Remove what is here",
+ "Go to another map", "Move the camera", "Shake the screen",
+ "Lock the player", "Unlock the player",
+ "Wait",
+ "Start a quest", "Finish a quest",
+ "Open a shop", "Save the game", "End the game",
+};
+#define WHAT_N ((int)(sizeof WHAT / sizeof *WHAT))
+/* which action kinds each field belongs to, as a bitmask over WHAT */
+#define W_WORDS   (1u<<1)
+#define W_ITEM    ((1u<<2)|(1u<<3))
+#define W_METER   (1u<<4)
+#define W_STATUS  ((1u<<5)|(1u<<6))
+#define W_VAR     ((1u<<7)|(1u<<8))
+#define W_SOUND   (1u<<9)
+#define W_MUSIC   (1u<<10)
+#define W_EFFECT  (1u<<12)
+#define W_ENEMY   (1u<<13)
+#define W_NPC     (1u<<14)
+#define W_SPAWN   ((1u<<13)|(1u<<14))
+#define W_MAP     (1u<<16)
+#define W_CAMERA  (1u<<17)
+#define W_SHAKE   (1u<<18)
+#define W_WAIT    (1u<<21)
+#define W_QUEST   ((1u<<22)|(1u<<23))
+#define W_SHOP    (1u<<24)
+
+static const ui_field ACTION_F[] = {
+ { "name", "Name", F_TEXT, F(action_t, name), 0,0,0, NULL,0, NULL, "Only so you can find it in the list.", 0 },
+ { "what", "What happens", F_ENUM, N(action_t, what), 0,WHAT_N-1,1, WHAT,WHAT_N, NULL, "Everything below changes with this.", 0 },
+
+ { "text", "The words", F_NOTE, F(action_t, text), 0,0,0, NULL,0, NULL, "What the box says. Keep lines short - the screen is 160 pixels wide.", 4, "what", W_WORDS },
+ { "npc", "Said by", F_REF, N(action_t, npc), 0,0,0, NULL,0, "npc", "Their name and face appear with it.", 0, "what", W_WORDS },
+
+ { "item", "Which item", F_REF, N(action_t, item), 0,0,0, NULL,0, "item", NULL, 0, "what", W_ITEM },
+ { "count", "How many", F_INT, N(action_t, count), 1,99,1, NULL,0, NULL, NULL, 0, "what", W_ITEM },
+
+ { "meter", "Which meter", F_REF, N(action_t, meter), 0,0,0, NULL,0, "meter", NULL, 0, "what", W_METER },
+ { "amount", "By how much", F_INT, N(action_t, amount), -9999,9999,1, NULL,0, NULL, "Negative takes it away.", 0, "what", W_METER },
+
+ { "status", "Which status", F_REF, N(action_t, status), 0,0,0, NULL,0, "status", NULL, 0, "what", W_STATUS },
+
+ { "var", "Which variable", F_REF, N(action_t, var), 0,0,0, NULL,0, "variable", NULL, 0, "what", W_VAR },
+ { "var_val", "To what", F_INT, N(action_t, var_val), -9999,9999,1, NULL,0, NULL, NULL, 0, "what", W_VAR },
+
+ { "sound", "Which sound", F_REF, N(action_t, sound), 0,0,0, NULL,0, "sound", NULL, 0, "what", W_SOUND },
+ { "music", "Which pattern to start at", F_REF, N(action_t, music), 0,0,0, NULL,0, "pattern", NULL, 0, "what", W_MUSIC },
+ { "effect", "Which effect", F_REF, N(action_t, effect), 0,0,0, NULL,0, "effect", NULL, 0, "what", W_EFFECT },
+
+ { "enemy", "Which enemy", F_REF, N(action_t, enemy), 0,0,0, NULL,0, "enemy", NULL, 0, "what", W_ENEMY },
+ { "amount2", "How many", F_INT, N(action_t, amount2), 1,64,1, NULL,0, NULL, "A wave. They appear around this spot.", 0, "what", W_SPAWN },
+
+ { "target_map", "Which map", F_INT, N(action_t, target_map), 0,63,1, NULL,0, NULL, NULL, 0, "what", W_MAP },
+ { "tx", "Arrive at x", F_INT, N(action_t, tx), 0,255,1, NULL,0, NULL, "In tiles.", 0, "what", W_MAP },
+ { "ty", "Arrive at y", F_INT, N(action_t, ty), 0,255,1, NULL,0, NULL, NULL, 0, "what", W_MAP },
+ { "transition", "How", F_ENUM, N(action_t, transition), 0,3,1, TRANS,4, NULL, NULL, 0, "what", W_MAP },
+
+ { "camera_to", "Point the camera at map", F_INT, N(action_t, camera_to), 0,63,1, NULL,0, NULL, NULL, 0, "what", W_CAMERA },
+ { "shake", "How hard", F_INT, N(action_t, shake), 1,20,1, NULL,0, NULL, NULL, 0, "what", W_SHAKE },
+ { "frames", "For how long (frames)", F_INT, N(action_t, frames), 1,3600,1, NULL,0, NULL, "60 is a second.", 0, "what", (W_WAIT|W_SHAKE|W_CAMERA) },
+ { "quest", "Which quest", F_REF, N(action_t, quest), 0,0,0, NULL,0, "quest", NULL, 0, "what", W_QUEST },
+ { "who", "Whose shop", F_REF, N(action_t, who), 0,0,0, NULL,0, "npc", NULL, 0, "what", W_SHOP },
+ { "notes", "Designer notes", F_NOTE, F(action_t, notes), 0,0,0, NULL,0, NULL, NULL, 2 },
+};
+const ui_schema ACTION_S = { "action", "ACTIONS", "action", sizeof(action_t),
+    offsetof(action_t, name), sizeof(((action_t *)0)->name), ACTION_F, (int)(sizeof ACTION_F / sizeof *ACTION_F), 255 };
+
+static const ui_field TRIGGER_F[] = {
+ { "name", "Name", F_TEXT, F(trigger_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "when", "When", F_ENUM, N(trigger_t, when), 0,7,1, WHEN,8, NULL, NULL, 0 },
+ { "repeat", "How often", F_ENUM, N(trigger_t, repeat), 0,3,1, REPEAT,4, NULL, NULL, 0 },
+ { "every_sec", "Every (seconds)", F_INT, N(trigger_t, every_sec), 1,3600,1, NULL,0, NULL, NULL, 0, "when", (1u<<4) },
+ { "delay", "Wait first (frames)", F_INT, N(trigger_t, delay), 0,3600,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Where", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "map", "On map", F_INT, N(trigger_t, map), 0,63,1, NULL,0, NULL, NULL, 0 },
+ { "x", "x", F_INT, N(trigger_t, x), 0,255,1, NULL,0, NULL, "In tiles, from the left.", 0 },
+ { "y", "y", F_INT, N(trigger_t, y), 0,255,1, NULL,0, NULL, NULL, 0 },
+ { "w", "width", F_INT, N(trigger_t, w), 1,255,1, NULL,0, NULL, NULL, 0 },
+ { "h", "height", F_INT, N(trigger_t, h), 1,255,1, NULL,0, NULL, NULL, 0 },
+ { "show_on_map", "Draw it on the Map tab", F_BOOL, N(trigger_t, show_on_map), 0,1,1, NULL,0, NULL, "Turn on \"Show triggers\" over there to see it.", 0 },
+
+ { "", "Only if", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "by_who", "Set off by", F_ENUM, N(trigger_t, by_who), 0,3,1, BYWHO,4, NULL, NULL, 0 },
+ { "needs_item", "Needs this item", F_REF, N(trigger_t, needs_item), 0,0,0, NULL,0, "item", "A key, a pass, a crowbar.", 0 },
+ { "needs_var", "And this variable", F_REF, N(trigger_t, needs_var), 0,0,0, NULL,0, "variable", NULL, 0 },
+ { "needs_var_op", "", F_ENUM, N(trigger_t, needs_var_op), 0,4,1, VOP,5, NULL, NULL, 0 },
+ { "needs_var_val", "This value", F_INT, N(trigger_t, needs_var_val), -9999,9999,1, NULL,0, NULL, NULL, 0 },
+
+ { "", "Then, in order", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "act1", "1.", F_REF, N(trigger_t, act1), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act2", "2.", F_REF, N(trigger_t, act2), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act3", "3.", F_REF, N(trigger_t, act3), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act4", "4.", F_REF, N(trigger_t, act4), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act5", "5.", F_REF, N(trigger_t, act5), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act6", "6.", F_REF, N(trigger_t, act6), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act7", "7.", F_REF, N(trigger_t, act7), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act8", "8.", F_REF, N(trigger_t, act8), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "notes", "Designer notes", F_NOTE, F(trigger_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
+};
+const ui_schema TRIGGER_S = { "trigger", "TRIGGERS", "trigger", sizeof(trigger_t),
+    offsetof(trigger_t, name), sizeof(((trigger_t *)0)->name), TRIGGER_F, (int)(sizeof TRIGGER_F / sizeof *TRIGGER_F), 128 };
+
+static const ui_field PATTERN_F[] = {
+ { "name", "Name", F_TEXT, F(pattern_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "order", "Position in the song", F_INT, N(pattern_t, order), 0,63,1, NULL,0, NULL, "Patterns play in this order.", 0 },
+ { "", "Four at once, one per lane", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "lane1", "Lane 1", F_REF, N(pattern_t, lane1), 0,0,0, NULL,0, "sound", "Usually the bass or the drums.", 0 },
+ { "lane2", "Lane 2", F_REF, N(pattern_t, lane2), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "lane3", "Lane 3", F_REF, N(pattern_t, lane3), 0,0,0, NULL,0, "sound", "Usually the tune.", 0 },
+ { "lane4", "Lane 4", F_REF, N(pattern_t, lane4), 0,0,0, NULL,0, "sound", NULL, 0 },
+ { "flag", "Afterwards", F_ENUM, N(pattern_t, flag), 0,3,1, PFLAG,4, NULL, NULL, 0 },
+ { "notes", "Designer notes", F_NOTE, F(pattern_t, notes), 0,0,0, NULL,0, NULL, NULL, 2 },
+};
+const ui_schema PATTERN_S = { "pattern", "MUSIC", "pattern", sizeof(pattern_t),
+    offsetof(pattern_t, name), sizeof(((pattern_t *)0)->name), PATTERN_F, (int)(sizeof PATTERN_F / sizeof *PATTERN_F), 64 };

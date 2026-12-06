@@ -41,6 +41,7 @@ void world_init(void)
     memset(&W, 0, sizeof W);
     W.tileset = -1;
     W.show_grid = 1;
+    W.show_triggers = 1;
     W.dim_others = 1;
     for (int i = 0; i < NLAYER; i++) W.vis[i] = 1;
     W.sel_tile = 0;

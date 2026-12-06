@@ -2,6 +2,7 @@
 #include "world.h"
 #include "sheets.h"
 #include "undo.h"
+#include "gamedata.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -240,6 +241,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
         }
         ui_row1(26); ui_checkbox("Dim the other layers", &W.dim_others);
         ui_row1(26); ui_checkbox("Show grid", &W.show_grid);
+        ui_row1(26); ui_checkbox("Show triggers", &W.show_triggers);
 
         ui_sep();
         ui_row1(24); ui_title("Palette");
@@ -343,6 +345,20 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                         }
                         if (top) ui_fill(ui_r(sx, sy, z, z), TT_COL[top]);
                     }
+            }
+            /* triggers, drawn where they will actually fire */
+            if (W.show_triggers) {
+                ui_table *tg = tbl_find("trigger");
+                if (tg) for (int i = 0; i < tg->n; i++) {
+                    trigger_t *t = tbl_at(tg, i);
+                    if (!t->show_on_map || t->map != W.cur) continue;
+                    ui_rect b = ui_r(c.x + t->x * z - map_px, c.y + t->y * z - map_py,
+                                     (t->w < 1 ? 1 : t->w) * z, (t->h < 1 ? 1 : t->h) * z);
+                    ui_fill(b, (ui_col){ 240, 206, 118, 40 });
+                    ui_line_rect(b, UI_GOLD);
+                    ui_line_rect(ui_r(b.x + 1, b.y + 1, b.w - 2, b.h - 2), UI_GOLD);
+                    if (b.w > 40) ui_draw_text(b.x + 4, b.y + 3, t->name, UI_GOLD);
+                }
             }
             if (W.show_grid && z >= 8) {
                 for (int x = 0; x <= m->w; x++)

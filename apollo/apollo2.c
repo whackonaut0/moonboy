@@ -21,7 +21,7 @@
 /* Tabs are grouped, because a row of seventeen is its own obstacle. The group row picks a family; the
  * tab row shows that family. WORLD is where you build, RULES is how the game behaves, ACTORS is what
  * moves, THINGS is what they use, PLAY is what the player is doing it all for. */
-#define NDATA 15
+#define NDATA 18
 #define NTAB  (4 + NDATA)
 #define FIRST_DATA 4
 static const char *const TABNAME[NTAB] = {
@@ -29,17 +29,20 @@ static const char *const TABNAME[NTAB] = {
     "METERS", "VARIABLES",
     "ENEMIES", "NPCs", "MOUNTS",
     "WEAPONS", "PROJECTILES", "ITEMS", "EFFECTS", "STATUSES",
-    "SOUNDS",
+    "SOUNDS", "MUSIC",
+    "TRIGGERS", "ACTIONS",
     "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
 
-#define NGROUP 5
-static const char *const GROUPNAME[NGROUP] = { "WORLD", "RULES", "ACTORS", "THINGS", "PLAY" };
+#define NGROUP 7
+static const char *const GROUPNAME[NGROUP] = { "WORLD", "RULES", "ACTORS", "THINGS", "SOUND", "LOGIC", "PLAY" };
 static const int GROUPTABS[NGROUP][8] = {
     { 0, 1, 2, -1 },                    /* art, tiles, map */
     { 3, 4, 5, -1 },                    /* game, meters, variables */
     { 6, 7, 8, -1 },                    /* enemies, npcs, mounts */
-    { 9, 10, 11, 12, 13, 14, -1 },      /* weapons, projectiles, items, effects, statuses, sounds */
-    { 15, 16, 17, 18, -1 },             /* quests, crafting, farming, factions */
+    { 9, 10, 11, 12, 13, -1 },          /* weapons, projectiles, items, effects, statuses */
+    { 14, 15, -1 },                     /* sounds, music */
+    { 16, 17, -1 },                     /* triggers, actions */
+    { 18, 19, 20, 21, -1 },             /* quests, crafting, farming, factions */
 };
 static int group;
 
@@ -59,7 +62,8 @@ static void tables_init(void)
 {
     const ui_schema *all[NDATA] = { &METER_S, &VAR_S,
                                     &ENEMY_S, &NPC_S, &MOUNT_S,
-                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S, &SOUND_S,
+                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
+                                    &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
                                     &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
     for (int i = 0; i < NDATA; i++) {
         T[i].s = all[i];
@@ -135,7 +139,7 @@ static int load_all(const char *path)
 /* A little starter world, so the editor is never a blank page. */
 static void seed(void)
 {
-    ui_table *e = &T[2].t, *w = &T[5].t, *it = &T[7].t, *fa = &T[14].t;
+    ui_table *e = &T[2].t, *w = &T[5].t, *it = &T[7].t, *fa = &T[17].t;
     struct { const char *n; int hp, dmg, spot, move, atk, boss; float sp, ch; } zs[] = {
         { "Shambler",  12, 2, 1, 1, 0, 0, 0.35f, 0.55f },
         { "Runner",     8, 3, 4, 1, 1, 0, 0.60f, 2.10f },
@@ -294,8 +298,110 @@ static void seed(void)
         g->inst = 0; g->speed = 3;
         snprintf(g->steps, sizeof g->steps, "C5:15 G4:10:drop E4:6:drop -"); } }
 
+    /* One worked example of a trigger, so the idea is visible rather than described: step on the mat,
+     * a line of words, a sound, a door to another map. */
+    {
+        ui_table *ac = &T[13].t, *tg = &T[12].t, *pa = &T[11].t;
+        int a1 = tbl_add(ac), a2 = tbl_add(ac), a3 = tbl_add(ac);
+        if (a1 >= 0) { action_t *a = tbl_at(ac, a1);
+            snprintf(a->name, sizeof a->name, "Say who is there");
+            a->what = 1; snprintf(a->text, sizeof a->text, "The door is unlocked.\nSomeone has been here.");
+            a->npc = a->item = a->meter = a->status = a->var = -1;
+            a->sound = a->music = a->effect = a->enemy = a->quest = a->who = -1; }
+        if (a2 >= 0) { action_t *a = tbl_at(ac, a2);
+            snprintf(a->name, sizeof a->name, "Creak");
+            a->what = 9; a->sound = 0;
+            a->npc = a->item = a->meter = a->status = a->var = -1;
+            a->music = a->effect = a->enemy = a->quest = a->who = -1; }
+        if (a3 >= 0) { action_t *a = tbl_at(ac, a3);
+            snprintf(a->name, sizeof a->name, "Go inside");
+            a->what = 16; a->target_map = 0; a->tx = 4; a->ty = 4; a->transition = 1; a->count = 1;
+            a->npc = a->item = a->meter = a->status = a->var = -1;
+            a->sound = a->music = a->effect = a->enemy = a->quest = a->who = -1; }
+        int k = tbl_add(tg);
+        if (k >= 0) { trigger_t *t = tbl_at(tg, k);
+            snprintf(t->name, sizeof t->name, "Front door");
+            t->when = 0; t->repeat = 2; t->map = 0; t->x = 6; t->y = 6; t->w = 3; t->h = 2;
+            t->show_on_map = 1; t->by_who = 0;
+            t->needs_item = t->needs_var = -1; t->needs_var_op = 0;
+            t->act1 = a1; t->act2 = a2; t->act3 = a3;
+            t->act4 = t->act5 = t->act6 = t->act7 = t->act8 = -1; }
+        k = tbl_add(pa);
+        if (k >= 0) { pattern_t *q = tbl_at(pa, k);
+            snprintf(q->name, sizeof q->name, "Opening");
+            q->lane1 = 0; q->lane2 = q->lane3 = q->lane4 = -1; q->order = 0; q->flag = 1; }
+    }
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     seed_gameplay();
+}
+
+/* Build the whole project's sound and music in the console's own text formats. The SOUNDS and MUSIC
+ * tabs play through this, and the exporter will write exactly the same two files into the cart. */
+static void build_sound_text(char *sfxout, int scap, char *musout, int mcap)
+{
+    ui_table *so = &T[10].t, *pa = &T[11].t;
+    int k = snprintf(sfxout, (size_t)scap, "; written by Apollo\n");
+    for (int i = 0; i < so->n && k < scap - 512; i++) {
+        sound_t *s = tbl_at(so, i);
+        k += snprintf(sfxout + k, (size_t)(scap - k), "sfx %d inst=%d speed=%d", i, s->inst,
+                      s->speed > 0 ? s->speed : 6);
+        if (s->loop_b > s->loop_a)
+            k += snprintf(sfxout + k, (size_t)(scap - k), " loop=%d-%d", s->loop_a, s->loop_b);
+        k += snprintf(sfxout + k, (size_t)(scap - k), "\n  %s\n", s->steps[0] ? s->steps : "-");
+    }
+    /* patterns in the order the author gave them */
+    int order[64], n = 0;
+    for (int pass = 0; pass < 64 && n < 64; pass++)
+        for (int i = 0; i < pa->n && n < 64; i++) {
+            pattern_t *q = tbl_at(pa, i);
+            if (q->order == pass) order[n++] = i;
+        }
+    for (int i = 0; i < pa->n && n < 64; i++) {            /* anything with a duplicate order */
+        int seen = 0;
+        for (int j = 0; j < n; j++) if (order[j] == i) seen = 1;
+        if (!seen) order[n++] = i;
+    }
+    int m = snprintf(musout, (size_t)mcap, "; written by Apollo\n");
+    for (int i = 0; i < n && m < mcap - 128; i++) {
+        pattern_t *q = tbl_at(pa, order[i]);
+        int lane[4] = { q->lane1, q->lane2, q->lane3, q->lane4 };
+        m += snprintf(musout + m, (size_t)(mcap - m), "pattern %d:", i);
+        for (int l = 0; l < 4; l++)
+            m += snprintf(musout + m, (size_t)(mcap - m), lane[l] >= 0 ? " %d" : " -", lane[l]);
+        if (q->flag == 1) m += snprintf(musout + m, (size_t)(mcap - m), " loopstart");
+        if (q->flag == 2) m += snprintf(musout + m, (size_t)(mcap - m), " loopend");
+        if (q->flag == 3) m += snprintf(musout + m, (size_t)(mcap - m), " stop");
+        m += snprintf(musout + m, (size_t)(mcap - m), "\n");
+    }
+}
+
+/* A bar above the form on the SOUNDS and MUSIC tabs: hear it without leaving the field you are editing. */
+static void transport_bar(ui_rect r, int is_music)
+{
+    int playing = sound_playing(), looping = sound_looping();
+    ui_rect pb = ui_r(r.x, r.y, 86, 26);
+    ui_rect lb = ui_r(r.x + 92, r.y, 86, 26);
+    ui_rect sb = ui_r(r.x + 184, r.y, 70, 26);
+    ui_line_rect(pb, UI_MINT);
+    ui_draw_text_c(pb, is_music ? "> play song" : "> play", ui_hover(pb) ? UI_PALE : UI_MINT);
+    ui_line_rect(lb, looping ? UI_MINT : UI_MINT_DIM);
+    ui_draw_text_c(lb, "oo loop", looping ? UI_PALE : UI_MINT_DIM);
+    ui_line_rect(sb, playing ? UI_WARN : UI_EDGE);
+    ui_draw_text_c(sb, "stop", playing ? (ui_hover(sb) ? UI_PALE : UI_WARN) : UI_EDGE);
+
+    static char sfxtxt[65536], mustxt[8192];
+    if (ui_click(pb)) {
+        if (is_music) { build_sound_text(sfxtxt, sizeof sfxtxt, mustxt, sizeof mustxt);
+                        sound_play_song(sfxtxt, mustxt, 0); }
+        else { sound_t *s = tbl_sel(&T[10].t); if (s) sound_play(s, 0); }
+    }
+    if (ui_click(lb)) {
+        if (looping) sound_stop();
+        else if (!is_music) { sound_t *s = tbl_sel(&T[10].t); if (s) sound_play(s, 1); }
+        else { build_sound_text(sfxtxt, sizeof sfxtxt, mustxt, sizeof mustxt);
+               sound_play_song(sfxtxt, mustxt, 1); }
+    }
+    if (ui_click(sb)) sound_stop();
 }
 
 /* The art library. Everything else in the editor points at a picture in here. */
@@ -432,7 +538,8 @@ static int selftest(void)
     /* every field must have a key, and keys must be unique within a schema */
     const ui_schema *all[NDATA] = { &METER_S, &VAR_S,
                                     &ENEMY_S, &NPC_S, &MOUNT_S,
-                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S, &SOUND_S,
+                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
+                                    &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
                                     &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
     for (int s = 0; s < NDATA; s++)
         for (int i = 0; i < all[s]->nf; i++) {
@@ -771,6 +878,16 @@ int main(int argc, char **argv)
             ui_panel(ui_r(320, top, ww - 330, bot - top), title);
             {
                 ui_rect in = ui_panel_rect();
+                if (cur == 14 || cur == 15) {
+                    ui_row1(26);
+                    transport_bar(ui_next(), cur == 15);
+                    ui_row1(20);
+                    ui_label_dim(cur == 15
+                        ? "Four sounds play at once, one per lane. The song is the patterns in order."
+                        : "An instrument from the console's bank, playing notes. Notation: C4:12 E4 G4:15:slide -");
+                    in = ui_panel_rect();
+                    in.h -= 56; in.y += 56;
+                }
                 if (!T[d].t.n) {
                     ui_row1(26);
                     ui_label("This tab is empty. Press \"+ new\" on the left to make one.");

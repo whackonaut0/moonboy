@@ -36,6 +36,7 @@ void sound_audio_init(void);
 void sound_audio_quit(void);
 void sound_tick(void);                 /* call once a frame; keeps a looping preview going */
 void sound_stop(void);
+void sound_play_song(const char *sfxtxt, const char *musictxt, int loop);
 int  sound_playing(void);
 int  sound_looping(void);
 

@@ -215,5 +215,14 @@ void sound_tick(void)
     au_loop = 1;
 }
 
+/* A song: every sound the project has, plus the pattern list, played by the console's own sequencer. */
+void sound_play_song(const char *sfxtxt, const char *musictxt, int loop)
+{
+    au_loop = 0;                      /* the console loops music itself when the patterns say so */
+    (void)loop;
+    play_text(sfxtxt, musictxt,
+        "function _init() music(0) end\nfunction _update() end\nfunction _draw() cls(1) end\n");
+}
+
 int sound_playing(void) { return au_cart != NULL; }
 int sound_looping(void) { return au_loop; }

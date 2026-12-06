@@ -224,3 +224,41 @@ typedef struct {
 extern const ui_schema METER_S, VAR_S;
 
 void sound_play(const sound_t *s, int loop);
+
+/* A music pattern: four sounds playing at once, one per lane, for as long as the longest of them.
+ * A song is the patterns in order, with flags saying where it loops. This is the console's own
+ * music.txt model, so what you build here is what it plays. */
+typedef struct {
+    char name[NM];
+    int  lane1, lane2, lane3, lane4;
+    int  flag, order;
+    char notes[NOTE];
+} pattern_t;
+
+/* An action: one thing that happens. The fields shown change with what you pick, so choosing
+ * "Show some words" asks for words and choosing "Go to another map" asks which map. */
+typedef struct {
+    char name[NM];
+    int  what;
+    char text[NOTE];
+    int  who, target_map, tx, ty, transition;
+    int  item, count, meter, amount, status, var, var_op, var_val;
+    int  sound, music, effect, enemy, npc, quest;
+    int  amount2, flag_on, frames, shake, camera_to;
+    char notes[NOTE];
+} action_t;
+
+/* A trigger: when something happens, do a list of actions. This is what lets one console make a
+ * cutscene, a shop door, a pressure plate, a wave spawner and a game-over screen. */
+typedef struct {
+    char name[NM];
+    int  when, repeat;
+    int  map, x, y, w, h;
+    int  by_who, needs_item, needs_var, needs_var_op, needs_var_val;
+    int  every_sec, delay;
+    int  act1, act2, act3, act4, act5, act6, act7, act8;
+    int  show_on_map;
+    char notes[NOTE];
+} trigger_t;
+
+extern const ui_schema PATTERN_S, ACTION_S, TRIGGER_S;
