@@ -142,6 +142,7 @@ typedef struct {
     int  slots, hotbar, weight_on, weight_max, drop_on_death;
     int  xp_on, max_level, xp_curve;
     int  stealth, crouch, noise_walk, noise_run, noise_shot;
+    int  screen, depth_on;
     int  fps, start_map, text_speed, transition;
     char notes[NOTE];
 } gameplay_t;

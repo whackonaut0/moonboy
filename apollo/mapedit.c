@@ -242,6 +242,17 @@ void tab_map(ui_rect area, SDL_Renderer *r)
         ui_row1(26); ui_checkbox("Dim the other layers", &W.dim_others);
         ui_row1(26); ui_checkbox("Show grid", &W.show_grid);
         ui_row1(26); ui_checkbox("Show triggers", &W.show_triggers);
+        ui_row1(26); ui_checkbox("Show screen frame", &W.show_screen);
+        {
+            /* what the player will actually see, at the screen this game chose on the GAME tab */
+            ui_table *g = tbl_find("gameplay");
+            gameplay_t *gp = g && g->n ? tbl_at(g, 0) : NULL;
+            int sw = (gp && gp->screen == 1) ? 160 : 320;
+            int sh = (gp && gp->screen == 1) ? 120 : 240;
+            int ts = world_ts();
+            ui_row1(20);
+            ui_label_dim("%d x %d screen = %d x %.1f tiles", sw, sh, sw / ts, (double)sh / ts);
+        }
 
         ui_sep();
         ui_row1(24); ui_title("Palette");
@@ -346,6 +357,28 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                         if (top) ui_fill(ui_r(sx, sy, z, z), TT_COL[top]);
                     }
             }
+            /* One screenful, where the mouse is: the frame the player sees, at the size this game chose.
+             * Painting a room without knowing what fits in a screen is painting blind. */
+            if (W.show_screen) {
+                ui_table *g = tbl_find("gameplay");
+                gameplay_t *gp = g && g->n ? tbl_at(g, 0) : NULL;
+                int pw = (gp && gp->screen == 1) ? 160 : 320;
+                int ph = (gp && gp->screen == 1) ? 120 : 240;
+                int fw = (int)((float)pw / world_ts() * z), fh = (int)((float)ph / world_ts() * z);
+                int fx, fy;
+                int cxx, cyy;
+                if (ui_canvas_cell(c, map_zoom, map_px, map_py, world_ts(), &cxx, &cyy)) {
+                    fx = c.x + cxx * z - map_px - fw / 2;
+                    fy = c.y + cyy * z - map_py - fh / 2;
+                } else { fx = c.x - map_px; fy = c.y - map_py; }
+                ui_rect f = ui_r(fx, fy, fw, fh);
+                ui_line_rect(f, UI_PALE);
+                ui_line_rect(ui_r(f.x - 1, f.y - 1, f.w + 2, f.h + 2), UI_MINT);
+                char lb[48];
+                snprintf(lb, sizeof lb, "%d x %d", pw, ph);
+                if (fw > 70) ui_draw_text(f.x + 4, f.y + 4, lb, UI_MINT);
+            }
+
             /* triggers, drawn where they will actually fire */
             if (W.show_triggers) {
                 ui_table *tg = tbl_find("trigger");

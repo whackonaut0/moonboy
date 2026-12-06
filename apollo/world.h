@@ -51,7 +51,7 @@ typedef struct {
     /* editing */
     int    layer, sel_tile, sel_pal;
     int    tool;                     /* 0 paint 1 fill 2 rect 3 pick 4 erase */
-    int    show_grid, show_flags, dim_others, show_triggers;
+    int    show_grid, show_flags, dim_others, show_triggers, show_screen;
     int    vis[NLAYER];
 } world_t;
 

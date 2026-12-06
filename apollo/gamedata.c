@@ -334,6 +334,8 @@ static const char *const RESPAWN[]= { "Back at the start of the map", "At the la
 static const char *const CURVE[]  = { "Even", "Gets steeper", "Gets much steeper" };
 static const char *const TRANS[]  = { "Cut", "Fade to black", "Wipe across", "Push the screen" };
 static const char *const FPSOPT[] = { "30 (more room for heavy games)", "60 (smooth)" };
+static const char *const SCREENS[] = { "320 x 240  -  the whole panel",
+                                       "160 x 120  -  chunky, doubled on the way out" };
 static const char *const SPEEDS[] = { "Slow", "Normal", "Fast", "Instant" };
 
 #define TOPDOWN_GENRES 0x3Du          /* every genre except Platformer (bit 1) */
@@ -405,6 +407,11 @@ static const ui_field GAMEPLAY_F[] = {
  { "noise_shot", "A gunshot is heard from", F_INT, N(gameplay_t, noise_shot), 0,60,1, NULL,0, NULL, "Tiles. The loudest thing most games have.", 0, "stealth", 0x02u },
 
  { "", "The console", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "screen", "Screen", F_ENUM, N(gameplay_t, screen), 0,1,1, SCREENS,2, NULL,
+   "The panel is 320 x 240. Choosing 160 x 120 draws every pixel twice as big and hands the memory it saves back to your game's code.", 0 },
+ { "depth_on", "Red/cyan 3D", F_BOOL, N(gameplay_t, depth_on), 0,1,1, NULL,0, NULL,
+   "Off unless your game actually uses depth(). It needs a second screen in memory.", 0 },
+ { "", "3D costs a second screen in memory. At 320 x 240 that takes your code memory from 192 KB down to 128 KB, which is a third of it. At 160 x 120 it is nearly free.", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0, "depth_on", 0x02u },
  { "fps", "Frames per second", F_ENUM, N(gameplay_t, fps), 0,1,1, FPSOPT,2, NULL, NULL, 0 },
  { "start_map", "Starting map", F_INT, N(gameplay_t, start_map), 0,63,1, NULL,0, NULL, "Which map on the Map tab the game opens on.", 0 },
  { "text_speed", "Text speed", F_ENUM, N(gameplay_t, text_speed), 0,3,1, SPEEDS,4, NULL, NULL, 0 },
