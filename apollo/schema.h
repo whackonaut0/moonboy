@@ -1,0 +1,83 @@
+/* Schema-driven data tabs.
+ *
+ * Every data tab in Apollo (enemies, weapons, items, NPCs, quests, crops, factions) is the same thing: a
+ * list of records you can add to, copy, delete and edit. Writing twelve of those by hand gives twelve tabs
+ * that behave differently and twelve savers that drift apart.
+ *
+ * So instead each record type is described once as a table of fields - name, type, range, choices, and a
+ * line of help. From that one description Apollo draws the editor, saves the file, loads it back, and keeps
+ * every tab consistent. Adding "can smell the player through walls" to zombies is one line here, not a
+ * morning of UI work. */
+#ifndef APOLLO_SCHEMA_H
+#define APOLLO_SCHEMA_H
+
+#include "ui.h"
+#include <stddef.h>
+#include <stdio.h>
+
+typedef enum {
+    F_TITLE,     /* a heading inside the form; holds no value */
+    F_TEXT,      /* char[] */
+    F_NOTE,      /* char[], several lines */
+    F_INT,       /* int */
+    F_FLOAT,     /* float */
+    F_SLIDER,    /* float, drawn as a slider */
+    F_BOOL,      /* int 0/1 */
+    F_ENUM,      /* int index into opts */
+    F_SPRITE,    /* int tile number, picked from the sheet */
+    F_REF        /* int index into another table, picked by name */
+} ftype;
+
+typedef struct {
+    const char *key;              /* how it is stored: "hp" */
+    const char *label;            /* how it reads: "Health" */
+    ftype type;
+    size_t off;                   /* offsetof(record, field) */
+    size_t cap;                   /* for F_TEXT / F_NOTE: sizeof the array */
+    float lo, hi, step;
+    const char *const *opts; int nopts;
+    const char *ref;              /* for F_REF: the kind it points at */
+    const char *help;             /* shown on the "?" chip */
+    int lines;                    /* for F_NOTE */
+} ui_field;
+
+typedef struct {
+    const char *kind;             /* "enemy" */
+    const char *title;            /* "ENEMIES" */
+    const char *one;              /* "enemy", for buttons and messages */
+    size_t size;                  /* sizeof(record) */
+    size_t name_off, name_cap;    /* where the display name lives */
+    const ui_field *f; int nf;
+    int max;                      /* how many the console can hold */
+} ui_schema;
+
+/* A growable list of records of one kind. */
+typedef struct {
+    const ui_schema *s;
+    unsigned char *item;
+    int n, cap, sel;
+} ui_table;
+
+void  tbl_init(ui_table *t, const ui_schema *s);
+void  tbl_free(ui_table *t);
+void *tbl_at(ui_table *t, int i);
+void *tbl_sel(ui_table *t);
+int   tbl_add(ui_table *t);            /* returns the new index, or -1 */
+int   tbl_dup(ui_table *t, int i);
+void  tbl_del(ui_table *t, int i);
+const char *tbl_name(ui_table *t, int i);
+
+/* Tables are registered by kind so F_REF fields can offer their names. */
+void  tbl_register(ui_table *t);
+ui_table *tbl_find(const char *kind);
+
+/* Draws the list column (add / copy / delete / the list itself). Returns 1 if the selection changed. */
+int  tbl_list_panel(ui_table *t, ui_rect r);
+/* Draws the property form for one record. Returns 1 if any field changed. */
+int  ui_form(const ui_schema *s, void *rec);
+
+/* One text format for every table: readable, diffable, and written straight from the schema. */
+int  tbl_save(FILE *f, ui_table *t);
+int  tbl_load_line(ui_table *t, const char *line);   /* feed lines of that table's section */
+
+#endif
