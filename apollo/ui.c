@@ -550,6 +550,13 @@ void ui_tip(const char *txt)
     }
 }
 
+void ui_tip_at(int x, int y, const char *txt)
+{
+    if (!txt || !*txt) return;
+    S.tip.on = 1; S.tip.x = x; S.tip.y = y - S.line_h - 10;
+    snprintf(S.tip.txt, sizeof S.tip.txt, "%.200s", txt);
+}
+
 void ui_help(const char *txt)
 {
     ui_rect r = ui_next();

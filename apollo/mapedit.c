@@ -1,6 +1,7 @@
 /* The tileset tab and the map tab. */
 #include "world.h"
 #include "sheets.h"
+#include "undo.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -358,6 +359,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 ui_line_rect(d, UI_MINT);
 
                 if (ui_down()) {
+                    undo_stroke_begin(W.tool == 4 ? "erase" : "paint");
                     switch (W.tool) {
                     case 0: world_paint(m, W.layer, cx, cy, W.sel_tile, W.sel_pal); break;
                     case 4: world_paint(m, W.layer, cx, cy, -1, 0); break;
@@ -367,7 +369,12 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     default: break;
                     }
                 } else {
-                    if (W.tool == 1 && ui_click(c)) world_fill(m, W.layer, cx, cy, W.sel_tile, W.sel_pal);
+                    undo_stroke_end();
+                    if (W.tool == 1 && ui_click(c)) {
+                        undo_stroke_begin("fill");
+                        world_fill(m, W.layer, cx, cy, W.sel_tile, W.sel_pal);
+                        undo_stroke_end();
+                    }
                     if (W.tool == 3 && ui_click(c)) {
                         unsigned short *p = world_cell(m, W.layer, cx, cy);
                         if (p && *p) { W.sel_tile = *p - 1; W.sel_pal = world_cell_pal(m, W.layer, cx, cy); }
@@ -375,8 +382,10 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     if (W.tool == 2 && rect_on) {
                         int x0 = rect_x0 < cx ? rect_x0 : cx, x1 = rect_x0 > cx ? rect_x0 : cx;
                         int y0 = rect_y0 < cy ? rect_y0 : cy, y1 = rect_y0 > cy ? rect_y0 : cy;
+                        undo_stroke_begin("rectangle");
                         for (int y = y0; y <= y1; y++)
                             for (int x = x0; x <= x1; x++) world_paint(m, W.layer, x, y, W.sel_tile, W.sel_pal);
+                        undo_stroke_end();
                         rect_on = 0;
                     }
                 }
@@ -386,7 +395,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     ui_line_rect(ui_r(c.x + x0 * z - map_px, c.y + y0 * z - map_py,
                                       (x1 - x0 + 1) * z, (y1 - y0 + 1) * z), UI_GOLD);
                 }
-            } else if (!ui_down()) rect_on = 0;
+            } else if (!ui_down()) { rect_on = 0; undo_stroke_end(); }
         }
         ui_clip_off();
         ui_draw_text(c.x + 8, c.y + c.h - ui_line_h() - 6,

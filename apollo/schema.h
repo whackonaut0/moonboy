@@ -84,6 +84,8 @@ int  ui_form(const ui_schema *s, void *rec);
 
 /* One text format for every table: readable, diffable, and written straight from the schema. */
 int  tbl_save(FILE *f, ui_table *t);
+char *tbl_save_str(ui_table *t);        /* malloc'd; caller frees */
+void  tbl_load_str(ui_table *t, const char *text);   /* replaces the table's contents */
 int  tbl_load_line(ui_table *t, const char *line);   /* feed lines of that table's section */
 
 #endif

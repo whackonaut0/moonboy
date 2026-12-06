@@ -195,6 +195,76 @@ static void put_escaped(FILE *f, const char *s)
     }
 }
 
+/* The same records, into a growable string. tbl_save writes it out; undo keeps it in memory. */
+char *tbl_save_str(ui_table *t)
+{
+    size_t cap = 4096, len = 0;
+    char *buf = malloc(cap);
+    if (!buf) return NULL;
+    buf[0] = 0;
+    const ui_schema *s = t->s;
+    for (int i = 0; i < t->n; i++) {
+        unsigned char *rec = t->item + (size_t)i * s->size;
+        for (int k = -1; k < s->nf; k++) {
+            char line[1024];
+            int w;
+            if (k < 0) w = snprintf(line, sizeof line, "[%s %d]\n", s->kind, i);
+            else {
+                const ui_field *fd = &s->f[k];
+                unsigned char *p = rec + fd->off;
+                switch (fd->type) {
+                case F_TITLE: continue;
+                case F_TEXT: case F_NOTE: {
+                    w = snprintf(line, sizeof line, "%s = ", fd->key);
+                    for (const char *c = (char *)p; *c && w < (int)sizeof line - 4; c++) {
+                        if (*c == '\n')      { line[w++] = '\\'; line[w++] = 'n'; }
+                        else if (*c == '\\') { line[w++] = '\\'; line[w++] = '\\'; }
+                        else line[w++] = *c;
+                    }
+                    line[w++] = '\n'; line[w] = 0;
+                    break;
+                }
+                case F_FLOAT: case F_SLIDER:
+                    w = snprintf(line, sizeof line, "%s = %.4f\n", fd->key, *(float *)p); break;
+                default:
+                    w = snprintf(line, sizeof line, "%s = %d\n", fd->key, *(int *)p); break;
+                }
+            }
+            if (len + (size_t)w + 2 > cap) {
+                while (len + (size_t)w + 2 > cap) cap *= 2;
+                char *nb = realloc(buf, cap);
+                if (!nb) { free(buf); return NULL; }
+                buf = nb;
+            }
+            memcpy(buf + len, line, (size_t)w);
+            len += (size_t)w;
+            buf[len] = 0;
+        }
+    }
+    return buf;
+}
+
+void tbl_load_str(ui_table *t, const char *text)
+{
+    int keep = t->sel;
+    const ui_schema *s = t->s;
+    tbl_free(t);
+    tbl_init(t, s);
+    if (!text) return;
+    const char *p = text;
+    char line[1024];
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        if (n > sizeof line - 1) n = sizeof line - 1;
+        memcpy(line, p, n); line[n] = 0;
+        tbl_load_line(t, line);
+        if (!nl) break;
+        p = nl + 1;
+    }
+    t->sel = keep < t->n ? keep : (t->n ? t->n - 1 : 0);
+}
+
 int tbl_save(FILE *f, ui_table *t)
 {
     const ui_schema *s = t->s;

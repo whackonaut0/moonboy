@@ -15,7 +15,7 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
-add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c)
+add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)
 target_link_libraries(apollo_ui PUBLIC mb_host SDL2::SDL2)
@@ -61,6 +61,7 @@ endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_widgets_respond COMMAND ui_test)
+  add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_import_rules COMMAND ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:apollo2>)
   add_test(NAME apollo_schema_roundtrip COMMAND apollo2 --selftest)
   add_test(NAME apollo_budget COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)

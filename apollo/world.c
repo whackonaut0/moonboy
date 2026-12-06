@@ -1,4 +1,5 @@
 #include "world.h"
+#include "undo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,8 +124,11 @@ void world_paint(map_t *m, int layer, int x, int y, int tile, int pal)
 {
     unsigned short *c = world_cell(m, layer, x, y);
     if (!c) return;
+    unsigned char *pp = &m->pal[layer][(size_t)y * m->w + x];
+    unsigned short ot = *c; unsigned char op = *pp;
     *c = (unsigned short)(tile < 0 ? 0 : tile + 1);
-    if (tile >= 0 && pal >= 0 && pal < 45) m->pal[layer][(size_t)y * m->w + x] = (unsigned char)pal;
+    if (tile >= 0 && pal >= 0 && pal < 45) *pp = (unsigned char)pal;
+    undo_stroke_cell((int)(m - W.map), layer, x, y, ot, op, *c, *pp);
 }
 
 int world_cell_pal(map_t *m, int layer, int x, int y)
@@ -133,30 +137,55 @@ int world_cell_pal(map_t *m, int layer, int x, int y)
     return m->pal[layer][(size_t)y * m->w + x];
 }
 
-/* Flood fill over the cells that match what was clicked. */
+/* Flood fill, one row-span at a time.
+ *
+ * The obvious version pushes all four neighbours of every cell and overran its stack on anything bigger
+ * than a small room - a fill on a 40x30 map stopped after about four fifths of it. This fills a whole run
+ * of matching cells at once and only seeds the rows above and below, so the stack holds spans rather than
+ * cells and stays small however large the map is. */
 void world_fill(map_t *m, int layer, int x, int y, int tile, int pal)
 {
     unsigned short *start = world_cell(m, layer, x, y);
     if (!start) return;
     unsigned short from = *start, to = (unsigned short)(tile < 0 ? 0 : tile + 1);
-    if (from == to) return;
+    unsigned char topal = (unsigned char)(tile >= 0 && pal >= 0 && pal < 45 ? pal : 0);
+    if (from == to) {                       /* same tile: only a palette change is worth doing */
+        if (tile < 0 || m->pal[layer][(size_t)y * m->w + x] == topal) return;
+    }
 
-    int cap = m->w * m->h, top = 0;
-    int *stack = malloc((size_t)cap * sizeof(int) * 2);
+    int cap = m->w * m->h + 16, top = 0;
+    int *stack = malloc((size_t)cap * 2 * sizeof(int));
     if (!stack) return;
-    stack[top++] = y * m->w + x;
+    stack[top++] = x; stack[top++] = y;
+
     while (top) {
-        int p = stack[--top];
-        int px = p % m->w, py = p / m->w;
-        unsigned short *c = world_cell(m, layer, px, py);
-        if (!c || *c != from) continue;
-        *c = to;
-        if (tile >= 0 && pal >= 0 && pal < 45) m->pal[layer][(size_t)py * m->w + px] = (unsigned char)pal;
-        if (px > 0)          stack[top++] = p - 1;
-        if (px < m->w - 1)   stack[top++] = p + 1;
-        if (py > 0)          stack[top++] = p - m->w;
-        if (py < m->h - 1)   stack[top++] = p + m->w;
-        if (top > cap * 2 - 8) break;
+        int cy = stack[--top], cx = stack[--top];
+        unsigned short *row = m->cell[layer] + (size_t)cy * m->w;
+        if (row[cx] != from) continue;
+
+        int x1 = cx; while (x1 > 0        && row[x1 - 1] == from) x1--;
+        int x2 = cx; while (x2 < m->w - 1 && row[x2 + 1] == from) x2++;
+
+        for (int i = x1; i <= x2; i++) {
+            unsigned char *pp = &m->pal[layer][(size_t)cy * m->w + i];
+            unsigned char op = *pp;
+            row[i] = to;
+            if (tile >= 0) *pp = topal;
+            undo_stroke_cell((int)(m - W.map), layer, i, cy, from, op, to, *pp);
+        }
+
+        for (int dy = -1; dy <= 1; dy += 2) {
+            int ny = cy + dy;
+            if (ny < 0 || ny >= m->h) continue;
+            unsigned short *nr = m->cell[layer] + (size_t)ny * m->w;
+            int i = x1;
+            while (i <= x2) {
+                while (i <= x2 && nr[i] != from) i++;
+                if (i > x2) break;
+                if (top + 2 <= cap * 2) { stack[top++] = i; stack[top++] = ny; }
+                while (i <= x2 && nr[i] == from) i++;      /* one seed per run */
+            }
+        }
     }
     free(stack);
 }

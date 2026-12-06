@@ -12,6 +12,7 @@
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"
+#include "undo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,6 +107,7 @@ static int load_all(const char *path)
     fclose(f);
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
+    undo_clear();
     return 1;
 }
 
@@ -395,6 +397,100 @@ static int check_art(int n, char **paths)
     return bad;
 }
 
+/* Undo has to be proved, not assumed: a half-working undo is worse than none, because you trust it. */
+static int check_undo(void)
+{
+    sheets_init(); tables_init(); world_init(); undo_init();
+    int bad = 0;
+    map_t *m = world_map();
+
+    /* a stroke of three cells comes back */
+    undo_stroke_begin("paint");
+    world_paint(m, 0, 1, 1, 5, 3);
+    world_paint(m, 0, 2, 1, 5, 3);
+    world_paint(m, 0, 3, 1, 5, 3);
+    undo_stroke_end();
+    if (*world_cell(m, 0, 2, 1) != 6) { puts("FAIL: paint did not land"); bad = 1; }
+    undo_do();
+    for (int x = 1; x <= 3; x++)
+        if (*world_cell(m, 0, x, 1) != 0) { printf("FAIL: undo left cell %d\n", x); bad = 1; }
+    undo_redo();
+    if (*world_cell(m, 0, 2, 1) != 6 || world_cell_pal(m, 0, 2, 1) != 3) { puts("FAIL: redo"); bad = 1; }
+
+    /* painting the same cell twice in one stroke still undoes to the ORIGINAL */
+    undo_stroke_begin("paint");
+    world_paint(m, 0, 9, 9, 1, 0);
+    world_paint(m, 0, 9, 9, 2, 0);
+    world_paint(m, 0, 9, 9, 7, 0);
+    undo_stroke_end();
+    undo_do();
+    if (*world_cell(m, 0, 9, 9) != 0) { puts("FAIL: repainted cell did not return to empty"); bad = 1; }
+
+    /* a fill is one step */
+    undo_stroke_begin("fill");
+    world_fill(m, 1, 0, 0, 4, 2);
+    undo_stroke_end();
+    long filled = 0;
+    for (int y = 0; y < m->h; y++) for (int x = 0; x < m->w; x++) if (*world_cell(m, 1, x, y)) filled++;
+    if (filled != (long)m->w * m->h) { printf("FAIL: fill covered %ld cells\n", filled); bad = 1; }
+    undo_do();
+    filled = 0;
+    for (int y = 0; y < m->h; y++) for (int x = 0; x < m->w; x++) if (*world_cell(m, 1, x, y)) filled++;
+    if (filled) { printf("FAIL: one undo left %ld filled cells\n", filled); bad = 1; }
+
+    /* a table edit */
+    seed();
+    undo_watch(&T[0].t, "enemy");
+    enemy_t *e = tbl_sel(&T[0].t);
+    int was = e->hp;
+    e->hp = was + 40;
+    undo_changed();
+    undo_do();
+    e = tbl_sel(&T[0].t);
+    if (!e || e->hp != was) { printf("FAIL: undo of a field gave %d, wanted %d\n", e ? e->hp : -1, was); bad = 1; }
+    undo_redo();
+    e = tbl_sel(&T[0].t);
+    if (!e || e->hp != was + 40) { puts("FAIL: redo of a field"); bad = 1; }
+
+    /* adding a record */
+    int n0 = T[0].t.n;
+    undo_watch(&T[0].t, "enemy");
+    tbl_add(&T[0].t);
+    undo_changed();
+    if (T[0].t.n != n0 + 1) { puts("FAIL: add"); bad = 1; }
+    undo_do();
+    if (T[0].t.n != n0) { printf("FAIL: undo of add left %d, wanted %d\n", T[0].t.n, n0); bad = 1; }
+
+    /* deleting one */
+    undo_watch(&T[0].t, "enemy");
+    tbl_del(&T[0].t, 0);
+    undo_changed();
+    if (T[0].t.n != n0 - 1) { puts("FAIL: delete"); bad = 1; }
+    undo_do();
+    if (T[0].t.n != n0) { puts("FAIL: undo of delete"); bad = 1; }
+    enemy_t *back = tbl_at(&T[0].t, 0);
+    if (!back || strcmp(back->name, "Shambler")) { puts("FAIL: the deleted record came back wrong"); bad = 1; }
+
+    /* a new edit throws away the redo future */
+    undo_watch(&T[0].t, "enemy");
+    ((enemy_t *)tbl_sel(&T[0].t))->hp = 99;
+    undo_changed();
+    if (redo_can()) { puts("FAIL: redo survived a new edit"); bad = 1; }
+
+    /* the history is bounded and never runs away */
+    for (int i = 0; i < UNDO_DEPTH * 3; i++) {
+        undo_stroke_begin("paint");
+        world_paint(m, 2, i % m->w, (i / m->w) % m->h, i % 8, 0);
+        undo_stroke_end();
+    }
+    int steps = 0;
+    while (undo_can() && steps < UNDO_DEPTH * 4) { undo_do(); steps++; }
+    if (steps > UNDO_DEPTH) { printf("FAIL: history grew to %d steps\n", steps); bad = 1; }
+
+    if (!bad) printf("ok: strokes, fills, fields, adds and deletes all undo and redo (depth %d)\n", UNDO_DEPTH);
+    return bad;
+}
+
 /* ------------------------------------------------------------------ main */
 
 int main(int argc, char **argv)
@@ -404,6 +500,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
+        else if (!strcmp(argv[i], "--check-undo")) return check_undo();
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
@@ -429,6 +526,7 @@ int main(int argc, char **argv)
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
     brand_init(r, win);
+    undo_init();
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (int i = 0; i < nimport; i++) {
         int sh = sheet_import(import_me[i], r);
@@ -466,6 +564,14 @@ int main(int argc, char **argv)
         ui_begin(ww, wh);
 
         if (!ui_want_text()) {
+            if (ui_ctrl() && ui_key(SDL_SCANCODE_Z)) {
+                if (ui_shift()) { if (redo_can()) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); } else snprintf(status, sizeof status, "Nothing to redo"); }
+                else            { if (undo_can()) { snprintf(status, sizeof status, "Undid %s", undo_label()); undo_do();  } else snprintf(status, sizeof status, "Nothing to undo"); }
+            }
+            if (ui_ctrl() && ui_key(SDL_SCANCODE_Y)) {
+                if (redo_can()) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); }
+                else snprintf(status, sizeof status, "Nothing to redo");
+            }
             if (ui_ctrl() && ui_key(SDL_SCANCODE_S)) {
                 { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
             }
@@ -476,7 +582,7 @@ int main(int argc, char **argv)
         /* ---- top bar: the tabs ----
          * Thirteen tabs plus the buttons will not fit on a narrow window, so they wrap onto a second
          * row and the bar grows, rather than sliding under the save button. */
-        int right_edge = ww - 210;                     /* save, reload and the mark live past here */
+        int right_edge = ww - 352;                     /* save, reload and the mark live past here */
         int tw[NTAB], rowof[NTAB], tabx[NTAB];
         int x = 8, rows = 1;
         for (int i = 0; i < NTAB; i++) {
@@ -497,6 +603,17 @@ int main(int argc, char **argv)
             if (ui_click(tab)) cur = i;
         }
         {
+            ui_rect un = ui_r(ww - 338, 5, 64, 28), rd = ui_r(ww - 270, 5, 64, 28);
+            int uc = undo_can(), rc = redo_can();
+            ui_line_rect(un, uc ? UI_MINT : UI_EDGE);
+            ui_draw_text_c(un, "undo", uc ? (ui_hover(un) ? UI_PALE : UI_MINT) : UI_EDGE);
+            ui_line_rect(rd, rc ? UI_MINT : UI_EDGE);
+            ui_draw_text_c(rd, "redo", rc ? (ui_hover(rd) ? UI_PALE : UI_MINT) : UI_EDGE);
+            if (uc && ui_hover(un)) ui_tip_at(un.x, un.y + 30, undo_label());
+            if (rc && ui_hover(rd)) ui_tip_at(rd.x, rd.y + 30, redo_label());
+            if (uc && ui_click(un)) { snprintf(status, sizeof status, "Undid %s", undo_label()); undo_do(); }
+            if (rc && ui_click(rd)) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); }
+
             ui_rect sv = ui_r(ww - 196, 5, 68, 28), ld = ui_r(ww - 122, 5, 68, 28);
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);
@@ -511,6 +628,7 @@ int main(int argc, char **argv)
         else if (cur == 1) tab_tileset(area, r);
         else if (cur == 2) tab_map(area, r);
         else if (cur == 3) {
+            undo_watch(&GAME, "a game rule");
             ui_panel(ui_r(area.x, area.y, area.w, area.h), "THE RULES OF YOUR GAME");
             {
                 ui_rect in = ui_panel_rect();
@@ -524,7 +642,8 @@ int main(int argc, char **argv)
         }
         else {
             int d = cur - FIRST_DATA;
-            tbl_list_panel(&T[d].t, ui_r(10, top, 300, bot - top));
+            undo_watch(&T[d].t, T[d].s->one);
+            if (tbl_list_panel(&T[d].t, ui_r(10, top, 300, bot - top))) { }
             char title[96];
             snprintf(title, sizeof title, "%s  -  %s", T[d].s->title,
                      T[d].t.n ? tbl_name(&T[d].t, T[d].t.sel) : "nothing yet");
@@ -548,7 +667,7 @@ int main(int argc, char **argv)
         ui_hline(0, wh - 26, ww, UI_EDGE);
         ui_draw_text(12, wh - 20, status, UI_MINT_DIM);
         {
-            const char *hint = "1-8 switch tabs   ctrl+S saves   drag a number or click to type it";
+            const char *hint = "ctrl+Z undo   ctrl+shift+Z redo   ctrl+S save   drag a number or click to type it";
             ui_draw_text(ww - ui_text_w(hint) - 12, wh - 20, hint, UI_MINT_DIM);
         }
 
@@ -556,6 +675,8 @@ int main(int argc, char **argv)
         pal_pick_draw(r, ww, wh);
         brand_corner(r, ww);
         brand_splash(r, ww, wh);
+
+        undo_changed();
 
         ui_end();
         SDL_RenderPresent(r);

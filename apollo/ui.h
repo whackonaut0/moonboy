@@ -58,6 +58,7 @@ int  ui_dropdown(const char *label, int *v, const char *const *opts, int n);
 int  ui_list(const char *id, const char *const *items, int n, int *sel, int h);
 void ui_help(const char *txt);         /* a "?" chip; hover shows txt */
 void ui_tip(const char *txt);          /* tooltip for the cell just drawn */
+void ui_tip_at(int x, int y, const char *txt);
 
 /* ---- canvas: map, tileset and sprite surfaces ----
  * Gives back the screen rect and keeps pan and zoom. ui_canvas_cell converts the mouse into cell
