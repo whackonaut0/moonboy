@@ -8,16 +8,21 @@ void mbfw_pal565(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t out[MB_NUM_COLORS
     }
 }
 
-void mbfw_expand_rows(const uint8_t *idx, int src_row0, int src_rows, const uint16_t pal[MB_NUM_COLORS], uint16_t *dst)
+/* A cart that draws at the panel's own size goes out one pixel for one. A cart that chose 160 x 120 is
+ * doubled here, which is where the old unconditional 2x used to live. */
+void mbfw_expand_rows(const uint8_t *idx, int src_w, int src_row0, int src_rows,
+                      const uint16_t pal[MB_NUM_COLORS], uint16_t *dst)
 {
+    int zoom = (src_w >= MBFW_PANEL_W) ? 1 : 2;
     for (int r = 0; r < src_rows; r++) {
-        const uint8_t *src = idx + (src_row0 + r) * MB_SCREEN_W;
-        uint16_t *d0 = dst + (r * 2) * MBFW_PANEL_W;
-        uint16_t *d1 = d0 + MBFW_PANEL_W;
-        for (int x = 0; x < MB_SCREEN_W; x++) {
+        const uint8_t *src = idx + (size_t)(src_row0 + r) * src_w;
+        uint16_t *d0 = dst + (size_t)(r * zoom) * MBFW_PANEL_W;
+        for (int x = 0; x < src_w; x++) {
             uint16_t c = pal[src[x] < MB_NUM_COLORS ? src[x] : 0];
-            d0[x * 2] = c; d0[x * 2 + 1] = c;
-            d1[x * 2] = c; d1[x * 2 + 1] = c;
+            if (zoom == 1) d0[x] = c;
+            else { uint16_t *d1 = d0 + MBFW_PANEL_W;
+                   d0[x * 2] = c; d0[x * 2 + 1] = c;
+                   d1[x * 2] = c; d1[x * 2 + 1] = c; }
         }
     }
 }
@@ -32,17 +37,21 @@ void mbfw_anaglyph_luts(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t lut_left[M
     }
 }
 
-void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_row0, int src_rows,
+void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_w, int src_row0, int src_rows,
                                const uint16_t lut_left[MB_NUM_COLORS], const uint16_t lut_right[MB_NUM_COLORS], uint16_t *dst)
 {
+    int zoom = (src_w >= MBFW_PANEL_W) ? 1 : 2;
     for (int r = 0; r < src_rows; r++) {
-        const uint8_t *sl = left + (src_row0 + r) * MB_SCREEN_W, *sr = right + (src_row0 + r) * MB_SCREEN_W;
-        uint16_t *d0 = dst + (r * 2) * MBFW_PANEL_W;
-        uint16_t *d1 = d0 + MBFW_PANEL_W;
-        for (int x = 0; x < MB_SCREEN_W; x++) {
-            uint16_t c = (uint16_t)(lut_left[sl[x] < MB_NUM_COLORS ? sl[x] : 0] | lut_right[sr[x] < MB_NUM_COLORS ? sr[x] : 0]);
-            d0[x * 2] = c; d0[x * 2 + 1] = c;
-            d1[x * 2] = c; d1[x * 2 + 1] = c;
+        const uint8_t *sl = left  + (size_t)(src_row0 + r) * src_w;
+        const uint8_t *sr = right + (size_t)(src_row0 + r) * src_w;
+        uint16_t *d0 = dst + (size_t)(r * zoom) * MBFW_PANEL_W;
+        for (int x = 0; x < src_w; x++) {
+            uint16_t c = (uint16_t)(lut_left[sl[x] < MB_NUM_COLORS ? sl[x] : 0] |
+                                    lut_right[sr[x] < MB_NUM_COLORS ? sr[x] : 0]);
+            if (zoom == 1) d0[x] = c;
+            else { uint16_t *d1 = d0 + MBFW_PANEL_W;
+                   d0[x * 2] = c; d0[x * 2 + 1] = c;
+                   d1[x * 2] = c; d1[x * 2 + 1] = c; }
         }
     }
 }

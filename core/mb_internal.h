@@ -51,8 +51,11 @@ struct mb {
     mb_file_t files[MB_CART_MAX_FILES]; int nfiles;
     uint32_t included;            /* bitmask of files already include()d */
 
-    uint8_t fb[MB_SCREEN_W * MB_SCREEN_H];        /* colour ids; the left eye when 3D is on */
-    uint8_t fbr[MB_SCREEN_W * MB_SCREEN_H];       /* right eye, only drawn while the 3D setting is on */
+    /* The framebuffers are sized for the screen this cart asked for, so a 160 x 120 cart really does
+     * cost a quarter of the memory of a 320 x 240 one rather than merely drawing smaller. */
+    int sw, sh;                                   /* the active screen, in pixels */
+    uint8_t *fb;                                  /* sw*sh colour ids; the left eye when 3D is on */
+    uint8_t *fbr;                                 /* right eye, only allocated while the 3D mode is on */
     uint8_t sheet[MB_SHEET_W * MB_SHEET_H];       /* 0 = transparent, 1..5 = shade */
     uint8_t flags[MB_NUM_SPRITES];
     uint8_t map[MB_MAP_CELLS];                    /* tile number, 0 = empty */

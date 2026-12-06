@@ -7,8 +7,13 @@
 
 /* ---- video ---------------------------------------------------------- */
 /* 160x120 is exactly half of the board's 320x240 panel (2x integer scale). PROPOSED. */
-#define MB_SCREEN_W         160
-#define MB_SCREEN_H         120
+/* The panel is 320 x 240. A cart says in meta.txt which of these it draws at ("screen: 320x240" or
+ * "screen: 160x120"); 320 x 240 is the default. A 160 x 120 cart is doubled on the way to the glass and
+ * hands the memory it saves back to its Lua heap. These two are the largest and the smallest allowed. */
+#define MB_SCREEN_W         320       /* the default, and the largest */
+#define MB_SCREEN_H         240
+#define MB_SCREEN_W_SMALL   160
+#define MB_SCREEN_H_SMALL   120
 /* Colour model: the console has exactly MB_NUM_PALETTES fixed palettes of MB_PAL_COLORS colours (plus transparency).
  * Whatever is on screen is drawn with one of them; games cannot define colours. A "colour id" is palette * 5 + (shade - 1),
  * so the framebuffer holds 0..224. Shade 1 is the darkest colour of a palette, shade 5 the lightest (two palettes keep their artist's own order). */
@@ -67,6 +72,8 @@
 /* ---- Lua sandbox limits (PROPOSED, to be measured on real hardware) -- */
 #ifndef MB_LUA_MEM_LIMIT
 #define MB_LUA_MEM_LIMIT    (192 * 1024)       /* bytes the Lua heap may use */
+#define MB_LUA_MEM_LIMIT_3D (128 * 1024)       /* when a cart asks for 320x240 AND the 3D mode, two
+                                                * framebuffers cost 150 KB and the heap has to give way */
 #endif
 #ifndef MB_LUA_INSTR_LIMIT
 #define MB_LUA_INSTR_LIMIT  5000000            /* VM instructions per callback: runaway-loop guard, not a speed model */

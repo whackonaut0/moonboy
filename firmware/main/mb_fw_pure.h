@@ -21,14 +21,14 @@ void mbfw_pal565(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t out[MB_NUM_COLORS
 
 /* Expand src_rows rows of the 160-wide framebuffer of colour ids (starting at src_row0) to 2x size.
  * dst receives (src_rows * 2) rows of 320 pixels. An id outside 0..MB_NUM_COLORS-1 is drawn as colour 0 (never read past the table). */
-void mbfw_expand_rows(const uint8_t *idx, int src_row0, int src_rows, const uint16_t pal[MB_NUM_COLORS], uint16_t *dst);
+void mbfw_expand_rows(const uint8_t *idx, int src_w, int src_row0, int src_rows, const uint16_t pal[MB_NUM_COLORS], uint16_t *dst);
 
 /* 3D (anaglyph) output. The red channel of a pixel comes from the LEFT image (as the brightness of its colour, mb_anaglyph_red) and
  * green and blue from the RIGHT image, exactly like mb_anaglyph_rgb() in the core. Two tables make that one OR per pixel:
  * lut_left[id] holds the red bits, lut_right[id] the green and blue bits (already byte-swapped when swap_bytes is non-zero;
  * swapping the bytes of an OR equals the OR of the swapped parts). */
 void mbfw_anaglyph_luts(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t lut_left[MB_NUM_COLORS], uint16_t lut_right[MB_NUM_COLORS], int swap_bytes);
-void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_row0, int src_rows,
+void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_w, int src_row0, int src_rows,
                                const uint16_t lut_left[MB_NUM_COLORS], const uint16_t lut_right[MB_NUM_COLORS], uint16_t *dst);
 
 /* Button expander: two bytes read from MCP23017 GPIOA, GPIOB. A pressed button pulls its pin to GND (bit = 0).

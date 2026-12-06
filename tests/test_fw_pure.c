@@ -30,31 +30,48 @@ int main(void)
     CHECK(pswp[4] == 0x1F00);
     for (int i = 0; i < MB_NUM_COLORS; i++) CHECK(pswp[i] == (uint16_t)((p565[i] >> 8) | (p565[i] << 8)));
 
-    /* 2x expansion: build a recognisable framebuffer, expand 10 source rows starting at row 30 */
+    /* Expansion, both ways. A cart that draws at the panel's own width goes out one pixel for one; a
+     * cart that chose 160 x 120 is doubled. Both paths must land on the same panel. */
     static uint8_t fb[MB_SCREEN_W * MB_SCREEN_H];
-    /* every one of the 225 colour ids appears, and the table gives each a different value */
     for (int i = 6; i < MB_NUM_COLORS; i++) { pal[i][0] = (uint8_t)(i * 3); pal[i][1] = (uint8_t)(255 - i * 2); pal[i][2] = (uint8_t)(i * 7); }
     mbfw_pal565(pal, p565, 0);
-    for (int y = 0; y < MB_SCREEN_H; y++) for (int x = 0; x < MB_SCREEN_W; x++) fb[y * MB_SCREEN_W + x] = (uint8_t)((x + y * 3) % MB_NUM_COLORS);
     static uint16_t dst[MBFW_PANEL_W * 20];
+
+    /* small screen: ten source rows become twenty panel rows, every pixel doubled */
+    for (int y = 0; y < MB_SCREEN_H_SMALL; y++)
+        for (int x = 0; x < MB_SCREEN_W_SMALL; x++)
+            fb[y * MB_SCREEN_W_SMALL + x] = (uint8_t)((x + y * 3) % MB_NUM_COLORS);
     memset(dst, 0xAA, sizeof dst);
-    mbfw_expand_rows(fb, 30, 10, p565, dst);
+    mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 30, 10, p565, dst);
     int bad = 0;
-    for (int py = 0; py < 20; py++) for (int px = 0; px < MBFW_PANEL_W; px++) {
-        int sy = 30 + py / 2, sx = px / 2;
-        if (dst[py * MBFW_PANEL_W + px] != p565[fb[sy * MB_SCREEN_W + sx]]) bad++;
-    }
+    for (int py = 0; py < 20; py++)
+        for (int px = 0; px < MBFW_PANEL_W; px++) {
+            int sy = 30 + py / 2, sx = px / 2;
+            if (dst[py * MBFW_PANEL_W + px] != p565[fb[sy * MB_SCREEN_W_SMALL + sx]]) bad++;
+        }
     CHECK(bad == 0);
-    /* corners of the strip */
-    CHECK(dst[0] == p565[fb[30 * MB_SCREEN_W]]);
-    CHECK(dst[MBFW_PANEL_W * 20 - 1] == p565[fb[39 * MB_SCREEN_W + MB_SCREEN_W - 1]]);
+    CHECK(dst[0] == p565[fb[30 * MB_SCREEN_W_SMALL]]);
+    CHECK(dst[MBFW_PANEL_W * 20 - 1] == p565[fb[39 * MB_SCREEN_W_SMALL + MB_SCREEN_W_SMALL - 1]]);
+
+    /* full screen: twenty source rows become twenty panel rows, one for one */
+    for (int y = 0; y < MB_SCREEN_H; y++)
+        for (int x = 0; x < MB_SCREEN_W; x++)
+            fb[y * MB_SCREEN_W + x] = (uint8_t)((x * 2 + y) % MB_NUM_COLORS);
+    memset(dst, 0xAA, sizeof dst);
+    mbfw_expand_rows(fb, MB_SCREEN_W, 30, 20, p565, dst);
+    int bad1 = 0;
+    for (int py = 0; py < 20; py++)
+        for (int px = 0; px < MBFW_PANEL_W; px++)
+            if (dst[py * MBFW_PANEL_W + px] != p565[fb[(30 + py) * MB_SCREEN_W + px]]) bad1++;
+    CHECK(bad1 == 0);
+
     CHECK(p565[224] != p565[15] && p565[47] != p565[31]);   /* the table really has distinct entries */
     /* Ids 0..229 are real colours: 0..224 the 45 fixed palettes, 225..229 the live palette the system cart
      * re-tints for the splash logo. An id past the table is drawn as colour 0 and never reads past it. */
     CHECK(MB_NUM_COLORS == (MB_NUM_PALETTES + 1) * MB_PAL_COLORS);
-    fb[0] = MB_NUM_COLORS - 1; mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[MB_NUM_COLORS - 1]);
-    fb[0] = MB_NUM_COLORS;     mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
-    fb[0] = 0xFF;              mbfw_expand_rows(fb, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
+    fb[0] = MB_NUM_COLORS - 1; mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[MB_NUM_COLORS - 1]);
+    fb[0] = MB_NUM_COLORS;     mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
+    fb[0] = 0xFF;              mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
 
     /* 3D: the two lookup tables reproduce the core's mix (red from the left image, green and blue from the right) in RGB565 */
     {
@@ -64,11 +81,11 @@ int main(void)
         static uint8_t fl[MB_SCREEN_W * MB_SCREEN_H], fr[MB_SCREEN_W * MB_SCREEN_H];
         for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) { fl[i] = (uint8_t)(i % MB_NUM_COLORS); fr[i] = (uint8_t)((i * 7 + 3) % MB_NUM_COLORS); }
         static uint16_t a[MBFW_PANEL_W * 8], asw[MBFW_PANEL_W * 8];
-        mbfw_expand_rows_anaglyph(fl, fr, 20, 4, ll, lr, a);
-        mbfw_expand_rows_anaglyph(fl, fr, 20, 4, llsw, lrsw, asw);
+        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 20, 4, ll, lr, a);
+        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 20, 4, llsw, lrsw, asw);
         int badm = 0, badsw = 0;
         for (int py = 0; py < 8; py++) for (int pxx = 0; pxx < MBFW_PANEL_W; pxx++) {
-            int sidx = (20 + py / 2) * MB_SCREEN_W + pxx / 2;
+            int sidx = (20 + py / 2) * MB_SCREEN_W_SMALL + pxx / 2;
             uint8_t o[3]; mb_anaglyph_rgb(lib[fl[sidx]], lib[fr[sidx]], o);
             uint16_t want = (uint16_t)(((o[0] >> 3) << 11) | ((o[1] >> 2) << 5) | (o[2] >> 3));
             if (a[py * MBFW_PANEL_W + pxx] != want) badm++;
@@ -77,7 +94,7 @@ int main(void)
         CHECK(badm == 0); CHECK(badsw == 0);
         /* ids outside the table fall back to colour 0 in both eyes and never read past the tables */
         fl[0] = MB_NUM_COLORS; fr[0] = 255;
-        mbfw_expand_rows_anaglyph(fl, fr, 0, 1, ll, lr, a);
+        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 0, 1, ll, lr, a);
         CHECK(a[0] == (uint16_t)(ll[0] | lr[0]));
     }
 

@@ -7,7 +7,7 @@
 void mb_gfx_reset(mb_t *mb)
 {
     mb->cam_x = mb->cam_y = 0;
-    mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = MB_SCREEN_W; mb->clip_y1 = MB_SCREEN_H;
+    mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = mb->sw; mb->clip_y1 = mb->sh;
     mb->cur_pal = 0;
     mb->pen = MB_PAL_COLORS;                 /* the lightest shade */
     mb->cur_font = 0;                        /* every cart starts on font 0 */
@@ -23,10 +23,13 @@ void mb_anaglyph_rgb(const uint8_t l[3], const uint8_t r[3], uint8_t out[3])
     out[0] = (uint8_t)mb_anaglyph_red(l); out[1] = r[1]; out[2] = r[2];
 }
 
+/* The right eye only exists for a cart that asked for the 3D mode in its meta.txt, because the second
+ * framebuffer is 75 KB at 320 x 240 and is paid for out of the Lua heap. Turning 3D on for a cart that
+ * did not ask is quietly ignored rather than drawing into a buffer that is not there. */
 void mb_set_stereo(mb_t *mb, int on)
 {
-    bool b = on != 0;
-    if (b && !mb->stereo) memcpy(mb->fbr, mb->fb, sizeof mb->fbr);   /* a cart that does not redraw everything still shows a sane image */
+    bool b = on != 0 && mb->fbr != NULL;
+    if (b && !mb->stereo) memcpy(mb->fbr, mb->fb, (size_t)mb->sw * mb->sh);   /* a cart that does not redraw everything still shows a sane image */
     mb->stereo = b;
 }
 int mb_stereo(const mb_t *mb) { return mb->stereo; }
@@ -36,7 +39,7 @@ int mb_stereo_active(const mb_t *mb) { return mb->stereo && mb->depth_used; }
 static inline void plot(const mb_t *mb, uint8_t *buf, int x, int y, int c)
 {
     if (x < mb->clip_x0 || x >= mb->clip_x1 || y < mb->clip_y0 || y >= mb->clip_y1) return;
-    buf[y * MB_SCREEN_W + x] = (uint8_t)c;
+    buf[y * mb->sw + x] = (uint8_t)c;
 }
 
 static inline void put(mb_t *mb, int x, int y, int c)
@@ -44,7 +47,7 @@ static inline void put(mb_t *mb, int x, int y, int c)
     x -= mb->cam_x; y -= mb->cam_y;
     if (!mb->stereo) { plot(mb, mb->fb, x, y, c); return; }
     plot(mb, mb->fb, x + mb->depth, y, c);
-    plot(mb, mb->fbr, x - mb->depth, y, c);
+    if (mb->fbr) plot(mb, mb->fbr, x - mb->depth, y, c);
 }
 
 static inline void span(const mb_t *mb, uint8_t *buf, int x0, int x1, int y, int c)
@@ -53,7 +56,7 @@ static inline void span(const mb_t *mb, uint8_t *buf, int x0, int x1, int y, int
     if (x0 < mb->clip_x0) x0 = mb->clip_x0;
     if (x1 >= mb->clip_x1) x1 = mb->clip_x1 - 1;
     if (x0 > x1) return;
-    memset(&buf[y * MB_SCREEN_W + x0], c, (size_t)(x1 - x0 + 1));
+    memset(&buf[y * mb->sw + x0], c, (size_t)(x1 - x0 + 1));
 }
 
 static inline void hspan(mb_t *mb, int x0, int x1, int y, int c)
@@ -62,14 +65,14 @@ static inline void hspan(mb_t *mb, int x0, int x1, int y, int c)
     if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
     if (!mb->stereo) { span(mb, mb->fb, x0, x1, y, c); return; }
     span(mb, mb->fb, x0 + mb->depth, x1 + mb->depth, y, c);
-    span(mb, mb->fbr, x0 - mb->depth, x1 - mb->depth, y, c);
+    if (mb->fbr) span(mb, mb->fbr, x0 - mb->depth, x1 - mb->depth, y, c);
 }
 
 void mb_cls(mb_t *mb, int c)
 {
-    memset(mb->fb, c, sizeof mb->fb);
-    if (mb->stereo) memset(mb->fbr, c, sizeof mb->fbr);
-    mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = MB_SCREEN_W; mb->clip_y1 = MB_SCREEN_H;
+    memset(mb->fb, c, (size_t)mb->sw * mb->sh);
+    if (mb->stereo && mb->fbr) memset(mb->fbr, c, (size_t)mb->sw * mb->sh);
+    mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = mb->sw; mb->clip_y1 = mb->sh;
 }
 
 void mb_pset(mb_t *mb, int x, int y, int c) { put(mb, x, y, c); }
@@ -78,8 +81,8 @@ int mb_pget(const mb_t *mb, int x, int y)
 {
     x -= mb->cam_x; y -= mb->cam_y;
     if (mb->stereo) x += mb->depth;                  /* so that pget finds what pset drew, also with 3D on */
-    if (x < 0 || x >= MB_SCREEN_W || y < 0 || y >= MB_SCREEN_H) return -1;
-    return mb->fb[y * MB_SCREEN_W + x];
+    if (x < 0 || x >= mb->sw || y < 0 || y >= mb->sh) return -1;
+    return mb->fb[y * mb->sw + x];
 }
 
 void mb_line(mb_t *mb, int x0, int y0, int x1, int y1, int c)
@@ -257,9 +260,9 @@ void mb_draw_error_screen(mb_t *mb)
     mb_gfx_reset(mb);
     const int ui = MB_UI_PALETTE * MB_PAL_COLORS - 1;  /* colour id = ui + shade */
     mb_cls(mb, ui + 1);
-    mb_rectfill(mb, 0, 0, MB_SCREEN_W - 1, 10, ui + 4);
+    mb_rectfill(mb, 0, 0, mb->sw - 1, 10, ui + 4);
     mb_text(mb, "CART ERROR", 3, 2, ui + 5);
-    const int maxw = MB_SCREEN_W - 6, maxrows = 8, top = 14;
+    const int maxw = mb->sw - 6, maxrows = 8, top = 14;
     char line[96];
     const char *p = mb->err;
     int row = 0;
@@ -281,7 +284,7 @@ void mb_draw_error_screen(mb_t *mb)
         if (*p == '\n' || *p == ' ') p++;
     }
     if (*p) mb_text(mb, "...", 3, top + row * mb_font_lineheight(), ui + 4);
-    mb_text(mb, "A: RESTART CART", 3, MB_SCREEN_H - 10, ui + 4);
+    mb_text(mb, "A: RESTART CART", 3, mb->sh - 10, ui + 4);
     mb->stereo = st;
-    if (st) memcpy(mb->fbr, mb->fb, sizeof mb->fbr);
+    if (st && mb->fbr) memcpy(mb->fbr, mb->fb, (size_t)mb->sw * mb->sh);
 }

@@ -227,13 +227,13 @@ static int f_camera(lua_State *L) { mb_t *mb = getmb(L); mb->cam_x = oi(L, 1, 0)
 static int f_clip(lua_State *L)
 {
     mb_t *mb = getmb(L);
-    if (lua_isnoneornil(L, 1)) { mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = MB_SCREEN_W; mb->clip_y1 = MB_SCREEN_H; return 0; }
+    if (lua_isnoneornil(L, 1)) { mb->clip_x0 = 0; mb->clip_y0 = 0; mb->clip_x1 = mb->sw; mb->clip_y1 = mb->sh; return 0; }
     int x = ai(L, 1), y = ai(L, 2), w = ai(L, 3), h = ai(L, 4);
     int x1 = x + w, y1 = y + h;
     if (x < 0) { x = 0; }
     if (y < 0) { y = 0; }
-    if (x1 > MB_SCREEN_W) { x1 = MB_SCREEN_W; }
-    if (y1 > MB_SCREEN_H) { y1 = MB_SCREEN_H; }
+    if (x1 > mb->sw) { x1 = mb->sw; }
+    if (y1 > mb->sh) { y1 = mb->sh; }
     if (x1 < x) { x1 = x; }
     if (y1 < y) { y1 = y; }
     mb->clip_x0 = x; mb->clip_y0 = y; mb->clip_x1 = x1; mb->clip_y1 = y1;
@@ -596,7 +596,7 @@ static const luaL_Reg api[] = {
 static const struct { const char *name; int v; } consts[] = {
     {"LEFT", MB_LEFT}, {"RIGHT", MB_RIGHT}, {"UP", MB_UP}, {"DOWN", MB_DOWN},
     {"A", MB_A}, {"B", MB_B}, {"X", MB_X}, {"Y", MB_Y}, {"START", MB_START},
-    {"SCREEN_W", MB_SCREEN_W}, {"SCREEN_H", MB_SCREEN_H}, {"PALETTES", MB_NUM_PALETTES}, {"LIVE_PALETTE", MB_LIVE_PALETTE}, {"FONTS", MB_NUM_FONTS},
+    {"PALETTES", MB_NUM_PALETTES}, {"LIVE_PALETTE", MB_LIVE_PALETTE}, {"FONTS", MB_NUM_FONTS},
     {NULL, 0}
 };
 
@@ -621,6 +621,10 @@ static int open_all(lua_State *L)
     lua_pushglobaltable(L);
     luaL_setfuncs(L, api, 0);
     for (int i = 0; consts[i].name; i++) { lua_pushinteger(L, consts[i].v); lua_setfield(L, -2, consts[i].name); }
+    /* These two are the cart's own, not the build's: a cart that asked for 160 x 120 must see 160 x 120
+     * or it cannot find its own edges. */
+    lua_pushinteger(L, getmb(L)->sw); lua_setfield(L, -2, "SCREEN_W");
+    lua_pushinteger(L, getmb(L)->sh); lua_setfield(L, -2, "SCREEN_H");
     static const char *const gone[] = {"pal", "palt", "palset", NULL};
     for (int i = 0; gone[i]; i++) { lua_pushstring(L, gone[i]); lua_pushcclosure(L, f_removed, 1); lua_setfield(L, -2, gone[i]); }
     static const char *const gone_sound[] = {"tone", "note", "duty", NULL};
@@ -669,7 +673,10 @@ static void record_error(mb_t *mb, const char *text)
 
 int mb_lua_start(mb_t *mb, char *err, size_t errsz)
 {
-    mb->mem_used = 0; mb->mem_peak = 0; mb->mem_limit = MB_LUA_MEM_LIMIT;
+    mb->mem_used = 0; mb->mem_peak = 0;
+    /* mem_limit is set when the cart is loaded - two 320 x 240 framebuffers cost it 64 KB - so only
+     * fall back to the full heap when nothing has chosen. */
+    if (!mb->mem_limit) mb->mem_limit = MB_LUA_MEM_LIMIT;
     mb->L = lua_newstate(l_alloc, mb);
     if (!mb->L) { snprintf(err, errsz, "could not create Lua state (out of memory)"); return -1; }
     *(mb_t **)lua_getextraspace(mb->L) = mb;

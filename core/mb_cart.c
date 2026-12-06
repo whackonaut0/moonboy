@@ -84,6 +84,7 @@ static int key_is(const char *k, size_t kl, const char *name)
 int mb_meta_parse_text(const char *text, size_t len, mb_meta_t *out)
 {
     int bad = 0, keyed = 0;
+    out->screen_w = MB_SCREEN_W; out->screen_h = MB_SCREEN_H;   /* the default, unless the cart says */
     char plain[2][64]; int nplain = 0;
     memset(plain, 0, sizeof plain);
     size_t pos = 0;
@@ -102,6 +103,20 @@ int mb_meta_parse_text(const char *text, size_t len, mb_meta_t *out)
             else if (key_is(ln, kl, "author"))      { put_field(out->author, sizeof out->author, v, vl); known = 1; }
             else if (key_is(ln, kl, "version"))     { put_field(out->version, sizeof out->version, v, vl); known = 1; }
             else if (key_is(ln, kl, "description")) { put_field(out->description, sizeof out->description, v, vl); known = 1; }
+            else if (key_is(ln, kl, "screen")) {
+                char sv[16]; put_field(sv, sizeof sv, v, vl);
+                if (!strcmp(sv, "320x240"))      { out->screen_w = MB_SCREEN_W;       out->screen_h = MB_SCREEN_H; }
+                else if (!strcmp(sv, "160x120")) { out->screen_w = MB_SCREEN_W_SMALL; out->screen_h = MB_SCREEN_H_SMALL; }
+                else bad++;
+                known = 1;
+            }
+            else if (key_is(ln, kl, "depth")) {
+                char dv[8]; put_field(dv, sizeof dv, v, vl);
+                if (!strcmp(dv, "on") || !strcmp(dv, "yes") || !strcmp(dv, "1")) out->want_depth = 1;
+                else if (!strcmp(dv, "off") || !strcmp(dv, "no") || !strcmp(dv, "0")) out->want_depth = 0;
+                else bad++;
+                known = 1;
+            }
             else if (key_is(ln, kl, "palette")) {
                 char pv[8]; put_field(pv, sizeof pv, v, vl);
                 int ok = pv[0] != 0, n = 0;

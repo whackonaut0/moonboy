@@ -51,7 +51,14 @@ void  mb_set_touch(mb_t *mb, int down, int x, int y);
 void  mb_tick(mb_t *mb, uint32_t buttons);
 
 /* Results */
-const uint8_t *mb_pixels(const mb_t *mb);                        /* MB_SCREEN_W*MB_SCREEN_H colour ids 0..MB_NUM_COLORS-1 (left eye when 3D is on) */
+/* The screen this cart asked for. A host must read these rather than assume MB_SCREEN_W/H, because a
+ * cart may ask for 160 x 120 and be doubled on the way to the panel. */
+int mb_screen_w(const mb_t *mb);
+int mb_screen_h(const mb_t *mb);
+int mb_set_screen(mb_t *mb, int w, int h, int want_stereo);
+size_t mb_mem_limit(const mb_t *mb);   /* the Lua heap this cart is allowed, which its screen choice decides */
+
+const uint8_t *mb_pixels(const mb_t *mb);                        /* mb_screen_w()*mb_screen_h() colour ids 0..MB_NUM_COLORS-1 (left eye when 3D is on) */
 const uint8_t *mb_pixels_right(const mb_t *mb);                  /* right-eye image; only meaningful while mb_stereo_active() */
 int   mb_fps(const mb_t *mb);                                    /* 30 or 60 */
 int   mb_state(const mb_t *mb);
@@ -93,6 +100,11 @@ typedef struct {
     char title[24], author[24], version[12], description[64], id[32];
     int  has_id;                          /* the cart set "id:"; saves then follow the id and survive repacking */
     uint32_t save_id;                     /* valid when has_id; otherwise saves are keyed by the hash of the whole cart */
+    /* The screen and the 3D mode this cart asked for ("screen: 320x240" / "screen: 160x120",
+     * "depth: on"). 320 x 240 is the default; a 160 x 120 cart is doubled on the way to the panel and
+     * gets the memory it saves back as Lua heap. */
+    int  screen_w, screen_h;
+    int  want_depth;
     int  has_icon;
     int  icon_pal;                        /* palette 0..MB_NUM_PALETTES-1 the icon is drawn with (meta.txt "palette:"), default 0 */
     uint8_t icon[MB_ICON_W * MB_ICON_H / 2];   /* 4 bits per pixel, high nibble first: 0 = see-through, 1..5 = shade of icon_pal */

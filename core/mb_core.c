@@ -6,21 +6,48 @@
 
 int mb_lua_run_main(mb_t *mb);
 
+/* The framebuffers are allocated, not declared, because their size is the cart's decision. Until a cart
+ * is loaded the console is at the default 320 x 240 so the host has something real to show. */
+int mb_set_screen(mb_t *mb, int w, int h, int want_stereo)
+{
+    if (!mb) return 0;
+    int small = (w == MB_SCREEN_W_SMALL && h == MB_SCREEN_H_SMALL);
+    if (!small && (w != MB_SCREEN_W || h != MB_SCREEN_H)) return 0;
+
+    size_t n = (size_t)w * h;
+    uint8_t *a = calloc(n, 1);
+    uint8_t *b = want_stereo ? calloc(n, 1) : NULL;
+    if (!a || (want_stereo && !b)) { free(a); free(b); return 0; }
+
+    free(mb->fb); free(mb->fbr);
+    mb->fb = a; mb->fbr = b;
+    mb->sw = w; mb->sh = h;
+    mb_gfx_reset(mb);
+    return 1;
+}
+
 mb_t *mb_new(const mb_host_t *host)
 {
     mb_t *mb = calloc(1, sizeof *mb);
     if (!mb) return NULL;
     if (host) mb->host = *host;
     mb->fps = MB_FPS_DEFAULT;
-    mb_gfx_reset(mb);
+    if (!mb_set_screen(mb, MB_SCREEN_W, MB_SCREEN_H, 1)) { free(mb); return NULL; }
+    mb->mem_limit = 0;      /* decided when a cart is loaded */
     mb_audio_reset(mb);
     return mb;
 }
+
+size_t mb_mem_limit(const mb_t *mb) { return mb ? mb->mem_limit : 0; }
+int mb_screen_w(const mb_t *mb) { return mb ? mb->sw : MB_SCREEN_W; }
+int mb_screen_h(const mb_t *mb) { return mb ? mb->sh : MB_SCREEN_H; }
 
 void mb_free(mb_t *mb)
 {
     if (!mb) return;
     mb_lua_stop(mb);
+    free(mb->fb);
+    free(mb->fbr);
     free(mb);
 }
 
@@ -55,8 +82,8 @@ void mb_reset(mb_t *mb)
     if (mb->host.audio_lock) mb->host.audio_lock(mb->host.user);
     mb_audio_reset(mb);
     if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
-    memset(mb->fb, 0, sizeof mb->fb);
-    memset(mb->fbr, 0, sizeof mb->fbr);
+    memset(mb->fb, 0, (size_t)mb->sw * mb->sh);
+    if (mb->fbr) memset(mb->fbr, 0, (size_t)mb->sw * mb->sh);
     memset(mb->sheet, 0, sizeof mb->sheet);
     memset(mb->map, 0, sizeof mb->map);
     memset(mb->mappal, 0, sizeof mb->mappal);
@@ -130,6 +157,22 @@ int mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t er
     mb->cart = blob; mb->cart_len = len;
     if (mb_cart_parse(mb, err, errsz) != 0) { mb->cart = NULL; mb->cart_len = 0; mb->nfiles = 0; return -1; }
     mb->cart_id = mb_hash32(blob, len);
+    /* The cart chooses its screen and whether it wants the 3D mode, and the heap it may use follows:
+     * two 320 x 240 framebuffers cost 150 KB, which 192 KB of Lua on top of will not fit in 512 KB. */
+    { mb_meta_t *m = malloc(sizeof *m);
+      if (m && mb_cart_meta_blob(blob, len, m) == 0) {
+          int w = m->screen_w ? m->screen_w : MB_SCREEN_W;
+          int h = m->screen_h ? m->screen_h : MB_SCREEN_H;
+          int big = (w == MB_SCREEN_W);
+          if (!mb_set_screen(mb, w, h, m->want_depth)) {
+              free(m);
+              set_error(mb, "not enough memory for the screen this cart asked for");
+              return -1;
+          }
+          mb->mem_limit = (big && m->want_depth) ? MB_LUA_MEM_LIMIT_3D : MB_LUA_MEM_LIMIT;
+      }
+      free(m); }
+
     { mb_meta_t *m = malloc(sizeof *m);                        /* saves follow the cart's id when it has one */
       mb->save_id = mb->cart_id;
       if (m) { if (mb_cart_meta_blob(blob, len, m) == 0 && m->has_id) mb->save_id = m->save_id; free(m); } }
@@ -146,9 +189,9 @@ void mb_set_touch(mb_t *mb, int down, int x, int y)
 {
     mb->t_in_down = down != 0;
     if (x < 0) x = 0;
-    if (x > MB_SCREEN_W - 1) x = MB_SCREEN_W - 1;
+    if (x > mb->sw - 1) x = mb->sw - 1;
     if (y < 0) y = 0;
-    if (y > MB_SCREEN_H - 1) y = MB_SCREEN_H - 1;
+    if (y > mb->sh - 1) y = mb->sh - 1;
     mb->t_in_x = x; mb->t_in_y = y;
 }
 
@@ -164,7 +207,7 @@ void mb_tick(mb_t *mb, uint32_t buttons)
     mb->btn = buttons & ((1u << MB_BTN_COUNT) - 1u);
     mb->btn_pressed = mb->btn & ~mb->btn_prev;
 
-    if (mb->state == MB_STATE_EMPTY) { memset(mb->fb, 0, sizeof mb->fb); return; }
+    if (mb->state == MB_STATE_EMPTY) { memset(mb->fb, 0, (size_t)mb->sw * mb->sh); return; }
     if (mb->state == MB_STATE_ERROR) {
         mb_draw_error_screen(mb);
         flush_leds(mb);
@@ -185,7 +228,7 @@ void mb_tick(mb_t *mb, uint32_t buttons)
 }
 
 const uint8_t *mb_pixels(const mb_t *mb) { return mb->fb; }
-const uint8_t *mb_pixels_right(const mb_t *mb) { return mb->fbr; }
+const uint8_t *mb_pixels_right(const mb_t *mb) { return mb->fbr ? mb->fbr : mb->fb; }
 int mb_fps(const mb_t *mb) { return mb->fps; }
 
 void mb_live_rgb(const mb_t *mb, uint8_t out[MB_PAL_COLORS][3])

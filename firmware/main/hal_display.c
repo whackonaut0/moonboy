@@ -30,6 +30,7 @@ static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_panel_handle_t s_panel;
 static uint16_t *s_buf[2];
 static SemaphoreHandle_t s_free;       /* counts free DMA buffers (2) */
+static int s_src_w = MB_SCREEN_W;
 static uint16_t s_pal[MB_NUM_COLORS];            /* flat picture: colour id -> RGB565 */
 static uint16_t s_lut_l[MB_NUM_COLORS], s_lut_r[MB_NUM_COLORS];   /* 3D picture: red bits from the left image, green+blue from the right */
 static uint8_t  s_lib[MB_NUM_COLORS][3];         /* the library itself, kept so the live palette can be re-patched */
@@ -140,8 +141,11 @@ void hal_display_present(const uint8_t *left, const uint8_t *right)
     for (int strip = 0; strip < MBFW_PANEL_H / STRIP_ROWS; strip++) {
         xSemaphoreTake(s_free, portMAX_DELAY);
         uint16_t *b = s_buf[s_cur];
-        if (right) mbfw_expand_rows_anaglyph(left, right, strip * (STRIP_ROWS / 2), STRIP_ROWS / 2, s_lut_l, s_lut_r, b);
-        else mbfw_expand_rows(left, strip * (STRIP_ROWS / 2), STRIP_ROWS / 2, s_pal, b);
+        /* s_src_w is the width of the cart on screen: the panel's own, or half it for a 160 x 120 cart. */
+        int zoom = (s_src_w >= MBFW_PANEL_W) ? 1 : 2;
+        int rows = STRIP_ROWS / zoom;
+        if (right) mbfw_expand_rows_anaglyph(left, right, s_src_w, strip * rows, rows, s_lut_l, s_lut_r, b);
+        else mbfw_expand_rows(left, s_src_w, strip * rows, rows, s_pal, b);
         esp_lcd_panel_draw_bitmap(s_panel, 0, strip * STRIP_ROWS, MBFW_PANEL_W, (strip + 1) * STRIP_ROWS, b);
         s_cur ^= 1;
     }
@@ -167,3 +171,5 @@ void hal_display_fill(uint16_t c)
         s_cur ^= 1;
     }
 }
+
+void hal_display_set_source_width(int w) { s_src_w = w > 0 ? w : MB_SCREEN_W; }

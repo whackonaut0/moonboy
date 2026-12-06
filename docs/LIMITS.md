@@ -8,8 +8,9 @@ Anything marked **PROPOSED** has not been measured on real hardware, because the
 
 | | Limit | Where it comes from |
 |---|---|---|
-| Logical screen | **160 x 120** pixels | `MB_SCREEN_W/H` |
-| Panel | 320 x 240, each logical pixel drawn 2 x 2 | hardware |
+| Panel | **320 x 240** | hardware |
+| Screen a game draws at | **320 x 240 by default**, or 160 x 120 if the cart says so | `meta.txt` `screen:` |
+| 160 x 120 carts | doubled on the way to the panel, and get their saved memory back as Lua heap | `mb_set_screen` |
 | Palettes | **45**, of **5 colours** each, plus transparency | `MB_NUM_PALETTES`, `MB_PAL_COLORS` |
 | Colour id | `palette * 5 + shade - 1`, so 0..224 | `MB_NUM_COLORS` |
 | Live palette | one more (number 45), system carts only | `MB_LIVE_PALETTE` |
@@ -17,7 +18,7 @@ Anything marked **PROPOSED** has not been measured on real hardware, because the
 | Tile map | **64 x 64 cells** | `MB_MAP_W/H` |
 | Fonts | 8 built in | `MB_NUM_FONTS` |
 | Frame rate | **60** by default, `setfps(30)` available | `MB_FPS_DEFAULT` (PROPOSED on hardware) |
-| 3D depth | -8 to +8 pixels | `MB_DEPTH_MAX` |
+| 3D depth | -8 to +8 pixels; the cart must ask with `depth: on` or there is no second eye | `MB_DEPTH_MAX` |
 
 ### The 256-tile budget, which is the one that bites
 
@@ -60,7 +61,7 @@ patterns is on the order of 25 KB.
 | Cart size, desktop emulator | 512 KB | `MB_CART_MAX_BYTES` |
 | Cart size, loaded from SD | **128 KB** | `CONFIG_MB_CART_MAX_KB` (PROPOSED, 16-512) |
 | Carts built into the firmware | not copied to RAM, not limited by the above | firmware |
-| Lua heap | **192 KB** | `MB_LUA_MEM_LIMIT` |
+| Lua heap | **192 KB**, or **128 KB** for a 320 x 240 cart that also asks for 3D | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_3D` |
 | Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
 | Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
 | Board RAM | 512 KB total, no PSRAM | ESP32-C6 |

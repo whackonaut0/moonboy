@@ -49,6 +49,8 @@ static int h_save_write(void *u, uint32_t id, const uint8_t *buf, int len)
 typedef struct { char name[64]; char path[512]; mb_meta_t meta; int has_meta; } entry_t;
 static entry_t g_entries[96]; static int g_nentries;
 static mb_t *g_mb;
+static int SW(void) { return g_mb ? mb_screen_w(g_mb) : MB_SCREEN_W; }
+static int SH(void) { return g_mb ? mb_screen_h(g_mb) : MB_SCREEN_H; }
 static uint8_t *g_blob; static size_t g_bloblen;
 static char g_cart_path[512]; static int g_cart_is_dir;
 static const char *g_carts_dir;   /* --carts-dir */
@@ -402,7 +404,7 @@ static int touch_on_screen(int w, int h, int show_device, int *gx, int *gy)
         if (!g_touch[i].active) continue;
         float fx = (g_touch[i].x - scr.x) / scr.w, fy = (g_touch[i].y - scr.y) / scr.h;
         if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) continue;
-        *gx = (int)(fx * MB_SCREEN_W); *gy = (int)(fy * MB_SCREEN_H);
+        *gx = (int)(fx * SW()); *gy = (int)(fy * SH());
         return 1;
     }
     return 0;
@@ -446,6 +448,8 @@ static void audio_cb(void *ud, Uint8 *stream, int len)
 }
 
 /* ------------------------------------------------------------------ screen texture + launcher menu */
+/* The buffers are the largest a cart may ask for; SW()/SH() are what THIS cart chose, and every stride,
+ * texture and hash uses those. A 160 x 120 cart really is 160 wide here, not 320 with rubbish beside it. */
 static uint32_t g_argb[MB_SCREEN_W * MB_SCREEN_H];
 
 /* Patch the live palette into a colour table. The 45 fixed palettes never move; the last five entries are the
@@ -466,7 +470,7 @@ static void compose_rgb(uint8_t (*out)[3], int brightness_pct)
     patch_live(g_mb, lib);                              /* the system cart's own five shades, re-tinted per frame */
     const uint8_t *l = mb_pixels(g_mb), *r = mb_pixels_right(g_mb);
     int st = mb_stereo_active(g_mb);
-    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) {
+    for (int i = 0; i < SW() * SH(); i++) {
         uint8_t px[3];
         if (st) mb_anaglyph_rgb(lib[l[i] % MB_NUM_COLORS], lib[r[i] % MB_NUM_COLORS], px);
         else { const uint8_t *c = lib[l[i] % MB_NUM_COLORS]; px[0] = c[0]; px[1] = c[1]; px[2] = c[2]; }
@@ -477,10 +481,10 @@ static void fill_frame(void)
 {
     static uint8_t rgb[MB_SCREEN_W * MB_SCREEN_H][3];
     compose_rgb(rgb, 30 + g_set_brightness * 70 / 100);                 /* the backlight never goes fully dark */
-    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) g_argb[i] = 0xff000000u | (uint32_t)rgb[i][0] << 16 | (uint32_t)rgb[i][1] << 8 | rgb[i][2];
+    for (int i = 0; i < SW() * SH(); i++) g_argb[i] = 0xff000000u | (uint32_t)rgb[i][0] << 16 | (uint32_t)rgb[i][1] << 8 | rgb[i][2];
 }
 
-static void menu_px(int x, int y, uint32_t c) { if (x >= 0 && x < MB_SCREEN_W && y >= 0 && y < MB_SCREEN_H) g_argb[y * MB_SCREEN_W + x] = c; }
+static void menu_px(int x, int y, uint32_t c) { if (x >= 0 && x < SW() && y >= 0 && y < SH()) g_argb[y * SW() + x] = c; }
 static void menu_text(int x, int y, const char *s, uint32_t c)
 {
     for (; *s; s++) {
@@ -500,20 +504,20 @@ static void draw_menu(const char *msg)
     uint32_t fg = 0xff000000u | pal[ui + 5][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
     uint32_t hi = 0xff000000u | pal[ui + 4][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
     uint32_t er = 0xff000000u | pal[ui + 4][0] << 16 | pal[ui + 4][1] << 8 | pal[ui + 4][2];
-    for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) g_argb[i] = bg;
-    for (int y = 0; y < 11; y++) for (int x = 0; x < MB_SCREEN_W; x++) menu_px(x, y, hd);
+    for (int i = 0; i < SW() * SH(); i++) g_argb[i] = bg;
+    for (int y = 0; y < 11; y++) for (int x = 0; x < SW(); x++) menu_px(x, y, hd);
     menu_text(3, 2, "MOONBOY " MB_VERSION_STR, fg);
     if (g_nentries == 0) { menu_text(3, 14, "NO CARTS FOUND", er); menu_text(3, 24, "PUT CART FOLDERS IN", fg); menu_text(3, 34, "A CARTS FOLDER", fg); }
     int rows = 9, first = g_menu_sel >= rows ? g_menu_sel - rows + 1 : 0;
     for (int i = first; i < g_nentries && i < first + rows; i++) {
         int y = 14 + (i - first) * mb_font_lineheight(); char line[64];
-        snprintf(line, sizeof line, "%s", g_entries[i].name); line[fit_chars(line, MB_SCREEN_W - 9 - 3)] = 0;
+        snprintf(line, sizeof line, "%s", g_entries[i].name); line[fit_chars(line, SW() - 9 - 3)] = 0;
         if (i == g_menu_sel) { menu_text(3, y, ">", hi); menu_text(9, y, line, hi); } else menu_text(9, y, line, fg);
     }
-    if (msg && msg[0]) { for (int y = MB_SCREEN_H - 33; y < MB_SCREEN_H - 11; y++) for (int x = 0; x < MB_SCREEN_W; x++) menu_px(x, y, er);
-        char l1[96]; int n1 = fit_chars(msg, MB_SCREEN_W - 6); snprintf(l1, sizeof l1, "%.*s", n1, msg); menu_text(3, MB_SCREEN_H - 31, l1, fg);
-        if (msg[n1]) { snprintf(l1, sizeof l1, "%.*s", fit_chars(msg + n1, MB_SCREEN_W - 6), msg + n1); menu_text(3, MB_SCREEN_H - 21, l1, fg); } }
-    menu_text(3, MB_SCREEN_H - 10, "UP/DOWN  A: PLAY", hi);
+    if (msg && msg[0]) { for (int y = SH() - 33; y < SH() - 11; y++) for (int x = 0; x < SW(); x++) menu_px(x, y, er);
+        char l1[96]; int n1 = fit_chars(msg, SW() - 6); snprintf(l1, sizeof l1, "%.*s", n1, msg); menu_text(3, SH() - 31, l1, fg);
+        if (msg[n1]) { snprintf(l1, sizeof l1, "%.*s", fit_chars(msg + n1, SW() - 6), msg + n1); menu_text(3, SH() - 21, l1, fg); } }
+    menu_text(3, SH() - 10, "UP/DOWN  A: PLAY", hi);
 }
 
 /* ------------------------------------------------------------------ rendering of the device */
@@ -803,8 +807,8 @@ static void write_png_scaled(const char *path, int scale)
 {
     static uint8_t frame[MB_SCREEN_W * MB_SCREEN_H][3];
     compose_rgb(frame, 100);
-    int w = MB_SCREEN_W * scale, h = MB_SCREEN_H * scale; uint8_t *rgb = malloc((size_t)w * h * 3);
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const uint8_t *c = frame[(y / scale) * MB_SCREEN_W + x / scale]; uint8_t *o = rgb + ((size_t)y * w + x) * 3; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; }
+    int w = SW() * scale, h = SH() * scale; uint8_t *rgb = malloc((size_t)w * h * 3);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const uint8_t *c = frame[(y / scale) * SW() + x / scale]; uint8_t *o = rgb + ((size_t)y * w + x) * 3; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; }
     stbi_write_png(path, w, h, 3, rgb, w * 3); free(rgb);
 }
 static void wav_header(FILE *f, uint32_t nsamples)
@@ -823,9 +827,9 @@ static void write_ui_png(const char *path, int scale, int show_device)
     SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     SDL_Renderer *ren = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
     if (!ren) { fprintf(stderr, "ui png: %s\n", SDL_GetError()); return; }
-    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, MB_SCREEN_W, MB_SCREEN_H);
+    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SW(), SH());
     fill_frame();
-    SDL_UpdateTexture(tex, NULL, g_argb, MB_SCREEN_W * 4);
+    SDL_UpdateTexture(tex, NULL, g_argb, SW() * 4);
     render_device(ren, tex, w, h, g_last_held, show_device, 0, 0);
     uint8_t *rgb = malloc((size_t)w * h * 3);
     uint8_t *px = malloc((size_t)w * h * 4);
@@ -854,8 +858,8 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
     if (ui_png) write_ui_png(ui_png, ui_scale, !screen_only);
     printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
            mb_state(g_mb) == MB_STATE_RUNNING ? "running" : mb_state(g_mb) == MB_STATE_ERROR ? "ERROR" : "empty",
-           mb_hash32(mb_pixels(g_mb), MB_SCREEN_W * MB_SCREEN_H), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_cart_id(g_mb));
-    if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), MB_SCREEN_W * MB_SCREEN_H));
+           mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_cart_id(g_mb));
+    if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), (size_t)SW() * SH()));
     if (mb_state(g_mb) == MB_STATE_ERROR) printf("error: %s\n", mb_error(g_mb));
     return mb_state(g_mb) == MB_STATE_ERROR ? 1 : 0;
 }
@@ -990,7 +994,7 @@ int main(int argc, char **argv)
     SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError()); return 2; }
-    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, MB_SCREEN_W, MB_SCREEN_H);
+    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SW(), SH());
     if (fullscreen) { SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP); screen_only = 1; }
 
     SDL_AudioDeviceID adev = 0;
@@ -1092,7 +1096,7 @@ int main(int argc, char **argv)
             }
         }
         if (g_in_menu) draw_menu(msg); else fill_frame();
-        SDL_UpdateTexture(tex, NULL, g_argb, MB_SCREEN_W * 4);
+        SDL_UpdateTexture(tex, NULL, g_argb, SW() * 4);
         render_device(ren, tex, w, h, held, show_device, 0, fps_shown);
         SDL_RenderPresent(ren);
         if (SDL_GetTicks() - fps_t0 >= 1000) { fps_shown = frames_in_sec * 1000.0f / (SDL_GetTicks() - fps_t0); frames_in_sec = 0; fps_t0 = SDL_GetTicks(); }
