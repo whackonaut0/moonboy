@@ -39,6 +39,9 @@ void  mb_free(mb_t *mb);
 
 /* Load and start a packed cartridge (.mbc image). The buffer must stay valid while the cart runs.
  * Returns 0 on success; on failure returns non-zero and writes a message to err. */
+/* The cart is NOT copied. The console reads its tiles, sound records and patterns straight out of
+ * `blob`, which is what keeps a real Moonboy's RAM free, so `blob` must stay alive and unchanged until
+ * after mb_free(). Freeing it first is a use-after-free that often still sounds and looks right. */
 int   mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t errsz);
 /* Restart the loaded cart from scratch. */
 void  mb_reset(mb_t *mb);

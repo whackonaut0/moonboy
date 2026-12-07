@@ -78,6 +78,7 @@ const char *tbl_name(ui_table *t, int i);
 
 /* Tables are registered by kind so F_REF fields can offer their names. */
 void  tbl_register(ui_table *t);
+void  tbl_registry_clear(void);   /* rebuild the registry; call before re-registering */
 ui_table *tbl_find(const char *kind);
 
 /* Draws the list column (add / copy / delete / the list itself). Returns 1 if the selection changed. */

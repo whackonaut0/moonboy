@@ -58,6 +58,7 @@ typedef struct {
 extern world_t W;
 
 void world_init(void);
+void world_free(void);          /* drops every map's layers; world_init calls it for you */
 int  world_tile_count(void);
 int  world_ts(void);                 /* the tile size of the current tileset */
 int  world_has_sheet(void);

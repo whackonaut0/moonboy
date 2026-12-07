@@ -1,0 +1,14 @@
+# Leaks inside libraries we do not own.
+#
+# SDL and the video and audio drivers under it allocate at startup and leave it to process exit to
+# tidy up - that is their design, not a bug we can fix from here. Suppressing them keeps the
+# sanitiser build meaningful: anything it reports after this is ours.
+#
+# Nothing in this file may name a Moonboy source file. If a leak in our code ever needs an entry
+# here, fix the leak instead.
+leak:libSDL2
+leak:libGLX
+leak:libGL
+leak:libEGL
+leak:swrast
+leak:dri

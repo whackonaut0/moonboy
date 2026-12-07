@@ -119,6 +119,10 @@ void steps_write(char *out, int cap, const step_t *s, int n)
 /* ---------------------------------------------------------------- the console, in a box */
 
 static mb_t *au_cart;
+/* mb_load_cart does NOT copy the cart: the console reads its sound records straight out of this buffer,
+ * which is what keeps a real Moonboy's RAM free. So the blob has to outlive the mb_t that reads it.
+ * Freeing it early was a use-after-free on the audio thread, and the sanitiser build caught it. */
+static uint8_t *au_blob;
 static SDL_AudioDeviceID au_dev;
 static SDL_mutex *au_lock;
 static int au_loop;
@@ -152,8 +156,10 @@ void sound_stop(void)
     au_loop = 0;
     SDL_LockMutex(au_lock);
     mb_t *o = au_cart; au_cart = NULL;
+    uint8_t *ob = au_blob; au_blob = NULL;
     SDL_UnlockMutex(au_lock);
     if (o) mb_free(o);
+    free(ob);                       /* only once the cart that was reading it is gone */
 }
 
 void sound_audio_quit(void) { sound_stop(); if (au_dev) SDL_CloseAudioDevice(au_dev); }
@@ -188,12 +194,13 @@ static void play_text(const char *sfxtxt, const char *musictxt, const char *main
     mb_t *m = mb_new(&host);
     char err[256] = { 0 };
     if (!m || mb_load_cart(m, blob, blen, err, sizeof err) != 0) { if (m) mb_free(m); free(blob); return; }
-    free(blob);
     mb_tick(m, 0);
     SDL_LockMutex(au_lock);
     mb_t *old = au_cart; au_cart = m;
+    uint8_t *oldb = au_blob; au_blob = blob;
     SDL_UnlockMutex(au_lock);
     if (old) mb_free(old);
+    free(oldb);
     if (au_dev) SDL_PauseAudioDevice(au_dev, 0);
 }
 
@@ -259,7 +266,6 @@ int sound_render_test(const sound_t *s, int *peak, int *loud, int *total)
     mb_t *m = mb_new(NULL);
     char err[256] = { 0 };
     if (!m || mb_load_cart(m, blob, blen, err, sizeof err) != 0) { if (m) mb_free(m); free(blob); return 0; }
-    free(blob);
     enum { N = 22050 };
     static int16_t buf[N];
     int p = 0, l = 0, per = MB_AUDIO_RATE / 60, at = 0;
@@ -271,6 +277,7 @@ int sound_render_test(const sound_t *s, int *peak, int *loud, int *total)
     for (int i = 0; i < at; i++) { int v = buf[i] < 0 ? -buf[i] : buf[i]; if (v > p) p = v; if (v > 64) l++; }
     *peak = p; *loud = l; *total = at;
     mb_free(m);
+    free(blob);                     /* after the cart, never before: it was reading out of it */
     return 1;
 }
 

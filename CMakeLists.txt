@@ -41,6 +41,11 @@ if(NOT MSVC)
   target_compile_options(mb_host PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
+# The sanitiser build reports leaks from SDL and the video drivers that are theirs, not ours; a
+# suppression file keeps what is left meaningful. See tools/lsan.supp.
+if(MB_SANITIZE AND NOT MSVC)
+  set(MB_LSAN_ENV "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/tools/lsan.supp")
+endif()
 if(MB_SANITIZE AND NOT MSVC)
   foreach(t mb_lua mb_core mb_host)
     target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -76,4 +81,9 @@ if(MB_BUILD_APOLLO)
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME bank_pitch COMMAND ${CMAKE_SOURCE_DIR}/tools/check_bank_pitch.sh $<TARGET_FILE:moonboy-emu>)
 endif()
+endif()
+
+# the sanitiser build needs the third-party leak suppressions; harmless otherwise
+if(MB_LSAN_ENV)
+  set_tests_properties(core firmware_helpers bank_pitch PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()

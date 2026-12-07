@@ -34,3 +34,8 @@ if(MB_BUILD_TESTS AND UNIX)
   add_test(NAME system_cart_runs COMMAND ${CMAKE_SOURCE_DIR}/tools/check_system_cart_runs.sh
            $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/sdk/carts)
 endif()
+
+# the sanitiser build needs the third-party leak suppressions; harmless otherwise
+if(MB_LSAN_ENV)
+  set_tests_properties(emu_views system_cart_current soundbank_current shell_dims_current shell_layout system_cart_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+endif()

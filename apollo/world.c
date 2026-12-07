@@ -36,8 +36,19 @@ const char *const LAYER_HELP[NLAYER] = {
     "Drawn over the player too, for anything that must sit above Over 1."
 };
 
+/* Every map holds five calloc'd layers. world_init is called again on a new project and on a reload,
+ * so without this the old maps were simply dropped on the floor each time. */
+void world_free(void)
+{
+    for (int i = 0; i < W.nmaps; i++)
+        for (int l = 0; l < NLAYER; l++) { free(W.map[i].cell[l]); W.map[i].cell[l] = NULL;
+                                           free(W.map[i].pal[l]);  W.map[i].pal[l]  = NULL; }
+    W.nmaps = 0;
+}
+
 void world_init(void)
 {
+    world_free();
     memset(&W, 0, sizeof W);
     W.tileset = -1;
     W.show_grid = 1;

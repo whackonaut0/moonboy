@@ -10,6 +10,9 @@ static ui_table *g_tbl[MAXTBL];
 static int g_ntbl;
 
 void tbl_register(ui_table *t) { if (g_ntbl < MAXTBL) g_tbl[g_ntbl++] = t; }
+/* The registry is rebuilt whenever the tables are, or a reload would register every table a second
+ * time and undo would be walking stale duplicates. */
+void tbl_registry_clear(void) { g_ntbl = 0; }
 
 ui_table *tbl_find(const char *kind)
 {

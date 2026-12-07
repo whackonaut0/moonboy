@@ -73,11 +73,16 @@ static void tables_init(void)
                                     &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
                                     &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
                                     &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
+    tbl_registry_clear();
+    /* called again on a new project and on a reload, and tbl_init memsets the table - so whatever the
+       last project allocated has to go back first, or every reload quietly loses a few kilobytes */
     for (int i = 0; i < NDATA; i++) {
         T[i].s = all[i];
+        tbl_free(&T[i].t);
         tbl_init(&T[i].t, all[i]);
         tbl_register(&T[i].t);
     }
+    tbl_free(&GAME);
     tbl_init(&GAME, &GAMEPLAY_S);
     tbl_register(&GAME);
     tbl_add(&GAME);                      /* the one and only */

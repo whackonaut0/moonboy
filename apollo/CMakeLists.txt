@@ -77,3 +77,8 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
              $<TARGET_FILE:apollo> $<TARGET_FILE:moonboy-emu>)
   endif()
 endif()
+
+# the sanitiser build needs the third-party leak suppressions; harmless otherwise
+if(MB_LSAN_ENV)
+  set_tests_properties(apollo_widgets_respond apollo_undo apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+endif()
