@@ -412,7 +412,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         { "weapon", "weapons" }, { "proj", "projectiles" }, { "item", "items" },
         { "effect", "effects" }, { "status", "statuses" }, { "quest", "quests" },
         { "recipe", "recipes" }, { "crop", "crops" }, { "faction", "factions" },
-        { "var", "vars" }, { "action", "actions" },
+        { "var", "vars" }, { "action", "actions" }, { "talk", "talks" },
       };
       for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++)
           write_records(P, f, TBL[k].lua, tbl_find(TBL[k].kind));
@@ -430,6 +430,26 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         fputs("} },\n", f);
     }
     fputs("}\n", f);
+
+    /* The dialogue box's frame: nine cells read as a 3 x 3 block out of the sheet, in reading order,
+       so the author draws it the way it looks rather than as a strip. Interned like any other art, so
+       a frame costs nine tiles of the budget and nothing else. */
+    fputs("D.frame = {", f);
+    if (spr_valid(g->frame_spr)) {
+        int sh = spr_sheet(g->frame_spr), ix = spr_index(g->frame_spr);
+        int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
+        /* 24 x 24 pixels from this cell's top-left corner, in 8 pixel steps - not three cells across,
+           because a sheet drawn in 16 pixel cells would then lose three quarters of the frame. */
+        int px = (ix % cols) * cs, py = (ix / cols) * cs;
+        for (int ry = 0; ry < 3; ry++)
+            for (int rx = 0; rx < 3; rx++) {
+                unsigned char blk[64];
+                read_block(sh, px + rx * 8, py + ry * 8, blk);
+                fprintf(f, "%d,", intern(P, blk));
+            }
+    }
+    fputs("}\n", f);
+    fprintf(f, "D.frame_pal = %d\n", g->frame_pal);
 
     fputs("D.game = {", f);
     write_rec_fields(P, f, &GAMEPLAY_S, g, NULL);

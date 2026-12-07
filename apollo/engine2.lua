@@ -780,7 +780,7 @@ function _init()
   player.st, player.slot = nil, 1
   inv, quests, kills, vars, fired = {}, {}, {}, {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
-  shop, game_over, say = nil, false, nil
+  shop, game_over, say, talk_q = nil, false, nil, {}
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
   if D.game.music_on == 1 then music(0) end
 end
@@ -792,6 +792,40 @@ end
 -- settings asked for, pages when it does not fit, names whoever is speaking and shows their face. The
 -- action queue waits the whole time, so a conversation is a conversation rather than a flicker.
 local SAY_LINES = 3
+
+-- The box is drawn with nine cells the author can replace: four corners, four edges and a middle that
+-- tiles. With none chosen it falls back to a plain filled rectangle, so a game works before anyone has
+-- drawn a frame for it.
+local function frame_art()
+  local F = D.frame
+  if F and #F >= 9 and (F[1] or 0) > 0 then return F, D.frame_pal or 0 end
+end
+
+local function draw_frame(x0, y0, x1, y1)
+  local F, p = frame_art()
+  if not F then
+    palette(D.ui_pal)
+    rectfill(x0, y0, x1, y1, 1)
+    rect(x0, y0, x1, y1, 4)
+    return
+  end
+  local xr, yb = x1 - TILE + 1, y1 - TILE + 1
+  for y = y0 + TILE, yb - 1, TILE do
+    for x = x0 + TILE, xr - 1, TILE do spr(F[5], x, y, 1, 1, false, false, p) end
+  end
+  for x = x0 + TILE, xr - 1, TILE do
+    spr(F[2], x, y0, 1, 1, false, false, p)
+    spr(F[8], x, yb, 1, 1, false, false, p)
+  end
+  for y = y0 + TILE, yb - 1, TILE do
+    spr(F[4], x0, y, 1, 1, false, false, p)
+    spr(F[6], xr, y, 1, 1, false, false, p)
+  end
+  spr(F[1], x0, y0,  1, 1, false, false, p)
+  spr(F[3], xr, y0,  1, 1, false, false, p)
+  spr(F[7], x0, yb,  1, 1, false, false, p)
+  spr(F[9], xr, yb,  1, 1, false, false, p)
+end
 local SPEED = { [0] = 0.25, 0.5, 1.5, 999 }    -- slow, normal, fast, instant: characters a frame
 
 local function say_wrap(s, w)
@@ -815,6 +849,8 @@ local function say_wrap(s, w)
   end
   return lines
 end
+
+local talk_q = {}                              -- the boxes of a conversation still to be said
 
 local function say_open(s, who)
   if not s or s == "" then return end
@@ -842,6 +878,9 @@ local function update_say()
       say.shown = all                            -- A once to skip the typing
     elseif say.page + 1 < say.pages then
       say.page, say.shown = say.page + 1, 0      -- again for the next page
+    elseif #talk_q > 0 then
+      local nxt = table.remove(talk_q, 1)        -- the next box of the same conversation
+      say_open(nxt.text, nxt.who)
     else
       say = nil                                  -- and again to close it, letting the queue move on
     end
@@ -854,8 +893,7 @@ local function draw_say()
   local y0 = SH - h - 2
   local x0 = 2
   palette(D.ui_pal)
-  rectfill(x0, y0, SW - 3, SH - 3, 1)
-  rect(x0, y0, SW - 3, SH - 3, 4)
+  draw_frame(x0, y0, SW - 3, SH - 3)
   local tx = x0 + 4
   local who = say.who and D.npcs and D.npcs[say.who + 1]
   if who then
@@ -979,6 +1017,21 @@ local function do_action(a, t)
     if a.who then shop = { who = a.who, sel = 1 } player.locked = true end
   elseif w == 25 then if save_game then save_game() end
   elseif w == 26 then game_over = true
+  elseif w == 27 then
+    -- Every box of the conversation, one after another. One trigger slot, one thing to edit.
+    local c = a.talk and D.talks and D.talks[a.talk + 1]
+    if c then
+      talk_q = {}
+      local first
+      for i = 1, 6 do
+        local line = c["line" .. i]
+        if line and line ~= "" then
+          if first then talk_q[#talk_q + 1] = { text = line, who = c["who" .. i] }
+          else first = { text = line, who = c["who" .. i] } end
+        end
+      end
+      if first then say_open(first.text, first.who) end
+    end
   end
 end
 
@@ -1077,8 +1130,7 @@ local function draw_shop()
   local w, h = SW - 16, 18 + #stock * 10
   local x, y = 8, (SH - h) // 2
   palette(D.ui_pal)
-  rectfill(x, y, x + w, y + h, 1)
-  rect(x, y, x + w, y + h, 4)
+  draw_frame(x, y, x + w, y + h)
   text(r.name or "SHOP", x + 4, y + 4, 5)
   if money then
     local mi = D.items and D.items[money + 1]

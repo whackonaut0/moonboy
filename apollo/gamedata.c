@@ -428,6 +428,8 @@ static const ui_field GAMEPLAY_F[] = {
  { "fps", "Frames per second", F_ENUM, N(gameplay_t, fps), 0,1,1, FPSOPT,2, NULL, NULL, 0 },
  { "start_map", "Starting map", F_INT, N(gameplay_t, start_map), 0,63,1, NULL,0, NULL, "Which map on the Map tab the game opens on.", 0 },
  { "text_speed", "Text speed", F_ENUM, N(gameplay_t, text_speed), 0,3,1, SPEEDS,4, NULL, NULL, 0 },
+ { "frame_spr", "Dialogue box frame", F_SPRITE, N(gameplay_t, frame_spr), 0,0,0, NULL,0, NULL, "A 24 x 24 pixel frame starting at this cell: corners, edges and middle, nine 8-pixel squares. Leave it blank for the plain box.", 0 },
+ { "frame_pal", "Frame palette", F_PALETTE, N(gameplay_t, frame_pal), 0,44,1, NULL,0, NULL, NULL, 0 },
  { "transition", "Between maps", F_ENUM, N(gameplay_t, transition), 0,3,1, TRANS,4, NULL, NULL, 0 },
  { "notes", "Designer notes", F_NOTE, F(gameplay_t, notes), 0,0,0, NULL,0, NULL, NULL, 4 },
 };
@@ -720,6 +722,7 @@ static const char *const WHAT[] = {
  "Wait",
  "Start a quest", "Finish a quest",
  "Open a shop", "Save the game", "End the game",
+ "Have a conversation",
 };
 #define WHAT_N ((int)(sizeof WHAT / sizeof *WHAT))
 /* which action kinds each field belongs to, as a bitmask over WHAT */
@@ -740,6 +743,7 @@ static const char *const WHAT[] = {
 #define W_WAIT    (1u<<21)
 #define W_QUEST   ((1u<<22)|(1u<<23))
 #define W_SHOP    (1u<<24)
+#define W_TALK    (1u<<27)
 
 static const ui_field ACTION_F[] = {
  { "name", "Name", F_TEXT, F(action_t, name), 0,0,0, NULL,0, NULL, "Only so you can find it in the list.", 0 },
@@ -778,8 +782,37 @@ static const ui_field ACTION_F[] = {
  { "frames", "For how long (frames)", F_INT, N(action_t, frames), 1,3600,1, NULL,0, NULL, "60 is a second.", 0, "what", (W_WAIT|W_SHAKE|W_CAMERA) },
  { "quest", "Which quest", F_REF, N(action_t, quest), 0,0,0, NULL,0, "quest", NULL, 0, "what", W_QUEST },
  { "who", "Whose shop", F_REF, N(action_t, who), 0,0,0, NULL,0, "npc", NULL, 0, "what", W_SHOP },
+ { "talk", "Which conversation", F_REF, N(action_t, talk), 0,0,0, NULL,0, "talk", "Every box in it, one after another. Edit it on the TALK tab.", 0, "what", W_TALK },
  { "notes", "Designer notes", F_NOTE, F(action_t, notes), 0,0,0, NULL,0, NULL, NULL, 2 },
 };
+/* One conversation. Six boxes is enough for anything that is not a cutscene, and a cutscene is a
+   trigger with several of these in it. */
+static const ui_field TALK_F[] = {
+ { "name", "Name", F_TEXT, F(talk_t, name), 0,0,0, NULL,0, NULL, "What you will call it in the list.", 0 },
+ { "", "Box 1", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who1", "Said by", F_REF, N(talk_t, who1), 0,0,0, NULL,0, "npc", "Their name and face appear with it.", 0 },
+ { "line1", "The words", F_NOTE, F(talk_t, line1), 0,0,0, NULL,0, NULL, "It wraps itself. A blank line starts a new page in the same box.", 4 },
+ { "", "Box 2", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who2", "Said by", F_REF, N(talk_t, who2), 0,0,0, NULL,0, "npc", NULL, 0 },
+ { "line2", "The words", F_NOTE, F(talk_t, line2), 0,0,0, NULL,0, NULL, NULL, 4 },
+ { "", "Box 3", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who3", "Said by", F_REF, N(talk_t, who3), 0,0,0, NULL,0, "npc", NULL, 0 },
+ { "line3", "The words", F_NOTE, F(talk_t, line3), 0,0,0, NULL,0, NULL, NULL, 4 },
+ { "", "Box 4", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who4", "Said by", F_REF, N(talk_t, who4), 0,0,0, NULL,0, "npc", NULL, 0 },
+ { "line4", "The words", F_NOTE, F(talk_t, line4), 0,0,0, NULL,0, NULL, NULL, 4 },
+ { "", "Box 5", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who5", "Said by", F_REF, N(talk_t, who5), 0,0,0, NULL,0, "npc", NULL, 0 },
+ { "line5", "The words", F_NOTE, F(talk_t, line5), 0,0,0, NULL,0, NULL, NULL, 4 },
+ { "", "Box 6", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "who6", "Said by", F_REF, N(talk_t, who6), 0,0,0, NULL,0, "npc", NULL, 0 },
+ { "line6", "The words", F_NOTE, F(talk_t, line6), 0,0,0, NULL,0, NULL, NULL, 4 },
+ { "notes", "Designer notes", F_NOTE, F(talk_t, notes), 0,0,0, NULL,0, NULL, NULL, 2 },
+};
+const ui_schema TALK_S = { "talk", "TALK", "conversation", sizeof(talk_t),
+    offsetof(talk_t, name), sizeof(((talk_t *)0)->name), TALK_F,
+    (int)(sizeof TALK_F / sizeof *TALK_F), 128 };
+
 const ui_schema ACTION_S = { "action", "ACTIONS", "action", sizeof(action_t),
     offsetof(action_t, name), sizeof(((action_t *)0)->name), ACTION_F, (int)(sizeof ACTION_F / sizeof *ACTION_F), 255 };
 

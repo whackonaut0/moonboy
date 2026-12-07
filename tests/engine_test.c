@@ -64,7 +64,8 @@ static const char *CART =
 "              { what=18, shake=6, frames=20 },\n"
 "              { what=17, cam_x=10, cam_y=10, frames=30 },\n"
 "              { what=24, who=0 },\n"
-"              { what=25 }, { what=26 } },\n"
+"              { what=25 }, { what=26 },\n"
+"              { what=27, talk=0 } },\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 } },\n"
 "  items = { { name='Bandage', kind=2, sprite=9, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
 "            { name='Brick',   kind=4, sprite=10, stack=2, weight=40 },\n"
@@ -85,6 +86,10 @@ static const char *CART =
 "  quests = { { name='Clear them out', kind=1, target_enemy=0, count=1,\n"
 "               reward_item=0, reward_count=2, reward_xp=10 } },\n"
 "  recipes = {}, crops = {}, factions = {}, vars = { { name='flag' } },\n"
+/* A three-box conversation, which is one action and one trigger slot rather than three of each. */
+"  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
+"              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' } },\n"
+"  frame = { 40,41,42,43,44,45,46,47,48 }, frame_pal = 0,\n"
 "  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
 /* kf is what a cell does to whoever stands on it, one byte each: 1 is solid. A wall down column 10,
    because a room with no walls was exactly the bug this is here to catch. */
@@ -223,6 +228,9 @@ int main(void)
         "\nfunction probe_say()     return say and 1 or 0 end"
         "\nfunction probe_saylines() return say and #say.lines or 0 end"
         "\nfunction probe_saypages() return say and say.pages or 0 end"
+        "\nfunction probe_talkq()   return #talk_q end"
+        "\nfunction probe_saytext() return say and say.lines[1] or '' end"
+        "\nfunction probe_frame()   local F = frame_art() return F and 1 or 0 end"
         "\nfunction probe_queue()   return #acts_q end"
         "\nfunction probe_wait()    return acts_wait end"
         "\nfunction probe_kind(i)   return actors[i] and actors[i].w.k or -1 end"
@@ -343,6 +351,26 @@ int main(void)
     luaL_dostring(L, "probe_clear()");
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
+
+    /* ---- a conversation ------------------------------------------------------------------------- */
+    /* Three boxes from one action. Each A closes a box and opens the next, and only the last one lets
+       the rest of the trigger move on - dialogue used to need an action record and a trigger slot per
+       box, which is why a four-line exchange lived in four places. */
+    luaL_dostring(L, "probe_act(15)");
+    CHECK(num(L, "probe_say()") == 1, "the conversation did not start");
+    CHECK(num(L, "probe_talkq()") == 2, "it queued %g boxes behind the first, expected 2", num(L, "probe_talkq()"));
+    {
+        int boxes = 1;
+        for (int i = 0; i < 40 && num(L, "probe_say()") == 1; i++) {
+            g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+            if (num(L, "probe_say()") == 1 && num(L, "probe_talkq()") < 2 - (boxes - 1)) boxes++;
+        }
+        CHECK(num(L, "probe_say()") == 0, "the conversation would not read to the end");
+        CHECK(num(L, "probe_talkq()") == 0, "%g boxes were never said", num(L, "probe_talkq()"));
+    }
+
+    /* The box is drawn with the author's own nine cells when they have chosen some. */
+    CHECK(num(L, "probe_frame()") == 1, "a frame was given and the box is still drawing the plain one");
 
     /* ---- walls ---------------------------------------------------------------------------------- */
     /* Column 10 is solid. Walking right from the middle of the room must stop short of it, and the

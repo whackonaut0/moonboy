@@ -32,7 +32,7 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
 /* Tabs are grouped, because a row of seventeen is its own obstacle. The group row picks a family; the
  * tab row shows that family. WORLD is where you build, RULES is how the game behaves, ACTORS is what
  * moves, THINGS is what they use, PLAY is what the player is doing it all for. */
-#define NDATA 18
+#define NDATA 19
 #define NTAB  (4 + NDATA)
 #define FIRST_DATA 4
 static const char *const TABNAME[NTAB] = {
@@ -42,7 +42,8 @@ static const char *const TABNAME[NTAB] = {
     "WEAPONS", "PROJECTILES", "ITEMS", "EFFECTS", "STATUSES",
     "SOUNDS", "MUSIC",
     "TRIGGERS", "ACTIONS",
-    "QUESTS", "CRAFTING", "FARMING", "FACTIONS" };
+    "QUESTS", "CRAFTING", "FARMING", "FACTIONS",
+    "TALK" };
 
 #define NGROUP 7
 static const char *const GROUPNAME[NGROUP] = { "WORLD", "RULES", "ACTORS", "THINGS", "SOUND", "LOGIC", "PLAY" };
@@ -52,7 +53,7 @@ static const int GROUPTABS[NGROUP][8] = {
     { 6, 7, 8, -1 },                    /* enemies, npcs, mounts */
     { 9, 10, 11, 12, 13, -1 },          /* weapons, projectiles, items, effects, statuses */
     { 14, 15, -1 },                     /* sounds, music */
-    { 16, 17, -1 },                     /* triggers, actions */
+    { 16, 17, 22, -1 },                 /* triggers, actions, talk */
     { 18, 19, 20, 21, -1 },             /* quests, crafting, farming, factions */
 };
 static int group;
@@ -79,7 +80,7 @@ static void tables_init(void)
                                     &ENEMY_S, &NPC_S, &MOUNT_S,
                                     &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
                                     &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
-                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
+                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S, &TALK_S };
     tbl_registry_clear();
     /* called again on a new project and on a reload, and tbl_init memsets the table - so whatever the
        last project allocated has to go back first, or every reload quietly loses a few kilobytes */
@@ -1100,7 +1101,7 @@ static int selftest(void)
                                     &ENEMY_S, &NPC_S, &MOUNT_S,
                                     &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
                                     &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
-                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S };
+                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S, &TALK_S };
     for (int s = 0; s < NDATA; s++)
         for (int i = 0; i < all[s]->nf; i++) {
             const ui_field *f = &all[s]->f[i];

@@ -143,6 +143,7 @@ typedef struct {
     int  screen, depth_on, ui_pal, music_on;
     int  player_spr, player_pal, player_size, start_x, start_y;
     int  fps, start_map, text_speed, transition;
+    int  frame_spr, frame_pal;       /* the nine cells a dialogue box is drawn with, and its palette */
     char notes[NOTE];
 } gameplay_t;
 
@@ -252,7 +253,7 @@ typedef struct {
     int  who, target_map, tx, ty, transition;
     int  item, count, meter, amount, status, var, var_op, var_val;
     int  sound, music, effect, enemy, npc, quest;
-    int  amount2, spawn_npc, frames, shake, cam_x, cam_y;
+    int  amount2, spawn_npc, frames, shake, cam_x, cam_y, talk;
     char notes[NOTE];
 } action_t;
 
@@ -269,7 +270,22 @@ typedef struct {
     char notes[NOTE];
 } trigger_t;
 
-extern const ui_schema PATTERN_S, ACTION_S, TRIGGER_S;
+/* A conversation: the boxes of one exchange, in order, each with whoever is saying it. Dialogue used
+ * to need one action record per box and a trigger slot for each, so a four-line exchange ate half a
+ * trigger and lived in four places. This is the thing an author actually edits. */
+#define TALK_LINES 6
+typedef struct {
+    char name[NM];
+    int  who1; char line1[NOTE];
+    int  who2; char line2[NOTE];
+    int  who3; char line3[NOTE];
+    int  who4; char line4[NOTE];
+    int  who5; char line5[NOTE];
+    int  who6; char line6[NOTE];
+    char notes[NOTE];
+} talk_t;
+
+extern const ui_schema PATTERN_S, ACTION_S, TRIGGER_S, TALK_S;
 
 #endif   /* APOLLO_GAMEDATA_H - this closes the include guard, which used to close halfway up the file
             and left everything below it unprotected. Nothing had included this header twice, so it
