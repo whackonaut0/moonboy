@@ -40,11 +40,13 @@ set -e
 if [ "$rc" -ne 0 ]; then
   echo "FAIL: the export exited $rc" >&2
   [ -s "$T/err.txt" ] && sed 's/^/  /' "$T/err.txt" >&2
-  if [ "$rc" -ge 128 ] && command -v gdb > /dev/null 2>&1; then
+  if [ "$rc" -lt 128 ]; then :; elif ! command -v gdb > /dev/null 2>&1; then
+    echo "  (no gdb on this machine, so no backtrace)" >&2
+  else
     echo "  --- backtrace ---" >&2
     gdb -batch -ex run -ex "bt full" -ex quit --args \
       "$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart2" "$T/p.moon" 2>&1 \
-      | tail -40 | sed 's/^/  /' >&2
+      | tail -40 | sed 's/^/  /' >&2 || echo "  (gdb produced nothing)" >&2
   fi
   exit 1
 fi
