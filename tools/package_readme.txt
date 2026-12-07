@@ -13,6 +13,10 @@ MAKING A GAME AND PLAYING IT
   4. Press "export". That writes project.mbc beside it - that is the cart.
   5. Press "> play" to open it straight away, or drop project.mbc on moonboy-emu.exe any time.
 
+IF IT SAYS "NO GAMES FOUND"
+  The emulator looks in the carts folder beside moonboy-emu.exe. Its window title says exactly which
+  folder it looked in. Put .mbc files there and press F5 - it looks again without restarting.
+
 THE GAMES IN carts/
   The emulator finds anything in the carts folder beside it, so it opens with a list rather than
   "NO GAMES FOUND". MOON SLOPE is the downhill one. These samples are hand-written Lua, not Apollo

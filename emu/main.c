@@ -55,6 +55,7 @@ static int SH(void) { return g_mb ? mb_screen_h(g_mb) : MB_SCREEN_H; }
 static uint8_t *g_blob; static size_t g_bloblen;
 static char g_cart_path[512]; static int g_cart_is_dir;
 static const char *g_carts_dir;   /* --carts-dir */
+static char g_carts_looked[600];  /* where it looked, when it found nothing */
 static int g_have_menu;        /* launcher available (started without a cart argument) */
 static int g_in_menu;
 
@@ -120,6 +121,7 @@ static void scan_carts(void)
     }
 #else
     char *base = SDL_GetBasePath(); char cand[5][600]; int nc = 0;
+    g_carts_looked[0] = 0;
     if (g_carts_dir) snprintf(cand[nc++], 600, "%s", g_carts_dir);      /* an explicit --carts-dir is the only place searched */
     if (base && !g_carts_dir) { snprintf(cand[nc++], 600, "%scarts", base); snprintf(cand[nc++], 600, "%s../carts", base); snprintf(cand[nc++], 600, "%s../sdk/carts", base); }
     SDL_free(base);
@@ -139,6 +141,9 @@ static void scan_carts(void)
         }
         closedir(d);
     }
+    /* An empty shelf with no reason given is the most annoying screen in the thing: "NO GAMES FOUND"
+       tells you what, never where. Keep the first place looked so the window title can say it. */
+    if (!g_nentries && nc) snprintf(g_carts_looked, sizeof g_carts_looked, "%s", cand[0]);
 #endif
     qsort(g_entries, (size_t)g_nentries, sizeof g_entries[0], cmp_entry);
 }
@@ -1543,7 +1548,15 @@ int main(int argc, char **argv)
                     if (k == SDLK_DOWN && g_menu_sel < g_nentries - 1) g_menu_sel++;
                     if ((k == SDLK_z || k == SDLK_RETURN) && g_nentries) { if (load_cart(g_entries[g_menu_sel].path, msg, sizeof msg) == 0) { g_in_menu = 0; msg[0] = 0; g_keys = 0; } }
                 }
-                if (k == SDLK_F5 && !g_in_menu && g_blob) { if (g_cart_is_dir) { if (load_cart(g_cart_path, msg, sizeof msg) != 0) fprintf(stderr, "%s\n", msg); } else mb_reset(g_mb); }
+                if (k == SDLK_F5 && g_home) {
+                    /* At the home screen F5 looks for carts again, so dropping a .mbc into the folder
+                       does not mean restarting the emulator to see it. */
+                    scan_carts();
+                    if (g_menu_sel >= g_nentries) g_menu_sel = 0;
+                    mb_reset(g_mb);
+                    printf("rescanned: %d cart%s\n", g_nentries, g_nentries == 1 ? "" : "s");
+                }
+                else if (k == SDLK_F5 && !g_in_menu && g_blob) { if (g_cart_is_dir) { if (load_cart(g_cart_path, msg, sizeof msg) != 0) fprintf(stderr, "%s\n", msg); } else mb_reset(g_mb); }
                 if (k == SDLK_F2) mode = (mode == VIEW_SHELL) ? VIEW_CLEAN : VIEW_SHELL;
                 if (k == SDLK_F3) { g_set_3d = !g_set_3d; settings_save(); printf("3D %s\n", g_set_3d ? "on" : "off"); }
                 if (k == SDLK_F11 || (k == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT))) {
@@ -1681,6 +1694,10 @@ int main(int argc, char **argv)
         if (SDL_GetTicks() - fps_t0 >= 1000) { fps_shown = frames_in_sec * 1000.0f / (SDL_GetTicks() - fps_t0); frames_in_sec = 0; fps_t0 = SDL_GetTicks(); }
         if (SDL_GetTicks() - last_title > 500) {
             last_title = SDL_GetTicks();
+            if (g_home && !g_nentries && g_carts_looked[0])
+                snprintf(title, sizeof title, "Moonboy home  |  no carts in %s  |  put .mbc files there and press F5",
+                         g_carts_looked);
+            else
             snprintf(title, sizeof title, "Moonboy%s%s  |  %s  |  %.0f fps  |  Lua %zu KB",
                      g_in_menu ? " launcher" : (g_home ? " home" : " - "), g_in_menu ? "" : (g_cart_path[0] ? g_cart_path + (strlen(g_cart_path) > 200 ? strlen(g_cart_path) - 200 : 0) : ""),
                      mb_state(g_mb) == MB_STATE_ERROR && !g_in_menu ? "ERROR (A to restart)" : "running", fps_shown, mb_lua_mem_used(g_mb) / 1024);

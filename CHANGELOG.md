@@ -6,6 +6,17 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.10.1 - 2026-12-07
+
+**Fixed**
+- The Windows packages shipped with no `carts` folder, so the emulator opened on "NO GAMES FOUND"
+  and the sample games - MOON SLOPE among them - were nowhere. The package is built by a script now
+  which packs every cart in the source tree and refuses to produce one with fewer than three.
+- "NO GAMES FOUND" never said WHERE it looked. The window title now names the folder it searched,
+  so an empty shelf is a thing you can act on rather than a riddle.
+- **F5 at the home screen looks again**, so dropping a .mbc into the folder no longer means
+  restarting the emulator to see it.
+
 ## 0.10.0 - 2026-12-07
 
 **Added — export a cart and play it**
