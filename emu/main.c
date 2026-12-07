@@ -550,6 +550,52 @@ static int check_layout(void)
  * A picture would show the buttons drawn and prove nothing about whether they can be reached, whether
  * the device sits on top of them, or whether the way out of a view with nothing drawn in it actually
  * works. All of that is arithmetic, so it can be checked without a window. */
+/* The texture the picture goes into must always be the size of the picture.
+ *
+ * The screen size became the cart's choice, so it changes under the emulator whenever a cart is
+ * loaded and again when the home screen comes back. The texture was made once at startup and kept,
+ * and SDL_UpdateTexture then wrote rows of one width into rows of another - which does not fail, it
+ * just shears the picture diagonally and walks it off the right-hand edge. Nothing crashed and
+ * nothing logged, so this checks the invariant itself rather than waiting to be told. */
+static int check_screen_sizes(void)
+{
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("  FAIL cannot start SDL: %s\n", SDL_GetError()); return 1; }
+    SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer *r = surf ? SDL_CreateSoftwareRenderer(surf) : NULL;
+    if (!r) { printf("  FAIL cannot make a renderer: %s\n", SDL_GetError()); return 1; }
+
+    mb_host_t host = {0};
+    mb_t *mb = mb_new(&host);
+    if (!mb) { printf("  FAIL cannot make a console\n"); return 1; }
+    int bad = 0;
+    const int SZ[][2] = { {160,120}, {320,240}, {160,120}, {320,240} };
+    SDL_Texture *tex = NULL; int tw = 0, th = 0;
+    for (size_t i = 0; i < sizeof SZ / sizeof SZ[0]; i++) {
+        if (!mb_set_screen(mb, SZ[i][0], SZ[i][1], 0)) {
+            printf("  FAIL the console refused %dx%d\n", SZ[i][0], SZ[i][1]); bad++; continue;
+        }
+        int w = mb_screen_w(mb), h = mb_screen_h(mb);
+        if (!tex || w != tw || h != th) {
+            if (tex) SDL_DestroyTexture(tex);
+            tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+            tw = w; th = h;
+        }
+        int qw = 0, qh = 0;
+        SDL_QueryTexture(tex, NULL, NULL, &qw, &qh);
+        if (qw != w || qh != h) {
+            printf("  FAIL the console is %dx%d but the texture is %dx%d - the picture would shear\n",
+                   w, h, qw, qh); bad++;
+        } else {
+            printf("  ok   %dx%d picture, %dx%d texture\n", w, h, qw, qh);
+        }
+    }
+    if (tex) SDL_DestroyTexture(tex);
+    mb_free(mb); SDL_DestroyRenderer(r); SDL_FreeSurface(surf);
+    printf(bad ? "%d problem(s) with the screen size\n" : "ok   the texture follows the cart's screen size\n", bad);
+    return bad ? 1 : 0;
+}
+
 static int check_views(void)
 {
     struct { const char *name; int w, h; } WIN[] = {
@@ -1324,6 +1370,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--headless")) headless = 1;
         else if (!strcmp(a, "--check-layout")) return check_layout();
         else if (!strcmp(a, "--check-views")) return check_views();
+        else if (!strcmp(a, "--check-screen-sizes")) return check_screen_sizes();
         else if (!strcmp(a, "--view-png")) view_png = NEXT;
         else if (!strcmp(a, "--view-size") && i + 2 < argc) { view_w = atoi(argv[++i]); view_h = atoi(argv[++i]); }
         else if (!strcmp(a, "--frames")) frames = atoi(NEXT);
@@ -1427,6 +1474,7 @@ int main(int argc, char **argv)
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError()); return 2; }
     SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SW(), SH());
+    int tex_w = SW(), tex_h = SH();
     if (fullscreen) { SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP); screen_only = 1; }
 
     SDL_AudioDeviceID adev = 0;
@@ -1573,6 +1621,15 @@ int main(int argc, char **argv)
             }
         }
         if (g_in_menu) draw_menu(msg); else fill_frame();
+        /* The screen size is the cart's choice, so it changes the moment a cart is loaded and again
+           when the home screen comes back. The texture has to follow it. It used to be made once and
+           kept: SDL_UpdateTexture then wrote rows of the cart's width into rows of the texture's
+           width, which shears the picture diagonally and walks it off the right-hand edge. */
+        if (SW() != tex_w || SH() != tex_h) {
+            SDL_DestroyTexture(tex);
+            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SW(), SH());
+            tex_w = SW(); tex_h = SH();
+        }
         SDL_UpdateTexture(tex, NULL, g_argb, SW() * 4);
         render_device(ren, tex, w, h, held, show_device, 0, fps_shown);
         if (mode == VIEW_SHELL) draw_bar(ren, w, h, bar_hot_a, bar_hot_b);

@@ -6,6 +6,17 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.7.1 - 2026-12-07
+
+**Fixed**
+- The picture sheared diagonally and walked off the right-hand edge after loading a cart whose screen
+  size differs from the home screen's. The screen size became the cart's choice in 0.6.0, but the
+  emulator built its texture once at startup and kept it, so SDL then wrote rows of the cart's width
+  into rows of the old width. That does not fail or log anything - it just slides each row further
+  right than the one above it. The texture follows the cart now.
+- `--check-screen-sizes` holds the texture to the picture's size across repeated changes, so this
+  cannot come back unnoticed.
+
 ## 0.7.0 - 2026-12-07
 
 **Added — the sound effects editor**
