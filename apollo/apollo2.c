@@ -113,11 +113,23 @@ static void seed_gameplay(void)
     g->fps = 1; g->start_map = 0; g->text_speed = 1; g->transition = 1;
 }
 
+/* Bumped only when a reader needs to behave differently, never for adding a field - adding one is
+ * already safe in both directions. */
+#define MB_PROJECT_FORMAT 1
+static int g_proj_format = MB_PROJECT_FORMAT;   /* what the open project was written by */
+
 static int save_all(const char *path)
 {
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
-    fputs("# Moonboy project. Written by Apollo. Safe to read and to keep in version control.\n\n", f);
+    /* The format number is a promise, not decoration: a project you cannot open next month is worse
+     * than no project at all. Readers skip sections and keys they do not know and default the ones
+     * that are missing, so a file from an older Apollo opens here and a file from a newer one opens
+     * minus whatever this build has never heard of. tests/project_v1.moon is a real saved project
+     * frozen into the repository, and check_project_compat.sh fails the build if it stops loading. */
+    fputs("# Moonboy project. Written by Apollo. Safe to read and to keep in version control.\n", f);
+    fprintf(f, "# Opening this in a different Apollo is fine: unknown lines are skipped, missing ones default.\n");
+    fprintf(f, "format = %d\n\n", MB_PROJECT_FORMAT);
     tbl_save(f, &GAME);
     for (int i = 0; i < NDATA; i++) tbl_save(f, &T[i].t);
     fclose(f);
@@ -134,6 +146,7 @@ static int load_all(const char *path)
     ui_table *into = NULL;
     while (fgets(line, sizeof line, f)) {
         char *nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
+        if (!into && !strncmp(line, "format = ", 9)) { g_proj_format = atoi(line + 9); continue; }
         if (line[0] == '[') {
             char kind[64] = "";
             sscanf(line, "[%63[^ ]", kind);
@@ -146,6 +159,9 @@ static int load_all(const char *path)
     fclose(f);
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
+    if (g_proj_format > MB_PROJECT_FORMAT)
+        printf("note: this project was saved by a newer Apollo (format %d, this one knows %d). "
+               "It opened, but anything that build added is not here.\n", g_proj_format, MB_PROJECT_FORMAT);
     undo_clear();
     return 1;
 }
@@ -681,6 +697,71 @@ static void paint_demo_room(void)
         W.actmode = 1; W.act_sel = 0;     /* so a screenshot of this shows the thing it is about */
 }
 
+/* Write a project, and read one back and check it. Together these are the promise that a project
+ * saved today still opens later: tests/project_v1.moon is the output of the first, frozen into the
+ * repository, and the second is run against it by every build. An intention cannot rot; a test can
+ * only fail loudly. */
+static int write_demo_project(const char *path)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    seed();
+    paint_demo_room();
+    { ui_table *so = tbl_find("sound");        /* by name: T[] is indexed by data tab, not by tab number */
+      int k = so ? tbl_add(so) : -1;
+      if (k >= 0) { sound_t *sd = tbl_at(so, k);
+          sfx_shape_preset(sd, SFAM_BOOM);
+          snprintf(sd->name, sizeof sd->name, "Compat Boom"); } }
+    char wp[600];
+    snprintf(wp, sizeof wp, "%.*s.world", (int)(strlen(path) > 500 ? 500 : strlen(path)), path);
+    if (!save_all(path) || !world_save(wp)) { fprintf(stderr, "could not write %s\n", path); return 1; }
+    printf("wrote %s and %s\n", path, wp);
+    return 0;
+}
+
+static int check_compat(const char *path)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    if (!load_all(path)) { printf("  FAIL cannot open %s at all\n", path); return 1; }
+    char wp[600];
+    snprintf(wp, sizeof wp, "%.*s.world", (int)(strlen(path) > 500 ? 500 : strlen(path)), path);
+    if (!world_load(wp)) { printf("  FAIL cannot open %s\n", wp); return 1; }
+
+    int bad = 0;
+    #define WANT(cond, ...) do { if (!(cond)) { printf("  FAIL "); printf(__VA_ARGS__); printf("\n"); bad++; } } while (0)
+
+    WANT(W.nmaps >= 1, "the project has no maps");
+    map_t *m = W.nmaps ? &W.map[0] : NULL;
+    WANT(m && m->w == 30 && m->h == 24, "map 0 is %dx%d, expected 30x24", m ? m->w : -1, m ? m->h : -1);
+    WANT(m && m->nact == 6, "map 0 holds %d actors, expected 6", m ? m->nact : -1);
+    if (m && m->nact == 6) {
+        for (int i = 0; i < 6; i++) {
+            actor_t *a = &m->act[i];
+            char tag[24]; snprintf(tag, sizeof tag, "test%d", i);
+            WANT(a->behave == i, "actor %d does what %d, expected %d", i, a->behave, i);
+            WANT(a->range == 2 + i, "actor %d ranges %d, expected %d", i, a->range, 2 + i);
+            WANT(!strcmp(a->tag, tag), "actor %d is tagged \"%s\", expected \"%s\"", i, a->tag, tag);
+        }
+    }
+    ui_table *so = tbl_find("sound");
+    int found = 0;
+    for (int i = 0; so && i < so->n; i++) {
+        sound_t *sd = tbl_at(so, i);
+        if (strcmp(sd->name, "Compat Boom")) continue;
+        found = 1;
+        WANT(sd->shape == 1, "the shape-driven sound came back with its sliders off");
+        WANT(sd->family == SFAM_BOOM, "its family is %d, expected %d", sd->family, SFAM_BOOM);
+        WANT(sd->steps[0], "its steps came back empty");
+    }
+    WANT(found, "the sound called \"Compat Boom\" is not in the project any more");
+    ui_table *en = tbl_find("enemy");
+    WANT(en && en->n >= 1, "the project has no enemies");
+    #undef WANT
+
+    printf(bad ? "%d thing(s) did not survive the round trip\n"
+               : "ok   a project saved by an older Apollo still opens, with everything in it\n", bad);
+    return bad ? 1 : 0;
+}
+
 static int selftest(void)
 {
     tables_init();
@@ -900,6 +981,8 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         if (!strcmp(argv[i], "--check-shapes")) return check_shapes();
+        if (!strcmp(argv[i], "--write-demo") && i + 1 < argc) return write_demo_project(argv[i + 1]);
+        if (!strcmp(argv[i], "--check-compat") && i + 1 < argc) return check_compat(argv[i + 1]);
         if (!strcmp(argv[i], "--shape-sfx") && i + 1 < argc) {
             /* every starting point as the console's own sfx.txt, so they can be packed and heard */
             FILE *f = fopen(argv[i + 1], "wb");
