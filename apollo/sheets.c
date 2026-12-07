@@ -251,7 +251,10 @@ int spr_valid(int id)
 void spr_draw(SDL_Renderer *r, int id, ui_rect dst, int alpha, int pal)
 {
     if (!spr_valid(id)) return;
-    sheet_t *s = &SHEET[spr_sheet(id)];
+    int sh = spr_sheet(id);
+    if (sh < 0 || sh >= NSHEET) return;      /* spr_valid already said so; this is for the compiler,
+                                                which cannot see across the call and warned about it */
+    sheet_t *s = &SHEET[sh];
     SDL_Texture *t = sheet_tex(r, s, pal < 0 ? s->pal : pal);
     if (!t) return;
     int ix = spr_index(id);

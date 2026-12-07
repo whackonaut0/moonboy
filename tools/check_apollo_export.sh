@@ -6,7 +6,9 @@
 # them -- and overran the console's 192 KB before the game started. Reasoning about it did not catch that;
 # running it did.
 set -e
-APOLLO="$1"; EMU="$2"
+# resolved before the cd below, so the test works whether it was given a relative path or not
+abspath() { case "$1" in /*|[A-Za-z]:*) printf '%s' "$1";; *) printf '%s/%s' "$(pwd)" "$1";; esac; }
+APOLLO="$(abspath "$1")"; EMU="$(abspath "$2")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
@@ -29,24 +31,30 @@ for idx, t in enumerate(tiles):
             px[sx+x, sy+y] = (0, 0, 0, 0) if idx == 0 else (v, v, v, 255)
 im.save(d + '/tiles.png')
 PY
-awk -v p="$TMP/tiles.png" '/^sheet\|/ { print "sheet|" p; next } { print }' "$ROOT/tests/room.apollo" > "$TMP/room.apollo"
+# The sheet path goes INSIDE the project file, and a path inside a file is just text: msys2 rewrites
+# POSIX paths in a native program's arguments, but it cannot rewrite one it never sees. A native
+# Windows build therefore could not open /tmp/.../tiles.png and refused the export with "Open some
+# artwork first." A bare name, with the work done from inside that directory, needs no rewriting
+# anywhere.
+awk '/^sheet\|/ { print "sheet|tiles.png"; next } { print }' "$ROOT/tests/room.apollo" > "$TMP/room.apollo"
+cd "$TMP"
 
 # set -e would otherwise end the script here with no message at all, which is how this test came to
 # fail on Windows while printing nothing whatsoever.
-if ! "$APOLLO" "$TMP/room.apollo" --export "$TMP/cart" > "$TMP/exp.txt" 2>&1; then
+if ! "$APOLLO" room.apollo --export cart > exp.txt 2>&1; then
   echo "FAIL: the export did not finish" >&2
-  sed 's/^/  /' "$TMP/exp.txt" >&2
+  sed 's/^/  /' exp.txt >&2
   exit 1
 fi
 for want in main.lua data.lua sheet.png meta.txt sfx.txt; do
-  [ -f "$TMP/cart/$want" ] || { echo "FAIL: the export has no $want" >&2; exit 1; }
+  [ -f cart/$want ] || { echo "FAIL: the export has no $want" >&2; exit 1; }
 done
 echo "ok   exported a cart with all five files"
 
-"$EMU" --pack "$TMP/room.mbc" "$TMP/cart" >/dev/null
+"$EMU" --pack room.mbc cart >/dev/null
 echo "ok   packed"
 
-out=$("$EMU" "$TMP/room.mbc" --headless --frames 120 --save-dir "$TMP/sv" 2>&1 || true)
+out=$("$EMU" room.mbc --headless --frames 120 --save-dir sv 2>&1 || true)
 
 out=$(printf '%s' "$out" | tr -d '\015')   # a Windows binary ends its lines with CRLF
 echo "$out" | grep -q "state=running" || { echo "FAIL: the cart did not run: $out" >&2; exit 1; }
