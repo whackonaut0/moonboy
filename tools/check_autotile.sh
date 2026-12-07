@@ -4,6 +4,7 @@
 #   bit 1 north, 2 east, 4 south, 8 west, set when that neighbour is the same terrain.
 set -e
 out=$("$1" --autotile-test)
+out=$(printf '%s' "$out" | tr -d '')   # a Windows binary ends its lines with CRLF
 want="  6 14 14 14 14 12
   7 15 15 15 15 13
   7 15 15 15 15 13

@@ -31,7 +31,23 @@ for i in range(16):
 sp.save(d + '/hero.png')
 PY
 
-"$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt"
+# Run it so a crash can be reported as a crash. "Segmentation fault" from a CI log with no stack is
+# most of a day's guessing; a backtrace is most of the answer, so take one when a debugger is there.
+set +e
+"$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt" 2> "$T/err.txt"
+rc=$?
+set -e
+if [ "$rc" -ne 0 ]; then
+  echo "FAIL: the export exited $rc" >&2
+  [ -s "$T/err.txt" ] && sed 's/^/  /' "$T/err.txt" >&2
+  if [ "$rc" -ge 128 ] && command -v gdb > /dev/null 2>&1; then
+    echo "  --- backtrace ---" >&2
+    gdb -batch -ex run -ex "bt full" -ex quit --args \
+      "$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart2" "$T/p.moon" 2>&1 \
+      | tail -40 | sed 's/^/  /' >&2
+  fi
+  exit 1
+fi
 grep -q "of 256 tiles used" "$T/report.txt" || { echo "FAIL: the export did not report the tile budget" >&2; exit 1; }
 echo "ok   $(head -2 "$T/report.txt" | tail -1)"
 
@@ -45,6 +61,9 @@ grep -qE "^id: [a-z0-9._-]+$" "$T/cart/meta.txt" || { echo "FAIL: meta.txt id is
 echo "ok   meta.txt records the screen and a legal id"
 
 out=$("$EMU" --pack "$T/g.mbc" "$T/cart" 2>&1)
+
+out=$(printf '%s' "$out" | tr -d '
+')   # a Windows binary ends its lines with CRLF
 echo "$out" | grep -qi "warning" && { echo "FAIL: the packer warned about our own cart: $out" >&2; exit 1; }
 echo "ok   packed with no warnings"
 

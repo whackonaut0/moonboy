@@ -31,8 +31,10 @@ run() {                                   # run <name> <frames> <input> [touch s
     sv=$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")
     if [ -n "$touch" ]; then
         out=$("$EMU" --home --carts-dir "$CARTS" --headless --frames "$frames" --input "$input" --touch "$touch" --save-dir "$sv" 2>&1)
+        out=$(printf '%s' "$out" | tr -d '')   # a Windows binary ends its lines with CRLF
     else
         out=$("$EMU" --home --carts-dir "$CARTS" --headless --frames "$frames" --input "$input" --save-dir "$sv" 2>&1)
+        out=$(printf '%s' "$out" | tr -d '')   # a Windows binary ends its lines with CRLF
     fi
     rm -rf "$sv"
     # 3D mode adds a line of its own after the status line, so look through the whole output, not just the last line.

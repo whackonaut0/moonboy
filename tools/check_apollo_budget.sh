@@ -34,6 +34,7 @@ check() {
   # apollo exits non-zero when a sheet is over budget, which is one of the things under test here, so the
   # exit code must not be allowed to kill the script.
   out=$("$APOLLO" "$2" --headless || true)
+  out=$(printf '%s' "$out" | tr -d '')   # a Windows binary ends its lines with CRLF
   got=$(echo "$out" | sed 's/.*tiles=\([0-9]*\).*/\1/')
   if [ "$got" != "$3" ]; then echo "FAIL $1: expected $3 tiles, got $got ($out)" >&2; fail=1
   else echo "ok   $1: $got tiles"; fi
