@@ -40,21 +40,66 @@ static const char *CART =
 "D = {\n"
 "  game = { start_x=2, start_y=2, walk=1.0, run=1.0, diagonals=1, max_hp=6, iframes=30,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
-"           weight_on=1, weight_max=50, drop_on_death=0 },\n"
+"           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
 "  psize = 8, player_spr = 1, player_pal = 0, ui_pal = 0,\n"
-"  tileflags = {}, meters = {}, triggers = {}, actions = {},\n"
+"  tileflags = {}, meters = {},\n"
+/* A trigger the player is standing in from frame one, running four actions: words (which block the
+   queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
+"  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} } },\n"
+"  actions = { { what=1, text='HELLO' },\n"
+"              { what=21, frames=30 },\n"
+"              { what=8, var=0, var_val=7 },\n"
+"              { what=13, enemy=0, amount2=2 },\n"
+"              { what=15 },\n"
+"              { what=5, status=0 },\n"
+"              { what=6, status=0 },\n"
+"              { what=12, effect=0 },\n"
+"              { what=22, quest=0 },\n"
+"              { what=23, quest=0 },\n"
+"              { what=18, shake=6, frames=20 },\n"
+"              { what=17, cam_x=10, cam_y=10, frames=30 },\n"
+"              { what=24, who=0 },\n"
+"              { what=25 }, { what=26 } },\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 } },\n"
 "  items = { { name='Bandage', kind=2, sprite=9, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
-"            { name='Brick',   kind=4, sprite=10, stack=2, weight=40 } },\n"
+"            { name='Brick',   kind=4, sprite=10, stack=2, weight=40 },\n"
+"            { name='Cap',     kind=0, sprite=11, stack=99, weight=0, value=5 },\n"
+"            { name='Antidote', kind=2, sprite=12, stack=3, weight=1, use=2, consumed=1 } },\n"
 "  enemies = { { name='Shambler', hp=10, armour=1, damage=2, reach=1.2, cooldown=40,\n"
 "                speed=0.4, chase_speed=0.8, spot=1, sight=8, lose=120,\n"
 "                spr_move=1, n_move=4, spd_move=8, spr_death=1, n_death=4, spd_death=6,\n"
 "                corpse_mode=0, xp=5 } },\n"
-"  npcs = {}, mounts = {}, projectiles = {}, effects = {}, statuses = {},\n"
-"  quests = {}, recipes = {}, crops = {}, factions = {}, vars = {},\n"
+"  npcs = { { name='Trader', sells1=0, sells2=1, markup=100 } },\n"
+"  mounts = {}, projectiles = {},\n"
+/* Poison: two a second for two seconds, then it turns you. Record 0 of a table on purpose - a
+   reference of 0 used to be indistinguishable from a blank one. */
+"  effects = { { name='Blast', sprite=20, frames=2, spd_frame=4, loops=1,\n"
+"                damage=3, radius=2, shake=4, applies=0 } },\n"
+"  statuses = { { name='Poison', seconds=2, dps=2, flashes=1, cured_by=3, cure_chance=100,\n"
+"                 on_end=2, becomes=0, speed_pct=50 } },\n"
+"  quests = { { name='Clear them out', kind=1, target_enemy=0, count=1,\n"
+"               reward_item=0, reward_count=2, reward_xp=10 } },\n"
+"  recipes = {}, crops = {}, factions = {}, vars = { { name='flag' } },\n"
 "  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
 "            who = { { k=0, id=0, x=4, y=2, spr=1, pal=0, face=3, act=4, rng=8 } } } },\n"
 "}\n";
+
+/* The console's save slot, which the host owns. One string is all a cart gets. */
+static char g_save[2048];
+static int  g_saved;
+static int l_savedata(lua_State *L)
+{
+    const char *s = luaL_checkstring(L, 1);
+    snprintf(g_save, sizeof g_save, "%s", s);
+    g_saved = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+static int l_loaddata(lua_State *L)
+{
+    if (!g_saved) lua_pushnil(L); else lua_pushstring(L, g_save);
+    return 1;
+}
 
 static int fail;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  FAIL "); printf(__VA_ARGS__); printf("\n"); fail++; } } while (0)
@@ -95,6 +140,7 @@ int main(void)
     stub(L, "btn", l_btn); stub(L, "btnp", l_btnp);
     stub(L, "spr", l_nop); stub(L, "cls", l_nop); stub(L, "map", l_nop);
     stub(L, "mset", l_nop); stub(L, "mget", l_zero); stub(L, "sfx", l_nop);
+    stub(L, "savedata", l_savedata); stub(L, "loaddata", l_loaddata);
     stub(L, "music", l_nop); stub(L, "rect", l_nop); stub(L, "rectfill", l_nop);
     stub(L, "camera", l_nop); stub(L, "text", l_nop); stub(L, "rnd", l_rnd);
     stub(L, "include", l_include);   /* the cart pulls in data.lua; the test supplies D itself */
@@ -140,6 +186,23 @@ int main(void)
         "\nfunction probe_deaths()  return player.deaths or 0 end"
         "\nfunction probe_face(d)   player.face = d end"
         "\nfunction probe_revive()  player.hp = player.max_hp; player.dead = false; player.inv_t = 0 end"
+        "\nfunction probe_tough()   player.max_hp, player.hp = 999, 999 end"
+        "\nfunction probe_act(i)    do_action(D.actions[i+1], D.triggers[1]) end"
+        "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8 end"
+        "\nfunction probe_var(i)    return vars[i+1] or -1 end"
+        "\nfunction probe_quest(i)  return quests[i] or 0 end"
+        "\nfunction probe_st()      return #(player.st or {}) end"
+        "\nfunction probe_stn()     return player.st and player.st[1] and player.st[1].n or 0 end"
+        "\nfunction probe_fx()      return #fx end"
+        "\nfunction probe_shake()   return shake_t end"
+        "\nfunction probe_cam()     return cam_hold end"
+        "\nfunction probe_shop()    return shop and 1 or 0 end"
+        "\nfunction probe_over()    return game_over and 1 or 0 end"
+        "\nfunction probe_msg()     return msg_t end"
+        "\nfunction probe_queue()   return #acts_q end"
+        "\nfunction probe_wait()    return acts_wait end"
+        "\nfunction probe_kind(i)   return actors[i] and actors[i].w.k or -1 end"
+        "\nfunction probe_speed()   return st_mul(player, 'speed_pct') end"
         "\nfunction probe_near()    local a = actors[1]"
         "\n  if not a then return -1 end"
         "\n  local dx, dy = a.x - player.x, a.y - player.y"
@@ -233,6 +296,119 @@ int main(void)
     frames(L, 3, 0);
     CHECK(num(L, "probe_drops()") == 0, "he stood on it and did not pick it up");
     CHECK(num(L, "probe_inv(0)") == 3, "picking it up gave him %g, expected 3", num(L, "probe_inv(0)"));
+
+
+    /* ---- statuses ------------------------------------------------------------------------------ */
+    /* Poison is status 0, and reference 0 is a real reference: an action with status=0 must apply it
+       rather than read as "nothing chosen". */
+    luaL_dostring(L, "probe_sethp(6)");
+    luaL_dostring(L, "probe_act(5)");                      /* Apply a status */
+    CHECK(num(L, "probe_st()") == 1, "applying status 0 did nothing - a reference of 0 read as blank");
+    CHECK(num(L, "probe_speed()") == 0.5, "a 50 per cent speed status gave a multiplier of %g", num(L, "probe_speed()"));
+    luaL_dostring(L, "probe_act(5)");
+    CHECK(num(L, "probe_stn()") == 1, "it stacked to %g and it is not allowed to stack", num(L, "probe_stn()"));
+
+    /* Two damage a second for two seconds, then "the victim turns into something", which for the
+       player is the end of him. */
+    double php0 = num(L, "probe_php()");
+    frames(L, 61, 0);
+    CHECK(num(L, "probe_php()") == php0 - 2, "poison took %g health in a second, expected 2", php0 - num(L, "probe_php()"));
+    frames(L, 70, 0);
+    CHECK(num(L, "probe_st()") == 0, "it lasts two seconds and it is still on him");
+
+    /* Clearing one by hand, and curing one with the item that treats it. */
+    luaL_dostring(L, "probe_revive(); probe_act(5)");
+    luaL_dostring(L, "probe_act(6)");                      /* Clear a status */
+    CHECK(num(L, "probe_st()") == 0, "clearing it left it there");
+    luaL_dostring(L, "probe_act(5); probe_clear(); probe_give(3, 1)");
+    luaL_dostring(L, "probe_use(1)");
+    CHECK(num(L, "probe_st()") == 0, "the item named as its cure did not cure it");
+
+    /* ---- effects -------------------------------------------------------------------------------- */
+    luaL_dostring(L, "probe_revive(); probe_tp(16, 16)");
+    double pbefore = num(L, "probe_php()");
+    luaL_dostring(L, "probe_act(7)");                      /* Show an effect here */
+    CHECK(num(L, "probe_fx()") == 1, "the effect never appeared");
+    CHECK(num(L, "probe_shake()") > 0, "its shake did not reach the camera");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_php()") < pbefore, "an effect with damage 3 and radius 2 went off on him harmlessly");
+    CHECK(num(L, "probe_st()") == 1, "it leaves a status behind and left nothing");
+    frames(L, 20, 0);
+    CHECK(num(L, "probe_fx()") == 0, "it plays once and it is still playing");
+
+    /* ---- quests --------------------------------------------------------------------------------- */
+    luaL_dostring(L, "probe_clear(); probe_revive()");
+    luaL_dostring(L, "probe_act(8)");                      /* Start a quest */
+    CHECK(num(L, "probe_quest(0)") == 1, "the quest was not taken on");
+    double xp0 = num(L, "probe_xp()");
+    luaL_dostring(L, "probe_act(9)");                      /* Finish a quest */
+    CHECK(num(L, "probe_quest(0)") == 2, "the quest did not finish");
+    CHECK(num(L, "probe_inv(0)") == 2, "its reward of two bandages arrived as %g", num(L, "probe_inv(0)"));
+    CHECK(num(L, "probe_xp()") == xp0 + 10, "its ten xp did not arrive");
+
+    /* ---- the camera and the screen -------------------------------------------------------------- */
+    luaL_dostring(L, "probe_act(11)");                     /* Move the camera */
+    CHECK(num(L, "probe_cam()") == 30, "the camera was not told to hold for 30 frames");
+    frames(L, 31, 0);
+    CHECK(num(L, "probe_cam()") == 0, "it never gave the camera back");
+
+    /* ---- shops ---------------------------------------------------------------------------------- */
+    /* The trader sells a bandage worth nothing and a brick worth nothing, at face value; caps are
+       money. Buying takes caps off him and puts the goods in his pocket. */
+    luaL_dostring(L, "probe_clear(); probe_give(2, 40)");
+    luaL_dostring(L, "probe_act(12)");                     /* Open a shop */
+    CHECK(num(L, "probe_shop()") == 1, "the shop did not open");
+    g_held = 0;
+    frames(L, 1, 1u << 4);                                 /* A: buy whatever is selected */
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_inv(0)") >= 1, "he pressed buy in the shop and got nothing");
+    CHECK(num(L, "probe_inv(2)") < 40, "he got it for free: no caps were taken");
+    frames(L, 1, 1u << 5);                                 /* B: leave */
+    CHECK(num(L, "probe_shop()") == 0, "B did not close the shop");
+
+    /* ---- saving --------------------------------------------------------------------------------- */
+    luaL_dostring(L, "probe_clear(); probe_give(0, 3); probe_tp(9, 9)");
+    luaL_dostring(L, "probe_act(13)");                     /* Save the game */
+    CHECK(g_saved == 1, "saving the game wrote nothing");
+    CHECK(strncmp(g_save, "MB1", 3) == 0, "the save does not say what it is: %.8s", g_save);
+    luaL_dostring(L, "probe_clear()");
+    lua_getglobal(L, "_init");
+    lua_pcall(L, 0, 0, 0);
+    CHECK(num(L, "probe_inv(0)") == 3, "starting up did not bring the save back (%g bandages)", num(L, "probe_inv(0)"));
+
+    /* ---- the end -------------------------------------------------------------------------------- */
+    luaL_dostring(L, "probe_act(14)");                     /* End the game */
+    CHECK(num(L, "probe_over()") == 1, "the game did not end");
+    frames(L, 2, 0);
+    g_held = 0;
+    frames(L, 1, 1u << 8);                                 /* START starts again */
+    CHECK(num(L, "probe_over()") == 0, "START did not start it again");
+
+    /* ---- triggers run a queue, not all at once -------------------------------------------------- */
+    luaL_dostring(L, "probe_tough(); probe_tp(15, 15)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_msg()") > 0, "walking into the trigger said nothing");
+    CHECK(num(L, "probe_queue()") == 3, "it ran %g of its four actions at once; words should hold the rest",
+          4 - num(L, "probe_queue()"));
+    double words = num(L, "probe_wait()");
+    CHECK(words > 1, "the words did not hold the queue at all");
+    int before = (int)num(L, "probe_count()");
+    frames(L, 400, 0);
+    CHECK(num(L, "probe_queue()") == 0, "the queue never drained");
+    CHECK(num(L, "probe_var(0)") == 7, "the variable action did not run (got %g)", num(L, "probe_var(0)"));
+    CHECK(num(L, "probe_count()") == before + 2, "spawning two enemies gave %g",
+          num(L, "probe_count()") - before);
+
+    /* And "Remove what is here" must clear out what is standing in the trigger and leave the rest.
+       Spawn and clear in the same breath: given four hundred frames the fight wanders out of the box
+       on its own knockback, and then the test proves nothing either way. */
+    double settled = num(L, "probe_count()");
+    luaL_dostring(L, "probe_act(3)");
+    CHECK(num(L, "probe_count()") == settled + 2, "the spawn action put %g in",
+          num(L, "probe_count()") - settled);
+    luaL_dostring(L, "probe_act(4)");
+    CHECK(num(L, "probe_count()") == settled, "it cleared the trigger and left %g behind",
+          num(L, "probe_count()") - settled);
 
     lua_close(L);
     printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights, and you can carry things\n", fail);

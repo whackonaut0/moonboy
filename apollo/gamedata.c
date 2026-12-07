@@ -404,6 +404,7 @@ static const ui_field GAMEPLAY_F[] = {
  { "hotbar", "Quick slots", F_INT, N(gameplay_t, hotbar), 0,8,1, NULL,0, NULL, "Reachable without opening the menu.", 0 },
  { "weight_on", "Weight limit", F_BOOL, N(gameplay_t, weight_on), 0,1,1, NULL,0, NULL, NULL, 0 },
  { "weight_max", "Can carry", F_INT, N(gameplay_t, weight_max), 1,999,1, NULL,0, NULL, NULL, 0, "weight_on", 0x02u },
+ { "money_item", "What people trade in", F_REF, N(gameplay_t, money_item), 0,0,0, NULL,0, "item", "Caps, scrap, coins. Shops charge in this. Leave it blank and nothing can be bought.", 0 },
  { "drop_on_death", "Drop everything on death", F_BOOL, N(gameplay_t, drop_on_death), 0,1,1, NULL,0, NULL, NULL, 0 },
 
  { "", "Getting stronger", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
@@ -763,6 +764,7 @@ static const ui_field ACTION_F[] = {
  { "effect", "Which effect", F_REF, N(action_t, effect), 0,0,0, NULL,0, "effect", NULL, 0, "what", W_EFFECT },
 
  { "enemy", "Which enemy", F_REF, N(action_t, enemy), 0,0,0, NULL,0, "enemy", NULL, 0, "what", W_ENEMY },
+ { "spawn_npc", "Which person", F_REF, N(action_t, spawn_npc), 0,0,0, NULL,0, "npc", NULL, 0, "what", W_NPC },
  { "amount2", "How many", F_INT, N(action_t, amount2), 1,64,1, NULL,0, NULL, "A wave. They appear around this spot.", 0, "what", W_SPAWN },
 
  { "target_map", "Which map", F_INT, N(action_t, target_map), 0,63,1, NULL,0, NULL, NULL, 0, "what", W_MAP },
@@ -770,7 +772,8 @@ static const ui_field ACTION_F[] = {
  { "ty", "Arrive at y", F_INT, N(action_t, ty), 0,255,1, NULL,0, NULL, NULL, 0, "what", W_MAP },
  { "transition", "How", F_ENUM, N(action_t, transition), 0,3,1, TRANS,4, NULL, NULL, 0, "what", W_MAP },
 
- { "camera_to", "Point the camera at map", F_INT, N(action_t, camera_to), 0,63,1, NULL,0, NULL, NULL, 0, "what", W_CAMERA },
+ { "cam_x", "Look at x", F_INT, N(action_t, cam_x), 0,255,1, NULL,0, NULL, "In tiles. The camera pans there and holds, then goes back to the player.", 0, "what", W_CAMERA },
+ { "cam_y", "Look at y", F_INT, N(action_t, cam_y), 0,255,1, NULL,0, NULL, NULL, 0, "what", W_CAMERA },
  { "shake", "How hard", F_INT, N(action_t, shake), 1,20,1, NULL,0, NULL, NULL, 0, "what", W_SHAKE },
  { "frames", "For how long (frames)", F_INT, N(action_t, frames), 1,3600,1, NULL,0, NULL, "60 is a second.", 0, "what", (W_WAIT|W_SHAKE|W_CAMERA) },
  { "quest", "Which quest", F_REF, N(action_t, quest), 0,0,0, NULL,0, "quest", NULL, 0, "what", W_QUEST },

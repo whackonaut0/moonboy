@@ -1043,6 +1043,73 @@ static int check_art(int n, char **paths)
 
 /* "I cannot hear anything" has to be answerable without a speaker. This renders what the SOUNDS tab's
  * play button would render, straight out of the console's mixer, and measures it. */
+/* Everything the editor can author has to reach the console. The exporter used to hand-write the game
+   settings and the actions, and carried 8 of 69 settings and 10 of 23 action fields: the editor offered
+   an inventory, a weight limit, a respawn rule and twenty-odd actions that produced data nobody wrote
+   down. This fills every field with a value, exports, and fails if a key is missing from data.lua. */
+static int covers_check(const ui_schema *sc, void *rec, const char *lua, const char *data, const char *what)
+{
+    int bad = 0;
+    for (int i = 0; i < sc->nf; i++) {
+        const ui_field *f = &sc->f[i];
+        if (!f->key || !f->key[0] || f->type == F_TITLE || f->type == F_ANIM) continue;
+        if (!strcmp(f->key, "notes")) continue;                 /* for the author, not the console */
+        if (f->type == F_TEXT || f->type == F_NOTE || f->type == F_SPRITE) continue;
+        char want[96];
+        snprintf(want, sizeof want, "%s=", f->key);
+        if (!strstr(data, want)) {
+            printf("FAIL: the %s field \"%s\" never reaches the cart\n", what, f->key);
+            bad = 1;
+        }
+    }
+    (void)rec; (void)lua;
+    return bad;
+}
+
+static int check_export_covers(void)
+{
+    sheets_init(); tables_init(); world_init();
+    gameplay_t *g = tbl_sel(&GAME);
+    /* 1 everywhere: the exporter leaves a zero out on purpose, so a zero would prove nothing */
+    for (int i = 0; i < GAMEPLAY_S.nf; i++) {
+        const ui_field *f = &GAMEPLAY_S.f[i];
+        if (f->type == F_INT || f->type == F_BOOL || f->type == F_ENUM || f->type == F_REF ||
+            f->type == F_PALETTE) *(int *)((char *)g + f->off) = 1;
+        else if (f->type == F_FLOAT || f->type == F_SLIDER) *(float *)((char *)g + f->off) = 1.0f;
+    }
+    ui_table *act = tbl_find("action");
+    tbl_add(act);
+    void *a = tbl_at(act, 0);
+    for (int i = 0; i < ACTION_S.nf; i++) {
+        const ui_field *f = &ACTION_S.f[i];
+        if (f->type == F_INT || f->type == F_BOOL || f->type == F_ENUM || f->type == F_REF ||
+            f->type == F_PALETTE) *(int *)((char *)a + f->off) = 1;
+        else if (f->type == F_FLOAT || f->type == F_SLIDER) *(float *)((char *)a + f->off) = 1.0f;
+    }
+
+    char dir[] = "/tmp/apollo-covers";
+    ui_table *tabs[NDATA];
+    for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+    char rep[2048];
+    if (!apollo_export(dir, tabs, g, rep, sizeof rep)) { printf("FAIL: the export refused: %s\n", rep); return 1; }
+
+    char path[600];
+    snprintf(path, sizeof path, "%s/data.lua", dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) { puts("FAIL: the export wrote no data.lua"); return 1; }
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    char *buf = malloc((size_t)n + 1);
+    if (fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); puts("FAIL: cannot read data.lua"); return 1; }
+    buf[n] = 0;
+    fclose(f);
+
+    int bad = covers_check(&GAMEPLAY_S, g, "game", buf, "game setting");
+    bad |= covers_check(&ACTION_S, a, "actions", buf, "action");
+    free(buf);
+    if (!bad) puts("ok   every game setting and action field reaches the cart");
+    return bad;
+}
+
 static int check_sound(void)
 {
     sheets_init(); sound_init(); tables_init(); world_init();
@@ -1197,6 +1264,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
         else if (!strcmp(argv[i], "--check-sound")) return check_sound();
+        else if (!strcmp(argv[i], "--check-export-covers")) return check_export_covers();
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
         else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];

@@ -149,14 +149,15 @@ static int intern_anim(pack_t *P, int spr, int frames)
  * positions. An F_SPRITE field is interned, and where a field called n_<thing> sits beside
  * spr_<thing> - which is how the editor names its animations - that many frames are interned in a
  * row so the run survives. */
-static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
+/* One record, as `key=value,` pairs. Walking the schema is the whole point: a field added to the
+   editor reaches the console without anyone remembering to come here and add a line. The hand-written
+   version of this carried 8 of the 69 game settings and 10 of the 23 action fields, which is why the
+   runtime could not honour what the editor let you author. */
+static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void *rec, ui_table *t)
 {
-    fprintf(f, "D.%s = {\n", luaname);
-    for (int i = 0; t && i < t->n; i++) {
-        const void *rec = tbl_at(t, i);
-        fputs(" {", f);
-        for (int fi = 0; fi < t->s->nf; fi++) {
-            const ui_field *fl = &t->s->f[fi];
+    {
+        for (int fi = 0; fi < sc->nf; fi++) {
+            const ui_field *fl = &sc->f[fi];
             if (!fl->key || !fl->key[0] || fl->type == F_TITLE || fl->type == F_ANIM) continue;
             const char *v = (const char *)rec + fl->off;
             /* A zero is left out and read back as `rec.thing or 0` in Lua. Writing every field of
@@ -164,9 +165,18 @@ static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
                records, because a Lua table pays for each key; most fields of most records are zero,
                and a key that is not there costs nothing. */
             switch (fl->type) {
-                case F_INT: case F_BOOL: case F_ENUM: case F_REF: case F_PALETTE: {
+                case F_INT: case F_BOOL: case F_ENUM: case F_PALETTE: {
                     int iv = *(const int *)v;
                     if (iv) fprintf(f, "%s=%d,", fl->key, iv);
+                    break;
+                }
+                /* A reference is -1 when the author left it blank and 0 when they picked the very first
+                   record, so this one cannot use the zero rule: -1 is left out, and the engine reads a
+                   missing reference as nothing at all. Treating 0 as blank made record 0 of every table
+                   unpickable - the first item you ever add could never be a drop or a reward. */
+                case F_REF: {
+                    int iv = *(const int *)v;
+                    if (iv >= 0) fprintf(f, "%s=%d,", fl->key, iv);
                     break;
                 }
                 case F_FLOAT: case F_SLIDER: {
@@ -180,7 +190,7 @@ static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
                     if (!strncmp(fl->key, "spr_", 4)) {
                         char nk[48];
                         snprintf(nk, sizeof nk, "n_%s", fl->key + 4);
-                        frames = tbl_field_int(t->s, rec, nk, 1);
+                        frames = tbl_field_int(sc, rec, nk, 1);
                         if (frames < 1) frames = 1;
                     }
                     fprintf(f, "%s=%d,", fl->key, intern_anim(P, spr, frames));
@@ -202,6 +212,15 @@ static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
                 default: break;
             }
         }
+    }
+}
+
+static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
+{
+    fprintf(f, "D.%s = {\n", luaname);
+    for (int i = 0; t && i < t->n; i++) {
+        fputs(" {", f);
+        write_rec_fields(P, f, t->s, tbl_at(t, i), t);
         fputs(" },\n", f);
     }
     fputs("}\n", f);
@@ -355,23 +374,6 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     }
     fputs("}\n", f);
 
-    /* actions and triggers */
-    ui_table *ac = T[13], *tg = T[12];
-    fputs("D.actions = {\n", f);
-    for (int i = 0; i < ac->n; i++) {
-        action_t *a = tbl_at(ac, i);
-        fprintf(f, " { %d, meter=%d, amount=%d, var=%d, val=%d, sound=%d, music=%d,"
-                   " map=%d, tx=%d, ty=%d, text=\"", a->what, a->meter + 1, a->amount,
-                a->var + 1, a->var_val, a->sound, a->music, a->target_map, a->tx, a->ty);
-        for (const char *c = a->text; *c; c++) {
-            if (*c == '"') fputs("\\\"", f);
-            else if (*c == '\n') fputs("\\n", f);
-            else if (*c == '\\') fputs("\\\\", f);
-            else fputc(*c, f);
-        }
-        fputs("\" },\n", f);
-    }
-    fputs("}\n", f);
     /* Everything the editor can author, by name rather than by index, so adding a tab to the editor
        does not need a change here. The engine looks these up the same way. */
     { static const struct { const char *kind, *lua; } TBL[] = {
@@ -379,14 +381,15 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         { "weapon", "weapons" }, { "proj", "projectiles" }, { "item", "items" },
         { "effect", "effects" }, { "status", "statuses" }, { "quest", "quests" },
         { "recipe", "recipes" }, { "crop", "crops" }, { "faction", "factions" },
-        { "var", "vars" },
+        { "var", "vars" }, { "action", "actions" },
       };
       for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++)
           write_records(P, f, TBL[k].lua, tbl_find(TBL[k].kind));
     }
 
+    ui_table *tg = tbl_find("trigger");
     fputs("D.triggers = {\n", f);
-    for (int i = 0; i < tg->n; i++) {
+    for (int i = 0; tg && i < tg->n; i++) {
         trigger_t *t = tbl_at(tg, i);
         fprintf(f, " { map=%d, x=%d, y=%d, w=%d, h=%d, when=%d, repeats=%d, acts={",
                 t->map, t->x * sub, t->y * sub, (t->w < 1 ? 1 : t->w) * sub,
@@ -397,10 +400,9 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     }
     fputs("}\n", f);
 
-    fprintf(f, "D.game = { walk=%.3f, run=%.3f, diagonals=%d, camera=%d, start_map=%d,"
-               " start_x=%d, start_y=%d, music_on=%d }\n",
-            (double)g->walk, (double)g->run, g->diagonals, g->camera, g->start_map,
-            g->start_x, g->start_y, g->music_on);
+    fputs("D.game = {", f);
+    write_rec_fields(P, f, &GAMEPLAY_S, g, NULL);
+    fputs(" }\n", f);
     fputs("return D\n", f);
     fclose(f);
     return 1;

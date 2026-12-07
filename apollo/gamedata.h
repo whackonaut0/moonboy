@@ -137,7 +137,7 @@ typedef struct {
     int  hearts, max_hp, iframes, knockback, aim, shoot_moving, respawn;
     int  hunger, hunger_rate, thirst, thirst_rate, stamina, stamina_drain;
     int  infection, infect_time, daynight, day_len, permadeath;
-    int  slots, hotbar, weight_on, weight_max, drop_on_death;
+    int  slots, hotbar, weight_on, weight_max, drop_on_death, money_item;
     int  xp_on, max_level, xp_curve;
     int  stealth, crouch, noise_walk, noise_run, noise_shot;
     int  screen, depth_on, ui_pal, music_on;
@@ -252,7 +252,7 @@ typedef struct {
     int  who, target_map, tx, ty, transition;
     int  item, count, meter, amount, status, var, var_op, var_val;
     int  sound, music, effect, enemy, npc, quest;
-    int  amount2, flag_on, frames, shake, camera_to;
+    int  amount2, spawn_npc, frames, shake, cam_x, cam_y;
     char notes[NOTE];
 } action_t;
 
