@@ -14,6 +14,26 @@ void tbl_register(ui_table *t) { if (g_ntbl < MAXTBL) g_tbl[g_ntbl++] = t; }
  * time and undo would be walking stale duplicates. */
 void tbl_registry_clear(void) { g_ntbl = 0; }
 
+/* Read one well-known int field out of a record whose type the caller does not know.
+ *
+ * The map editor needs an actor's sprite to draw it, but an enemy, an NPC and a mount are three
+ * different structs. Rather than three code paths that drift apart, it asks the schema where the
+ * field called "sprite" lives - the same trick that already builds the forms. */
+int tbl_field_int(const ui_schema *sc, const void *rec, const char *key, int fallback)
+{
+    if (!sc || !rec || !key) return fallback;
+    for (int i = 0; i < sc->nf; i++) {
+        const ui_field *f = &sc->f[i];
+        if (!f->key || strcmp(f->key, key)) continue;
+        switch (f->type) {
+            case F_INT: case F_BOOL: case F_ENUM: case F_SPRITE: case F_REF: case F_PALETTE:
+                return *(const int *)((const char *)rec + f->off);
+            default: return fallback;
+        }
+    }
+    return fallback;
+}
+
 ui_table *tbl_find(const char *kind)
 {
     for (int i = 0; i < g_ntbl; i++)

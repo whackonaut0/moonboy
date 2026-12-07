@@ -35,6 +35,8 @@ void undo_stroke_end(void);
 
 /* tables: call before the edit, then after it */
 void undo_watch(ui_table *t, const char *label);   /* remember this table's current state */
+void undo_watch_actors(void);                      /* the same, for the actors placed on the open map */
+void undo_actors_changed(void);
 void undo_changed(void);                           /* the watched table just changed */
 
 int  undo_can(void);

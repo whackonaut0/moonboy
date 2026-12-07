@@ -80,6 +80,8 @@ const char *tbl_name(ui_table *t, int i);
 void  tbl_register(ui_table *t);
 void  tbl_registry_clear(void);   /* rebuild the registry; call before re-registering */
 ui_table *tbl_find(const char *kind);
+/* One well-known int field out of a record of any type, by key: see the note in schema.c. */
+int  tbl_field_int(const ui_schema *sc, const void *rec, const char *key, int fallback);
 
 /* Draws the list column (add / copy / delete / the list itself). Returns 1 if the selection changed. */
 int  tbl_list_panel(ui_table *t, ui_rect r);

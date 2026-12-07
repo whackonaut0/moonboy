@@ -648,6 +648,39 @@ static int check_shapes(void)
     return bad ? 1 : 0;
 }
 
+/* The demo room: a wall round the edge, a few props, and one actor of every behaviour standing in
+ * it. Used by the export test, and by --shot, so a picture of the map tab shows the thing it is about
+ * rather than an empty grid. */
+static void paint_demo_room(void)
+{
+        /* a room with a wall round it, so the export test has something real to carry */
+        map_t *m = world_map();
+        for (int y = 0; y < m->h; y++)
+            for (int x = 0; x < m->w; x++) {
+                int edge = (x == 0 || y == 0 || x == m->w - 1 || y == m->h - 1);
+                world_paint(m, 0, x, y, edge ? 6 : ((x + y) % 2), 6);
+            }
+        for (int x = 4; x < 10; x++) world_paint(m, 1, x, 5, 3, 6);
+        for (int x = 6; x < 9; x++) world_paint(m, 3, x, 8, 4, 6);
+        W.flag[6].type = TT_SOLID;
+        gameplay_t *gp = tbl_sel(&GAME);
+        if (gp) { gp->player_spr = spr_encode(1, 0); gp->start_x = 3; gp->start_y = 3; gp->player_size = 1; }
+
+        /* One of every behaviour, standing in the room. Without these the exporter's actor loop
+         * and the engine's actor code both run zero times, so the test would pass while neither
+         * of them worked - which is exactly what happened the first time. */
+        for (int b = 0; b < AB_COUNT && b < 6; b++) {
+            int k = world_act_add(m, b % ACT_KINDS, 0, 5 + b * 3, 12);
+            if (k < 0) continue;
+            actor_t *a = &m->act[k];
+            a->behave = (unsigned char)b;
+            a->facing = (unsigned char)(b & 3);
+            a->range  = (short)(2 + b);
+            snprintf(a->tag, sizeof a->tag, "test%d", b);
+        }
+        W.actmode = 1; W.act_sel = 0;     /* so a screenshot of this shows the thing it is about */
+}
+
 static int selftest(void)
 {
     tables_init();
@@ -907,6 +940,8 @@ int main(int argc, char **argv)
     else snprintf(status, sizeof status, "Opened %s", proj);
     printf("Apollo Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
 
+    if (paint_demo && !export_to[0]) paint_demo_room();   /* so --shot can show a map with things in it */
+
     if (export_to[0]) {
         sheets_init(); sound_init(); tables_init(); world_init();
         if (!load_all(proj)) seed();
@@ -914,20 +949,7 @@ int main(int argc, char **argv)
             int sh = sheet_import(import_me[i], NULL);
             if (sh >= 0 && W.tileset < 0) W.tileset = sh;
         }
-        if (paint_demo) {
-            /* a room with a wall round it, so the export test has something real to carry */
-            map_t *m = world_map();
-            for (int y = 0; y < m->h; y++)
-                for (int x = 0; x < m->w; x++) {
-                    int edge = (x == 0 || y == 0 || x == m->w - 1 || y == m->h - 1);
-                    world_paint(m, 0, x, y, edge ? 6 : ((x + y) % 2), 6);
-                }
-            for (int x = 4; x < 10; x++) world_paint(m, 1, x, 5, 3, 6);
-            for (int x = 6; x < 9; x++) world_paint(m, 3, x, 8, 4, 6);
-            W.flag[6].type = TT_SOLID;
-            gameplay_t *gp = tbl_sel(&GAME);
-            if (gp) { gp->player_spr = spr_encode(1, 0); gp->start_x = 3; gp->start_y = 3; gp->player_size = 1; }
-        }
+        if (paint_demo) paint_demo_room();
         char wpath0[600];
         snprintf(wpath0, sizeof wpath0, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
         world_load(wpath0);
@@ -1122,7 +1144,11 @@ int main(int argc, char **argv)
         ui_rect area = ui_r(10, top, ww - 20, bot - top);
         if (cur == 0) tab_art(area, r);
         else if (cur == 1) tab_tileset(area, r);
-        else if (cur == 2) tab_map(area, r);
+        else if (cur == 2) {
+            undo_watch_actors();              /* placing and dragging actors is undoable like anything else */
+            tab_map(area, r);
+            undo_actors_changed();
+        }
         else if (cur == 3) {
             undo_watch(&GAME, "a game rule");
             ui_panel(ui_r(area.x, area.y, area.w, area.h), "THE RULES OF YOUR GAME");

@@ -254,6 +254,63 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             ui_label_dim("%d x %d screen = %d x %.1f tiles", sw, sh, sw / ts, (double)sh / ts);
         }
 
+        /* ---- actors ---- */
+        ui_sep();
+        ui_row1(24); ui_title("Actors");
+        ui_row1(26); ui_checkbox("Place actors on this map", &W.actmode);
+        if (W.actmode && m) {
+            static const char *const KINDKEY[ACT_KINDS] = { "enemy", "npc", "mount" };
+            ui_row1(26);
+            ui_dropdown("Kind", &W.act_kind, ACT_KIND_NAME, ACT_KINDS);
+            if (W.act_kind < 0 || W.act_kind >= ACT_KINDS) W.act_kind = 0;
+            ui_table *t = tbl_find(KINDKEY[W.act_kind]);
+            if (!t || !t->n) {
+                ui_row1(36);
+                ui_label_dim("No %ss yet. Make one on its own tab first.", ACT_KIND_NAME[W.act_kind]);
+                W.act_pick = -1;
+            } else {
+                static const char *names[256];
+                int n = t->n > 256 ? 256 : t->n;
+                for (int i = 0; i < n; i++) names[i] = tbl_name(t, i);
+                if (W.act_pick >= n) W.act_pick = n - 1;
+                if (W.act_pick < 0) W.act_pick = 0;
+                ui_list("actpick", names, n, &W.act_pick, 90);
+                ui_row1(20); ui_label_dim("Click the map to put one down.");
+            }
+
+            if (W.act_sel >= 0 && W.act_sel < m->nact) {
+                actor_t *a = &m->act[W.act_sel];
+                ui_table *at = tbl_find(KINDKEY[a->kind]);
+                ui_sep();
+                char hdr[80];
+                snprintf(hdr, sizeof hdr, "%s at %d, %d",
+                         (at && a->id >= 0 && a->id < at->n) ? tbl_name(at, a->id) : ACT_KIND_NAME[a->kind],
+                         a->x, a->y);
+                ui_row1(22); ui_title(hdr);
+                int v;
+                v = a->facing; ui_row1(26); if (ui_dropdown("Facing", &v, FACE_NAME, 4)) a->facing = (unsigned char)v;
+                v = a->behave; ui_row1(26); if (ui_dropdown("Does", &v, AB_NAME, AB_COUNT)) a->behave = (unsigned char)v;
+                ui_row1(30); { ui_rect hh = ui_next(); ui_clip(hh);
+                    ui_draw_text(hh.x, hh.y, AB_HELP[a->behave < AB_COUNT ? a->behave : 0], UI_MINT_DIM);
+                    ui_clip_off(); }
+                if (a->behave != AB_STAND && a->behave != AB_ASLEEP) {
+                    v = a->range; ui_row1(26); if (ui_int("Range in tiles", &v, 1, 64)) a->range = (short)v;
+                }
+                v = a->pal; ui_row1(26);
+                if (ui_int("Palette (-1 = its own)", &v, -1, 44)) a->pal = (short)v;
+                ui_row1(26); ui_text("Tag", a->tag, sizeof a->tag);
+                ui_row1(20); ui_label_dim("A tag lets a trigger mean this one in particular.");
+                ui_row1(26);
+                if (ui_button_col("remove this one", UI_WARN)) {
+                    world_act_del(m, W.act_sel);
+                    W.act_sel = -1;
+                }
+            } else {
+                ui_row1(20); ui_label_dim("Click one on the map to change it.");
+            }
+            ui_row1(20); ui_label_dim("%d of %d placed here.", m->nact, MAXACT);
+        }
+
         ui_sep();
         ui_row1(24); ui_title("Palette");
         ui_row1(26); ui_palette_field("Painting in", &W.sel_pal);
@@ -400,6 +457,39 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     ui_fill(ui_r(c.x - map_px, c.y + y * z - map_py, m->w * z, 1), (ui_col){ 46, 60, 66, 70 });
             }
 
+            /* ---- the actors standing on this map ---- */
+            {
+                static const char *const KINDKEY[ACT_KINDS] = { "enemy", "npc", "mount" };
+                for (int i = 0; i < m->nact; i++) {
+                    actor_t *a = &m->act[i];
+                    ui_table *t = tbl_find(KINDKEY[a->kind]);
+                    ui_rect d = ui_r(c.x + a->x * z - map_px, c.y + a->y * z - map_py, z, z);
+                    int spr = SPR_NONE, pal = a->pal;
+                    if (t && a->id >= 0 && a->id < t->n) {
+                        spr = tbl_field_int(t->s, tbl_at(t, a->id), "sprite", SPR_NONE);
+                        if (pal < 0) pal = tbl_field_int(t->s, tbl_at(t, a->id), "pal", 0);
+                    }
+                    if (spr != SPR_NONE) spr_draw(r, spr, d, 255, pal);
+                    else { ui_fill(d, (ui_col){ 226, 120, 120, 90 }); ui_line_rect(d, UI_WARN); }
+                    if (W.actmode) {
+                        ui_col mark = (i == W.act_sel) ? UI_PALE : UI_MINT_DIM;
+                        ui_line_rect(d, mark);
+                        if (i == W.act_sel) ui_line_rect(ui_r(d.x - 1, d.y - 1, d.w + 2, d.h + 2), UI_MINT);
+                        /* which way it faces, and how far it ranges, drawn where it will happen */
+                        if (a->behave == AB_PATROL_H || a->behave == AB_PATROL_V) {
+                            int horiz = (a->behave == AB_PATROL_H);
+                            ui_rect rr = horiz ? ui_r(d.x - a->range * z, d.y + d.h / 2, (a->range * 2 + 1) * z, 1)
+                                               : ui_r(d.x + d.w / 2, d.y - a->range * z, 1, (a->range * 2 + 1) * z);
+                            ui_fill(rr, (ui_col){ 126, 232, 186, 90 });
+                        } else if (a->behave == AB_WANDER || a->behave == AB_CHASE) {
+                            ui_line_rect(ui_r(d.x - a->range * z, d.y - a->range * z,
+                                              (a->range * 2 + 1) * z, (a->range * 2 + 1) * z),
+                                         (ui_col){ 126, 232, 186, 70 });
+                        }
+                    }
+                }
+            }
+
             /* ---- painting ---- */
             int cx, cy;
             if (ui_canvas_cell(c, map_zoom, map_px, map_py, world_ts(), &cx, &cy) && cx < m->w && cy < m->h) {
@@ -407,7 +497,29 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 if (W.tool != 4 && world_has_sheet()) draw_tile(r, W.sel_tile, d, 140, W.sel_pal);
                 ui_line_rect(d, UI_MINT);
 
-                if (ui_down()) {
+                if (W.actmode) {
+                    /* Placing actors takes the canvas over entirely: paint tools would fight it for
+                     * the same clicks, and a stray brush stroke while you are arranging enemies is
+                     * exactly the kind of thing that makes an editor feel like an obstacle. */
+                    int over = world_act_at(m, cx, cy);
+                    ui_line_rect(ui_r(c.x + cx * z - map_px, c.y + cy * z - map_py, z, z),
+                                 over >= 0 ? UI_PALE : UI_MINT);
+                    if (ui_click(c)) {
+                        if (over >= 0) { W.act_sel = over; W.act_drag = 1; }
+                        else if (W.act_pick >= 0) {
+                            int k = world_act_add(m, W.act_kind, W.act_pick, cx, cy);
+                            if (k >= 0) { W.act_sel = k; snprintf(msg, sizeof msg, "Placed one."); }
+                            else snprintf(msg, sizeof msg, "This map already holds %d actors.", MAXACT);
+                        } else {
+                            W.act_sel = -1;
+                            snprintf(msg, sizeof msg, "Choose something on the left first.");
+                        }
+                    }
+                    if (W.act_drag && ui_down() && W.act_sel >= 0 && W.act_sel < m->nact) {
+                        m->act[W.act_sel].x = (short)cx; m->act[W.act_sel].y = (short)cy;
+                    }
+                    if (!ui_down()) W.act_drag = 0;
+                } else if (ui_down()) {
                     undo_stroke_begin(W.tool == 4 ? "erase" : "paint");
                     switch (W.tool) {
                     case 0: world_paint(m, W.layer, cx, cy, W.sel_tile, W.sel_pal); break;

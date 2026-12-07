@@ -203,6 +203,105 @@ void world_fill(map_t *m, int layer, int x, int y, int tile, int pal)
     free(stack);
 }
 
+/* ---------------------------------------------------------------- placed actors */
+
+const char *const ACT_KIND_NAME[ACT_KINDS] = { "Enemy", "NPC", "Mount" };
+const char *const FACE_NAME[4] = { "Down", "Left", "Right", "Up" };
+const char *const AB_NAME[AB_COUNT] = { "Stand still", "Patrol left and right", "Patrol up and down",
+                                        "Wander", "Chase on sight", "Asleep" };
+const char *const AB_HELP[AB_COUNT] = {
+    "Stays where you put it, facing the way you set.",
+    "Walks back and forth, turning at the ends of its range.",
+    "Walks up and down, turning at the ends of its range.",
+    "Drifts about at random, never leaving its range.",
+    "Holds still until the player comes within its range, then follows.",
+    "Does nothing until something wakes it - a trigger, a noise, or being hit."
+};
+
+int world_act_add(map_t *m, int kind, int id, int x, int y)
+{
+    if (!m || m->nact >= MAXACT) return -1;
+    if (x < 0 || y < 0 || x >= m->w || y >= m->h) return -1;
+    actor_t *a = &m->act[m->nact];
+    memset(a, 0, sizeof *a);
+    a->kind = (unsigned char)kind; a->id = (short)id;
+    a->x = (short)x; a->y = (short)y;
+    a->facing = 0; a->behave = AB_STAND; a->range = 4; a->pal = -1;
+    return m->nact++;
+}
+
+void world_act_del(map_t *m, int i)
+{
+    if (!m || i < 0 || i >= m->nact) return;
+    m->act[i] = m->act[--m->nact];      /* order does not matter, so fill the hole from the end */
+}
+
+int world_act_at(map_t *m, int x, int y)
+{
+    if (!m) return -1;
+    for (int i = m->nact - 1; i >= 0; i--)     /* the last one placed wins, which is what a click expects */
+        if (m->act[i].x == x && m->act[i].y == y) return i;
+    return -1;
+}
+
+/* A record was deleted, so every copy of it standing in the world has to go with it, and everything
+ * placed after it in that table has shifted down one. Leaving them would point at whatever record
+ * slid into the gap - a deleted zombie quietly becoming a shopkeeper. */
+void world_act_drop_kind(int kind, int id)
+{
+    for (int mi = 0; mi < W.nmaps; mi++) {
+        map_t *m = &W.map[mi];
+        for (int i = m->nact - 1; i >= 0; i--) {
+            if (m->act[i].kind != kind) continue;
+            if (m->act[i].id == id) world_act_del(m, i);
+            else if (m->act[i].id > id) m->act[i].id--;
+        }
+    }
+}
+
+/* The actors of one map as text, and back again. Used by the project file and by undo, which keeps
+ * a before and an after of anything too small to be worth a cell-by-cell record. One writer means
+ * the two can never drift apart. */
+char *actors_save_str(const map_t *m)
+{
+    if (!m) return NULL;
+    size_t cap = 64 + (size_t)m->nact * 80, n = 0;
+    char *out = malloc(cap);
+    if (!out) return NULL;
+    n += (size_t)snprintf(out + n, cap - n, "%d\n", m->nact);
+    for (int i = 0; i < m->nact && n < cap; i++) {
+        const actor_t *a = &m->act[i];
+        n += (size_t)snprintf(out + n, cap - n, "%d %d %d %d %d %d %d %d %s\n", a->kind, a->id,
+                              a->x, a->y, a->facing, a->behave, a->range, a->pal, a->tag);
+    }
+    return out;
+}
+
+void actors_load_str(map_t *m, const char *s)
+{
+    if (!m || !s) return;
+    m->nact = 0;
+    const char *p = strchr(s, '\n');
+    if (!p) return;
+    p++;
+    while (*p && m->nact < MAXACT) {
+        int kind, id, x, y, fac, beh, rng, pal; char tag[64] = "";
+        if (sscanf(p, "%d %d %d %d %d %d %d %d %63[^\n]", &kind, &id, &x, &y, &fac, &beh, &rng, &pal, tag) >= 8) {
+            actor_t *a = &m->act[m->nact++];
+            memset(a, 0, sizeof *a);
+            a->kind = (unsigned char)(kind < 0 || kind >= ACT_KINDS ? 0 : kind);
+            a->id = (short)id; a->x = (short)x; a->y = (short)y;
+            a->facing = (unsigned char)(fac & 3);
+            a->behave = (unsigned char)(beh < 0 || beh >= AB_COUNT ? 0 : beh);
+            a->range = (short)rng; a->pal = (short)pal;
+            snprintf(a->tag, sizeof a->tag, "%.23s", tag);
+        }
+        const char *nl = strchr(p, '\n');
+        if (!nl) break;
+        p = nl + 1;
+    }
+}
+
 /* ---------------------------------------------------------------- saving */
 
 int world_save(const char *path)
@@ -227,6 +326,11 @@ int world_save(const char *path)
                 fputc('\n', f);
             }
         }
+        for (int k = 0; k < m->nact; k++) {
+            actor_t *a = &m->act[k];
+            fprintf(f, "actor %d %d %d %d %d %d %d %d %s\n", a->kind, a->id, a->x, a->y,
+                    a->facing, a->behave, a->range, a->pal, a->tag);
+        }
         fputc('\n', f);
     }
     fclose(f);
@@ -237,8 +341,11 @@ int world_load(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
-    for (int i = 0; i < W.nmaps; i++)
-        for (int l = 0; l < NLAYER; l++) { free(W.map[i].cell[l]); W.map[i].cell[l] = NULL; }
+    for (int i = 0; i < W.nmaps; i++) {
+        for (int l = 0; l < NLAYER; l++) { free(W.map[i].cell[l]); W.map[i].cell[l] = NULL;
+                                           free(W.map[i].pal[l]);  W.map[i].pal[l]  = NULL; }
+        W.map[i].nact = 0;
+    }
     W.nmaps = 0; W.cur = 0;
     memset(W.flag, 0, sizeof W.flag);
 
@@ -271,6 +378,22 @@ int world_load(const char *path)
             continue;
         }
         if (m && !strncmp(line, "layer ", 6)) { layer = atoi(line + 6); row = 0; continue; }
+        if (m && !strncmp(line, "actor ", 6)) {
+            int kind, id, x, y, fac, beh, rng, pal; char tag[64] = "";
+            int n = sscanf(line + 6, "%d %d %d %d %d %d %d %d %63[^\n]",
+                           &kind, &id, &x, &y, &fac, &beh, &rng, &pal, tag);
+            if (n >= 8 && m->nact < MAXACT) {
+                actor_t *a = &m->act[m->nact++];
+                memset(a, 0, sizeof *a);
+                a->kind = (unsigned char)(kind < 0 || kind >= ACT_KINDS ? 0 : kind);
+                a->id = (short)id; a->x = (short)x; a->y = (short)y;
+                a->facing = (unsigned char)(fac & 3);
+                a->behave = (unsigned char)(beh < 0 || beh >= AB_COUNT ? 0 : beh);
+                a->range = (short)rng; a->pal = (short)pal;
+                snprintf(a->tag, sizeof a->tag, "%.23s", tag);
+            }
+            continue;
+        }
         if (m && layer >= 0 && layer < NLAYER && row < m->h) {
             const char *s = line;
             for (int x = 0; x < m->w; x++) {

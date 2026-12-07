@@ -32,11 +32,40 @@ typedef struct {
     short value;                     /* damage per second, heal amount, door target... */
 } tileflag_t;
 
+/* Something standing in the world: an enemy, an NPC or a mount.
+ *
+ * The record in ACTORS says what it IS - its sprites, its health, what it drops. This says where this
+ * particular one is and how this one behaves, so the same zombie record can be a sleeper in a doorway
+ * and a patroller on a rooftop without being two records. Until this existed you could describe an
+ * enemy in complete detail and have nowhere to put it. */
+enum { ACT_ENEMY, ACT_NPC, ACT_MOUNT, ACT_KINDS };
+extern const char *const ACT_KIND_NAME[ACT_KINDS];
+
+enum { AB_STAND, AB_PATROL_H, AB_PATROL_V, AB_WANDER, AB_CHASE, AB_ASLEEP, AB_COUNT };
+extern const char *const AB_NAME[AB_COUNT];
+extern const char *const AB_HELP[AB_COUNT];
+extern const char *const FACE_NAME[4];
+
+#define MAXACT 128               /* placed on any one map */
+
+typedef struct {
+    unsigned char kind;          /* ACT_* */
+    short id;                    /* which record of that kind */
+    short x, y;                  /* which cell it stands on */
+    unsigned char facing;        /* 0 down, 1 left, 2 right, 3 up */
+    unsigned char behave;        /* AB_* */
+    short range;                 /* cells it patrols or wanders over */
+    short pal;                   /* -1 to use the record's own palette */
+    char  tag[24];               /* a name, so a trigger can mean THIS one */
+} actor_t;
+
 typedef struct {
     char name[48];
     int w, h;
     unsigned short *cell[NLAYER];    /* w*h each; 0 = empty, else tile number + 1 */
     unsigned char  *pal[NLAYER];     /* w*h each; which of the 45 palettes that cell is drawn in */
+    actor_t act[MAXACT];
+    int     nact;
 } map_t;
 
 typedef struct {
@@ -52,6 +81,8 @@ typedef struct {
     int    layer, sel_tile, sel_pal;
     int    tool;                     /* 0 paint 1 fill 2 rect 3 pick 4 erase */
     int    show_grid, show_flags, dim_others, show_triggers, show_screen;
+    /* placing actors: the mode, what you are about to drop, and which one is selected */
+    int    actmode, act_kind, act_pick, act_sel, act_drag;
     int    vis[NLAYER];
 } world_t;
 
@@ -71,6 +102,15 @@ void world_resize_map(map_t *m, int w, int h);
 unsigned short *world_cell(map_t *m, int layer, int x, int y);
 int  world_cell_pal(map_t *m, int layer, int x, int y);
 void world_paint(map_t *m, int layer, int x, int y, int tile, int pal);
+
+/* Placed actors. The world does not know what an enemy is; it only keeps where they stand, so the
+ * records and the map stay separate things that refer to each other by number. */
+int  world_act_add(map_t *m, int kind, int id, int x, int y);   /* index, or -1 if the map is full */
+void world_act_del(map_t *m, int i);
+int  world_act_at(map_t *m, int x, int y);                      /* index, or -1 */
+void world_act_drop_kind(int kind, int id);                     /* a record was deleted: drop its copies */
+char *actors_save_str(const map_t *m);          /* malloc'd; the project file and undo share it */
+void  actors_load_str(map_t *m, const char *s);
 void world_fill(map_t *m, int layer, int x, int y, int tile, int pal);
 
 int  world_save(const char *path);

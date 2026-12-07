@@ -188,6 +188,75 @@ local function update_triggers()
 end
 
 -- ---- the world ---------------------------------------------------------------------------------------
+-- Who is standing on this map.
+--
+-- The record in the editor says what a thing IS; the placement says where this one is and how this
+-- one behaves. So one enemy record can be a sleeper in a doorway and a patroller on a rooftop without
+-- being two records. Each placed actor is a small table of its own: there are tens of them, not
+-- sixteen thousand, so unlike map cells they can afford to be tables.
+local actors = {}
+
+local function spawn_actors(m)
+  actors = {}
+  for i = 1, #(m.who or {}) do
+    local w = m.who[i]
+    actors[#actors + 1] = {
+      w = w,
+      x = w.x * TILE, y = w.y * TILE,          -- where it is now, in pixels
+      hx = w.x * TILE, hy = w.y * TILE,        -- home, so patrol and wander know where to come back to
+      face = w.face or 0, frame = 0, t = 0,
+      dir = 1, awake = (w.act ~= 5),           -- 5 is asleep
+    }
+  end
+end
+
+-- One step of whatever this actor was told to do. Deliberately plain: the point of placement is that
+-- a level is arranged, not that every enemy has an AI.
+local function update_actors()
+  for i = 1, #actors do
+    local a, w = actors[i], actors[i].w
+    a.t = a.t + 1
+    local sp, rng = 0.35, (w.rng or 4) * TILE
+    if w.act == 1 then                          -- patrol left and right
+      a.x = a.x + sp * a.dir
+      if a.x > a.hx + rng then a.x, a.dir = a.hx + rng, -1
+      elseif a.x < a.hx - rng then a.x, a.dir = a.hx - rng, 1 end
+      a.face = a.dir > 0 and 2 or 1
+    elseif w.act == 2 then                      -- patrol up and down
+      a.y = a.y + sp * a.dir
+      if a.y > a.hy + rng then a.y, a.dir = a.hy + rng, -1
+      elseif a.y < a.hy - rng then a.y, a.dir = a.hy - rng, 1 end
+      a.face = a.dir > 0 and 0 or 3
+    elseif w.act == 3 then                      -- wander, never leaving its range
+      if a.t % 40 == 0 then a.dir = math.floor(rnd(4)) end
+      local dx = (a.dir == 2 and sp or a.dir == 1 and -sp or 0)
+      local dy = (a.dir == 0 and sp or a.dir == 3 and -sp or 0)
+      if math.abs((a.x + dx) - a.hx) < rng then a.x = a.x + dx end
+      if math.abs((a.y + dy) - a.hy) < rng then a.y = a.y + dy end
+      if dx ~= 0 or dy ~= 0 then a.face = a.dir end
+    elseif w.act == 4 and a.awake then          -- chase, once the player is close enough
+      local dx, dy = player.x - a.x, player.y - a.y
+      if dx * dx + dy * dy < rng * rng then
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > 1 then
+          a.x = a.x + sp * dx / d; a.y = a.y + sp * dy / d
+          a.face = math.abs(dx) > math.abs(dy) and (dx > 0 and 2 or 1) or (dy > 0 and 0 or 3)
+        end
+      end
+    end
+    if w.act ~= 0 and w.act ~= 5 then a.frame = (a.t // 8) % 4 end
+  end
+end
+
+local function draw_actors()
+  for i = 1, #actors do
+    local a, w = actors[i], actors[i].w
+    if w.spr and w.spr > 0 then
+      spr(w.spr + a.face * 4 + a.frame, a.x // 1, a.y // 1, 1, 1, false, false, w.pal or 0)
+    end
+  end
+end
+
 function load_map()
   local m = cur()
   load_ground(m)
@@ -196,6 +265,7 @@ function load_map()
     local l = m.over[li]
     if l then for i = 1, #l do over[#over + 1] = l[i] end end
   end
+  spawn_actors(m)
   fired = {}
 end
 
@@ -210,6 +280,7 @@ end
 
 function _update()
   if not player.locked and not player.dead then update_player() end
+  update_actors()
   meters_tick()
   update_triggers()
   if msg_t > 0 then
@@ -249,6 +320,8 @@ function _draw()
   cls(1)
   map(0, 0, 0, 0, cur().w, cur().h)
   draw_sparse(cur().detail or {})
+
+  draw_actors()
 
   -- the player
   local base = D.player_spr + player.face * 4

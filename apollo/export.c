@@ -197,7 +197,34 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
                 }
             fputs(l == NLAYER - 1 ? "}" : "},{", f);
         }
-        fputs("} },\n", f);
+        fputs("},\n", f);
+
+        /* Who stands on this map. The record says what it is; this says where it is and how this one
+         * behaves, so one enemy record can be a sleeper in a doorway and a patroller on a rooftop.
+         * Its sprite is interned like any other art, so a placed actor costs no extra budget beyond
+         * the frames it uses. */
+        fputs("   who={", f);
+        for (int ai = 0; ai < m->nact; ai++) {
+            const actor_t *a = &m->act[ai];
+            static const char *const KINDKEY[ACT_KINDS] = { "enemy", "npc", "mount" };
+            ui_table *t = tbl_find(KINDKEY[a->kind]);
+            if (!t || a->id < 0 || a->id >= t->n) continue;
+            void *rec = tbl_at(t, a->id);
+            int spr = tbl_field_int(t->s, rec, "sprite", SPR_NONE);
+            int pal = a->pal >= 0 ? a->pal : tbl_field_int(t->s, rec, "pal", 0);
+            int first = 0;
+            if (spr_valid(spr)) {
+                int sh = spr_sheet(spr), ix = spr_index(spr);
+                int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
+                unsigned char blk[64];
+                read_block(sh, (ix % cols) * cs, (ix / cols) * cs, blk);
+                first = intern(P, blk);
+            }
+            fprintf(f, "{k=%d,id=%d,x=%d,y=%d,spr=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s},",
+                    a->kind, a->id, a->x * sub, a->y * sub, first, pal, a->facing, a->behave, a->range,
+                    a->tag[0] ? "\"" : "", a->tag[0] ? a->tag : "nil", a->tag[0] ? "\"" : "");
+        }
+        fputs("},\n   },\n", f);
         free(gt); free(gp);
     }
     fputs("}\n", f);

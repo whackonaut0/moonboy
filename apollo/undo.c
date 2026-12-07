@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { U_NONE, U_MAP, U_TABLE } ukind;
+typedef enum { U_NONE, U_MAP, U_TABLE, U_ACTORS } ukind;
 
 typedef struct {
     ukind kind;
@@ -13,6 +13,8 @@ typedef struct {
     ucell_t *cell; int ncell;
     /* U_TABLE */
     ui_table *tbl;
+    /* U_ACTORS: which map's actors, since they are neither a brush stroke nor a table */
+    int   amap;
     char *before, *after;
     unsigned stamp;                 /* for merging a drag into one step */
 } entry_t;
@@ -126,6 +128,53 @@ void undo_watch(ui_table *t, const char *label)
     snprintf(watch_label, sizeof watch_label, "%s", label ? label : "edit");
 }
 
+/* The actors placed on a map are too small to deserve a cell-by-cell record and are not a table, so
+ * they get the table treatment: a snapshot before and after, through the same writer the project file
+ * uses. Nothing has to be wired up per field, so no placement, drag or setting can be forgotten. */
+static int   watch_amap = -1;
+static char *watch_abefore;
+
+void undo_watch_actors(void)
+{
+    if (watch_amap == W.cur && watch_abefore) return;
+    free(watch_abefore);
+    watch_amap = W.cur;
+    watch_abefore = (W.cur >= 0 && W.cur < W.nmaps) ? actors_save_str(&W.map[W.cur]) : NULL;
+}
+
+void undo_actors_changed(void)
+{
+    if (watch_amap < 0 || watch_amap >= W.nmaps || !watch_abefore) return;
+    char *now = actors_save_str(&W.map[watch_amap]);
+    if (!now) return;
+    if (!strcmp(now, watch_abefore)) { free(now); return; }
+
+    unsigned t = SDL_GetTicks();
+    if (cursor > 0) {                      /* dragging one across the map is one step, not forty */
+        entry_t *p = &U[cursor - 1];
+        if (p->kind == U_ACTORS && p->amap == watch_amap && t - p->stamp < 700) {
+            free(p->after); p->after = now; p->stamp = t;
+            free(watch_abefore); watch_abefore = actors_save_str(&W.map[watch_amap]);
+            return;
+        }
+    }
+    entry_t *e = push();
+    e->kind = U_ACTORS;
+    e->amap = watch_amap;
+    e->before = watch_abefore;
+    e->after = now;
+    e->stamp = t;
+    snprintf(e->label, sizeof e->label, "actors");
+    watch_abefore = actors_save_str(&W.map[watch_amap]);
+}
+
+static void apply_actors(entry_t *e, int redo)
+{
+    if (e->amap < 0 || e->amap >= W.nmaps) return;
+    actors_load_str(&W.map[e->amap], redo ? e->after : e->before);
+    if (e->amap == watch_amap) { free(watch_abefore); watch_abefore = actors_save_str(&W.map[e->amap]); }
+}
+
 void undo_changed(void)
 {
     if (!watch_tbl || !watch_before) return;
@@ -183,6 +232,7 @@ void undo_do(void)
     if (!cursor) return;
     entry_t *e = &U[--cursor];
     if (e->kind == U_MAP) apply_map(e, 0);
+    else if (e->kind == U_ACTORS) apply_actors(e, 0);
     else if (e->kind == U_TABLE) {
         tbl_load_str(e->tbl, e->before);
         if (e->tbl == watch_tbl) { free(watch_before); watch_before = tbl_save_str(watch_tbl); }
@@ -194,6 +244,7 @@ void undo_redo(void)
     if (cursor >= top) return;
     entry_t *e = &U[cursor++];
     if (e->kind == U_MAP) apply_map(e, 1);
+    else if (e->kind == U_ACTORS) apply_actors(e, 1);
     else if (e->kind == U_TABLE) {
         tbl_load_str(e->tbl, e->after);
         if (e->tbl == watch_tbl) { free(watch_before); watch_before = tbl_save_str(watch_tbl); }
