@@ -535,8 +535,11 @@ static int selftest(void)
     int counts[NDATA];
     for (int i = 0; i < NDATA; i++) counts[i] = T[i].t.n;
 
-    if (!save_all("/tmp/_apollo_rt.moon")) { puts("FAIL: save"); return 1; }
-    if (!load_all("/tmp/_apollo_rt.moon")) { puts("FAIL: load"); return 1; }
+    /* A plain relative name, not /tmp: a Windows binary has no /tmp, which is why this test had been
+       failing there and only there. ctest runs with the build directory as its working directory. */
+    const char *rt = "_apollo_roundtrip.moon";
+    if (!save_all(rt)) { puts("FAIL: save"); return 1; }
+    if (!load_all(rt)) { puts("FAIL: load"); return 1; }
 
     int bad = 0;
     for (int i = 0; i < NDATA; i++)
@@ -570,6 +573,7 @@ static int selftest(void)
         for (int i = 0; i < NDATA; i++) tot += counts[i];
         printf("ok: %d tables, %d records, round trip clean\n", NDATA, tot);
     }
+    remove(rt);                      /* do not leave it in the build directory */
     return bad;
 }
 

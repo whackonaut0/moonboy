@@ -79,7 +79,7 @@ option(MB_BUILD_APOLLO "Build the Apollo editor" ON)
 if(MB_BUILD_APOLLO)
   add_subdirectory(apollo)
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
-  add_test(NAME bank_pitch COMMAND ${CMAKE_SOURCE_DIR}/tools/check_bank_pitch.sh $<TARGET_FILE:moonboy-emu>)
+  add_test(NAME bank_pitch COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_bank_pitch.sh $<TARGET_FILE:moonboy-emu>)
 endif()
 endif()
 

@@ -64,16 +64,16 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_sound_audible COMMAND apollo2 --check-sound)
   if(TARGET moonboy-emu)
-    add_test(NAME apollo_export_cart COMMAND ${CMAKE_SOURCE_DIR}/tools/check_export.sh
+    add_test(NAME apollo_export_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_export.sh
              $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
   endif()
-  add_test(NAME apollo_import_rules COMMAND ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:apollo2>)
+  add_test(NAME apollo_import_rules COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:apollo2>)
   add_test(NAME apollo_schema_roundtrip COMMAND apollo2 --selftest)
-  add_test(NAME apollo_budget COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)
-  add_test(NAME apollo_autotile COMMAND ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:apollo>)
-  add_test(NAME apollo_engine_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_engine_current.sh)
+  add_test(NAME apollo_budget COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_apollo_budget.sh $<TARGET_FILE:apollo>)
+  add_test(NAME apollo_autotile COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:apollo>)
+  add_test(NAME apollo_engine_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_engine_current.sh)
   if(TARGET moonboy-emu)
-    add_test(NAME apollo_export_runs COMMAND ${CMAKE_SOURCE_DIR}/tools/check_apollo_export.sh
+    add_test(NAME apollo_export_runs COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_apollo_export.sh
              $<TARGET_FILE:apollo> $<TARGET_FILE:moonboy-emu>)
   endif()
 endif()

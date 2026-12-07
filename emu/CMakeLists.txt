@@ -23,15 +23,15 @@ endif()
 
 if(MB_BUILD_TESTS AND UNIX)
   add_test(NAME emu_views COMMAND moonboy-emu --check-views)
-  add_test(NAME system_cart_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
-  add_test(NAME soundbank_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_soundbank.sh)
+  add_test(NAME system_cart_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
+  add_test(NAME soundbank_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_soundbank.sh)
   # Packing the home screen only proves it parses. This runs it: splash, cart list, every Settings row,
   # the credits app, a launch and the touch paths. A function deleted from main.lua shows up here.
   # The shell is drawn from numbers in millimetres, so nothing on screen catches two parts sitting on top
   # of each other. This does.
-  add_test(NAME shell_dims_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_shell_layout_current.sh)
+  add_test(NAME shell_dims_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_shell_layout_current.sh)
   add_test(NAME shell_layout COMMAND moonboy-emu --check-layout)
-  add_test(NAME system_cart_runs COMMAND ${CMAKE_SOURCE_DIR}/tools/check_system_cart_runs.sh
+  add_test(NAME system_cart_runs COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_system_cart_runs.sh
            $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/sdk/carts)
 endif()
 
