@@ -19,6 +19,13 @@
 *.json    text eol=lf
 *.cmake   text eol=lf
 *.gradle  text eol=lf
+*.java    text eol=lf
+*.apollo  text eol=lf
+*.moon    text eol=lf
+*.world   text eol=lf
+*.properties text eol=lf
+*.supp    text eol=lf
+LICENSE   text eol=lf
 *.xml     text eol=lf
 *.rc      text eol=lf
 CMakeLists.txt text eol=lf
@@ -34,3 +41,5 @@ CMakeLists.txt text eol=lf
 *.jar     binary
 *.ttf     binary
 *.zip     binary
+*.stl     binary
+*.pdf     binary

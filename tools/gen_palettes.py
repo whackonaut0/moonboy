@@ -59,7 +59,7 @@ c += ['};', '',
       'const char *mb_palette_name(int p)   { return (p >= 0 && p < MB_NUM_PALETTES) ? k_name[p] : ""; }',
       'const char *mb_palette_author(int p) { return (p >= 0 && p < MB_NUM_PALETTES) ? k_author[p] : ""; }',
       'const char *mb_palette_slug(int p)   { return (p >= 0 && p < MB_NUM_PALETTES) ? k_slug[p] : ""; }', '']
-open(os.path.join(ROOT, 'core', 'mb_palettes.c'), 'w').write('\n'.join(c))
+open(os.path.join(ROOT, 'core', 'mb_palettes.c'), 'w', newline='\n').write('\n'.join(c))
 
 d = ['# The Moonboy palette library', '',
      'Moonboy has exactly **45 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).',
@@ -75,7 +75,7 @@ d += ['', 'Palette 0 is the default system palette (the home screen uses it unti
       'Each palette belongs to the author named in the table. The same names appear in the console under Settings > CREDITS,',
       'where every name is drawn in its own palette.', '',
       'The list was supplied by the console\'s owner on 2026-11-30 and may still change.', '']
-open(os.path.join(ROOT, 'docs', 'PALETTES.md'), 'w').write('\n'.join(d) + '\n')
+open(os.path.join(ROOT, 'docs', 'PALETTES.md'), 'w', newline='\n').write('\n'.join(d) + '\n')
 
 # --- sdk/template/palorder.lua: the palettes in order of hue -------------------------------------------------
 # A game that wants to roll colour smoothly cannot step 0, 1, 2 ...: the palettes are in the order their author
@@ -104,7 +104,7 @@ lua.append('    ' + ', '.join(str(r[0]) for r in coloured))
 lua += ['  },', '  grey = {']
 lua.append('    ' + ', '.join(str(r[0]) for r in greyish) if greyish else '')
 lua += ['  },', '}', '']
-open(os.path.join(ROOT, 'sdk', 'template', 'palorder.lua'), 'w').write('\n'.join(lua))
+open(os.path.join(ROOT, 'sdk', 'template', 'palorder.lua'), 'w', newline='\n').write('\n'.join(lua))
 print('wrote sdk/template/palorder.lua: %d coloured, %d grey' % (len(coloured), len(greyish)))
 
 print('ok: %d palettes' % N_PAL)

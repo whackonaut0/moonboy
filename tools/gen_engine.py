@@ -13,5 +13,5 @@ for line in src.split('\n'):
     esc = line.replace('\\', '\\\\').replace('"', '\\"')
     out.append('    "%s\\n"' % esc)
 out.append(';')
-open(os.path.join(ROOT, 'apollo', 'engine.c'), 'w').write('\n'.join(out) + '\n')
+open(os.path.join(ROOT, 'apollo', 'engine.c'), 'w', newline='\n').write('\n'.join(out) + '\n')
 print('wrote apollo/engine.c from %d lines of Lua' % len(src.split('\n')))

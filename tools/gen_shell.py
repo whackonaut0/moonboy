@@ -62,5 +62,5 @@ f('USB_Y0', d.USB_C - d.USB_SIZE[0] / 2, 'the opening on the right edge')
 f('USB_Y1', d.USB_C + d.USB_SIZE[0] / 2)
 o += ['', '#endif', '']
 out = os.path.join(ROOT, 'emu', 'shell_layout.h')
-open(out, 'w').write('\n'.join(o))
+open(out, 'w', newline='\n').write('\n'.join(o))
 print('wrote emu/shell_layout.h (%d lines)' % len(o))

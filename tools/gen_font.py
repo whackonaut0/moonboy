@@ -55,5 +55,5 @@ int mb_font_width(int ch) { return font_w[slot(ch)]; }
 const uint8_t *mb_font_rows(int ch) { return font_rows[slot(ch)]; }
 """)
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-open(os.path.join(root, "core", "mb_font.c"), "w").write("\n".join(out))
+open(os.path.join(root, "core", "mb_font.c"), "w", newline="\n").write("\n".join(out))
 print("ok")

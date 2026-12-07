@@ -31,7 +31,13 @@ im.save(d + '/tiles.png')
 PY
 awk -v p="$TMP/tiles.png" '/^sheet\|/ { print "sheet|" p; next } { print }' "$ROOT/tests/room.apollo" > "$TMP/room.apollo"
 
-"$APOLLO" "$TMP/room.apollo" --export "$TMP/cart" >/dev/null
+# set -e would otherwise end the script here with no message at all, which is how this test came to
+# fail on Windows while printing nothing whatsoever.
+if ! "$APOLLO" "$TMP/room.apollo" --export "$TMP/cart" > "$TMP/exp.txt" 2>&1; then
+  echo "FAIL: the export did not finish" >&2
+  sed 's/^/  /' "$TMP/exp.txt" >&2
+  exit 1
+fi
 for want in main.lua data.lua sheet.png meta.txt sfx.txt; do
   [ -f "$TMP/cart/$want" ] || { echo "FAIL: the export has no $want" >&2; exit 1; }
 done

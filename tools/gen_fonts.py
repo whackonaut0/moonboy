@@ -150,7 +150,7 @@ for i, f in enumerate(FONTS):
 out.append('};')
 out.append('')
 
-open(os.path.join(ROOT, 'core', 'mb_fonts.c'), 'w').write('\n'.join(out))
+open(os.path.join(ROOT, 'core', 'mb_fonts.c'), 'w', newline='\n').write('\n'.join(out))
 print('wrote core/mb_fonts.c')
 for i, f in enumerate(FONTS):
     wmax = max(w for w, _ in f['glyphs'].values())
