@@ -15,6 +15,8 @@
 #include "undo.h"
 #include "sound.h"
 #include "theme.h"
+
+int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, int rcap);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -698,10 +700,14 @@ int main(int argc, char **argv)
 {
     const char *shot = NULL; int frames = 0;
     static char import_me[8][512]; int nimport = 0; int want_skin = 0;
+    static char export_to[512] = "";
+    int paint_demo = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
+        else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
+        else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
@@ -719,6 +725,39 @@ int main(int argc, char **argv)
     world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
     else snprintf(status, sizeof status, "Opened %s", proj);
+
+    if (export_to[0]) {
+        sheets_init(); sound_init(); tables_init(); world_init();
+        if (!load_all(proj)) seed();
+        for (int i = 0; i < nimport; i++) {
+            int sh = sheet_import(import_me[i], NULL);
+            if (sh >= 0 && W.tileset < 0) W.tileset = sh;
+        }
+        if (paint_demo) {
+            /* a room with a wall round it, so the export test has something real to carry */
+            map_t *m = world_map();
+            for (int y = 0; y < m->h; y++)
+                for (int x = 0; x < m->w; x++) {
+                    int edge = (x == 0 || y == 0 || x == m->w - 1 || y == m->h - 1);
+                    world_paint(m, 0, x, y, edge ? 6 : ((x + y) % 2), 6);
+                }
+            for (int x = 4; x < 10; x++) world_paint(m, 1, x, 5, 3, 6);
+            for (int x = 6; x < 9; x++) world_paint(m, 3, x, 8, 4, 6);
+            W.flag[6].type = TT_SOLID;
+            gameplay_t *gp = tbl_sel(&GAME);
+            if (gp) { gp->player_spr = spr_encode(1, 0); gp->start_x = 3; gp->start_y = 3; gp->player_size = 1; }
+        }
+        char wpath0[600];
+        snprintf(wpath0, sizeof wpath0, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+        world_load(wpath0);
+        ui_table *tabs[NDATA];
+        for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+        char rep[2048];
+        int ok = apollo_export(export_to, tabs, tbl_sel(&GAME), rep, sizeof rep);
+        fputs(rep, ok ? stdout : stderr);
+        fputc('\n', ok ? stdout : stderr);
+        return ok ? 0 : 1;
+    }
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
@@ -842,6 +881,20 @@ int main(int argc, char **argv)
             if (rc && ui_hover(rd)) ui_tip_at(rd.x, rd.y + 30, redo_label());
             if (uc && ui_click(un)) { snprintf(status, sizeof status, "Undid %s", undo_label()); undo_do(); }
             if (rc && ui_click(rd)) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); }
+            ui_rect ex = ui_r(ww - 470, 4, 92, 26);
+            ui_line_rect(ex, UI_GOLD);
+            ui_draw_text_c(ex, "export", ui_hover(ex) ? UI_PALE : UI_GOLD);
+            if (ui_hover(ex)) ui_tip_at(ex.x, ex.y + 30, "Build a cart you can play");
+            if (ui_click(ex)) {
+                ui_table *tabs[NDATA];
+                for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+                char dir[600], rep[2048];
+                snprintf(dir, sizeof dir, "%.*s-cart", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+                int ok = apollo_export(dir, tabs, tbl_sel(&GAME), rep, sizeof rep);
+                for (char *c = rep; *c; c++) if (*c == '\n') *c = ' ';
+                snprintf(status, sizeof status, "%s%.700s", ok ? "" : "CANNOT EXPORT: ", rep);
+            }
+
             ui_rect sv = ui_r(ww - 196, 4, 68, 26), ld = ui_r(ww - 122, 4, 68, 26);
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);

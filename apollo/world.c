@@ -46,7 +46,7 @@ void world_init(void)
     W.dim_others = 1;
     for (int i = 0; i < NLAYER; i++) W.vis[i] = 1;
     W.sel_tile = 0;
-    world_add_map("Start", 40, 30);
+    world_add_map("Start", 30, 24);
     W.cur = 0;
 }
 
@@ -274,7 +274,7 @@ int world_load(const char *path)
         }
     }
     fclose(f);
-    if (!W.nmaps) world_add_map("Start", 40, 30);
+    if (!W.nmaps) world_add_map("Start", 30, 24);
     W.cur = 0;
     return 1;
 }

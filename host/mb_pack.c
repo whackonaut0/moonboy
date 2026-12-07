@@ -277,7 +277,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         int bad = mb_meta_parse_text((const char *)t, n, mm);
         const char *what = NULL;
         for (const char *c = (const char *)t; c < (const char *)t + n; c++) if ((unsigned char)*c >= 0x80) { what = "meta.txt contains characters outside plain ASCII; the console font shows them as '?'"; break; }
-        if (bad) addmsg(msg, msgsz, "warning: meta.txt has %d line(s) that are not 'title:', 'author:', 'version:', 'description:', 'palette:' (0..44) or a valid 'id:' (ids use a-z 0-9 . _ - and at most 30 characters)", bad);
+        if (bad) addmsg(msg, msgsz, "warning: meta.txt has %d line(s) that are not 'title:', 'author:', 'version:', 'description:', 'palette:' (0..44) or a valid 'id:' (ids use a-z 0-9 . _ - and at most 30 characters), 'screen:' (320x240 or 160x120) or 'depth:' (on/off)", bad);
         icon_pal = mm->icon_pal;
         if (what) addmsg(msg, msgsz, "warning: %s", what);
         if (!mm->title[0]) addmsg(msg, msgsz, "warning: meta.txt has no title");

@@ -1,0 +1,76 @@
+#!/bin/sh
+# The editor's whole claim is that it makes a cart you can play. This exports a project, packs it, runs it
+# on the console, and fails if the cart errors, overruns the Lua heap, or never reaches a running state.
+#
+# It also checks the two budgets that are invisible until the hardware says no: the 256-tile sheet and the
+# console's 512 x 512 pixel map. A map that is too big must be REFUSED with a message, not quietly cut.
+set -e
+APOLLO="$1"; EMU="$2"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+
+python3 - "$T" << 'PY'
+import sys, random
+from PIL import Image, ImageDraw
+d = sys.argv[1]; G = [0x00,0x40,0x80,0xBF,0xFF]
+random.seed(5)
+im = Image.new('RGBA', (128, 96), (0,0,0,0)); dr = ImageDraw.Draw(im)
+for i in range(48):
+    x, y = (i % 8) * 16, (i // 8) * 16
+    v = G[i % 5]
+    dr.rectangle([x, y, x+15, y+15], fill=(v, v, v, 255))
+    for _ in range(10):
+        w = G[(i+2) % 5]
+        dr.point((random.randrange(x, x+16), random.randrange(y, y+16)), fill=(w, w, w, 255))
+im.save(d + '/tiles.png')
+sp = Image.new('RGBA', (16*16, 16), (0,0,0,0)); ds = ImageDraw.Draw(sp)
+for i in range(16):
+    ox = i * 16
+    ds.rectangle([ox+5, ox*0+4, ox+10, 12], fill=(G[3],)*3 + (255,))
+    ds.rectangle([ox+6, 1, ox+9, 4], fill=(G[4],)*3 + (255,))
+sp.save(d + '/hero.png')
+PY
+
+"$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt"
+grep -q "of 256 tiles used" "$T/report.txt" || { echo "FAIL: the export did not report the tile budget" >&2; exit 1; }
+echo "ok   $(head -2 "$T/report.txt" | tail -1)"
+
+for want in main.lua data.lua sheet.png meta.txt sfx.txt music.txt; do
+  [ -f "$T/cart/$want" ] || { echo "FAIL: the export has no $want" >&2; exit 1; }
+done
+echo "ok   exported all six files"
+
+grep -q "^screen: " "$T/cart/meta.txt" || { echo "FAIL: meta.txt does not record the screen" >&2; exit 1; }
+grep -qE "^id: [a-z0-9._-]+$" "$T/cart/meta.txt" || { echo "FAIL: meta.txt id is not a legal console id" >&2; exit 1; }
+echo "ok   meta.txt records the screen and a legal id"
+
+out=$("$EMU" --pack "$T/g.mbc" "$T/cart" 2>&1)
+echo "$out" | grep -qi "warning" && { echo "FAIL: the packer warned about our own cart: $out" >&2; exit 1; }
+echo "ok   packed with no warnings"
+
+run=$("$EMU" "$T/g.mbc" --headless --frames 120 2>&1 || true)
+echo "$run" | grep -q "state=running" || { echo "FAIL: the cart did not run: $run" >&2; exit 1; }
+echo "ok   ran 120 frames"
+
+mem=$(echo "$run" | sed -n 's/.*lua_mem=\([0-9]*\)B.*/\1/p')
+[ -n "$mem" ] && [ "$mem" -lt 196608 ] ||
+  { echo "FAIL: used ${mem}B of Lua memory, past the console's 192 KB" >&2; exit 1; }
+echo "ok   used ${mem}B of the 196608B the console allows"
+
+# a map the console cannot hold must be refused, with a message that says what to do
+"$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
+python3 - "$T" << 'PY'
+import sys, subprocess, os
+d = sys.argv[1]
+open(d + "/big.moon.world", "w").write(
+    "[tileset]\nsheet = 0\n\n[map 0]\nname = Huge\nsize = 60 60\n" +
+    "".join("layer %d\n" % l + "\n".join(",".join("0:0" for _ in range(60)) for _ in range(60)) + "\n"
+            for l in range(5)))
+PY
+set +e
+msg=$("$APOLLO" --import "$T/tiles.png" --export "$T/toobig" "$T/big.moon" 2>&1)
+rc=$?
+set -e
+[ $rc -ne 0 ] || { echo "FAIL: a 60x60 map of 16px tiles was accepted; the console cannot hold it" >&2; exit 1; }
+echo "$msg" | grep -q "at most" || { echo "FAIL: the refusal does not say what the limit is: $msg" >&2; exit 1; }
+echo "ok   an oversized map is refused, and the message says the limit"

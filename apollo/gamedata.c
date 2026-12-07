@@ -344,6 +344,17 @@ static const char *const SPEEDS[] = { "Slow", "Normal", "Fast", "Instant" };
 static const ui_field GAMEPLAY_F[] = {
  { "title", "Game title", F_TEXT, F(gameplay_t, title), 0,0,0, NULL,0, NULL, "Shown on the console's menu.", 0 },
 
+ { "", "The player", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "player_spr", "First frame", F_SPRITE, N(gameplay_t, player_spr), 0,4095,1, NULL,0, NULL,
+   "Sixteen frames follow it on the sheet: four walking, for up, right, down then left.", 0 },
+ { "player_size", "Size", F_ENUM, N(gameplay_t, player_size), 0,3,1, SCALES,4, NULL, NULL, 0 },
+ { "player_pal", "Palette", F_PALETTE, N(gameplay_t, player_pal), 0,44,1, NULL,0, NULL, NULL, 0 },
+ { "", "Walking, as it will look", F_ANIM, 0,0, 0,0,0, NULL,0, "player_spr,,,player_pal", NULL, 0 },
+ { "start_x", "Starts at x", F_INT, N(gameplay_t, start_x), 0,255,1, NULL,0, NULL, "In tiles, on the starting map.", 0 },
+ { "start_y", "Starts at y", F_INT, N(gameplay_t, start_y), 0,255,1, NULL,0, NULL, NULL, 0 },
+ { "ui_pal", "Menus and text", F_PALETTE, N(gameplay_t, ui_pal), 0,44,1, NULL,0, NULL, "The palette the HUD and dialogue boxes are drawn in.", 0 },
+ { "music_on", "Start the music", F_BOOL, N(gameplay_t, music_on), 0,1,1, NULL,0, NULL, "Plays the first pattern when the game begins.", 0 },
+
  { "", "What kind of game is this", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "genre", "Genre", F_ENUM, N(gameplay_t, genre), 0,5,1, GENRE,6, NULL, "Sets sensible defaults. You can still change anything below.", 0 },
  { "view", "Camera angle", F_ENUM, N(gameplay_t, view), 0,1,1, VIEW,2, NULL, "Top-down looks down at the floor. Side-on looks at it from the side.", 0 },

@@ -1,0 +1,391 @@
+/* Turning a project into a cart you can play.
+ *
+ * The editor's job ends here: every tab becomes one of five files the console already understands, and
+ * then mb_pack turns those into a .mbc. Nothing in this file is clever - the value is that it refuses
+ * loudly rather than quietly producing a cart that will not run.
+ *
+ * Three budgets it checks, because all three are invisible until the hardware says no:
+ *   - the console's map is 64 x 64 cells of 8 pixels, so a map is at most 512 x 512 pixels
+ *   - a cart gets 256 distinct 8 x 8 tiles, shared between scenery and actors
+ *   - the sheet is 128 x 128 pixels, which is exactly those 256 tiles
+ */
+#include "gamedata.h"
+#include "world.h"
+#include "sheets.h"
+#include "sound.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#ifdef _WIN32
+#  include <windows.h>
+#  include <direct.h>
+#  define MKDIR(p) _mkdir(p)
+#else
+#  include <sys/stat.h>
+#  define MKDIR(p) mkdir((p), 0777)
+#endif
+int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
+
+#define CONSOLE_MAP   64          /* cells, of 8 pixels */
+#define CONSOLE_TILES 256
+#define SHEET_SIDE    128
+#define SHEET_COLS    16
+
+extern const unsigned char apollo_engine2_lua[];
+extern const unsigned int  apollo_engine2_lua_len;
+
+typedef struct { unsigned char px[64]; int slot; } block_t;
+
+typedef struct {
+    block_t blk[CONSOLE_TILES + 64];
+    int n;
+    char msg[1024];
+    int  fail;
+} pack_t;
+
+static void sayf(pack_t *P, const char *fmt, ...)
+{
+    va_list a; va_start(a, fmt);
+    size_t k = strlen(P->msg);
+    vsnprintf(P->msg + k, sizeof P->msg - k, fmt, a);
+    va_end(a);
+}
+
+/* One 8 x 8 block of shades out of a sheet, at a pixel offset. */
+static void read_block(int sheet, int px, int py, unsigned char *out)
+{
+    memset(out, 0, 64);
+    if (sheet < 0 || sheet >= NSHEET) return;
+    sheet_t *s = &SHEET[sheet];
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++) {
+            int sx = px + x, sy = py + y;
+            out[y * 8 + x] = (sx < s->w && sy < s->h) ? s->shade[(size_t)sy * s->w + sx] : 0;
+        }
+}
+
+/* Give a block a console tile number, reusing one if the same eight-by-eight has been seen before.
+ * This is why flat colour is nearly free and fine noise is expensive. */
+static int intern(pack_t *P, const unsigned char *px)
+{
+    int blank = 1;
+    for (int i = 0; i < 64; i++) if (px[i]) { blank = 0; break; }
+    if (blank) return 0;                                   /* tile 0 is always the empty one */
+    for (int i = 0; i < P->n; i++)
+        if (!memcmp(P->blk[i].px, px, 64)) return P->blk[i].slot;
+    if (P->n >= CONSOLE_TILES + 63) { P->fail = 1; return 0; }
+    memcpy(P->blk[P->n].px, px, 64);
+    P->blk[P->n].slot = P->n + 1;                          /* 1.. ; 0 is empty */
+    return P->blk[P->n++].slot;
+}
+
+/* ------------------------------------------------------------------ the sheet */
+
+static int write_sheet_png(pack_t *P, const char *path)
+{
+    static const unsigned char GREY[6] = { 0, 0x00, 0x40, 0x80, 0xBF, 0xFF };
+    unsigned char *rgba = calloc((size_t)SHEET_SIDE * SHEET_SIDE * 4, 1);
+    if (!rgba) return 0;
+    for (int i = 0; i < P->n; i++) {
+        int slot = P->blk[i].slot;
+        int bx = (slot % SHEET_COLS) * 8, by = (slot / SHEET_COLS) * 8;
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++) {
+                int sh = P->blk[i].px[y * 8 + x];
+                unsigned char *q = rgba + (((size_t)(by + y) * SHEET_SIDE) + bx + x) * 4;
+                if (!sh) { q[3] = 0; continue; }
+                q[0] = q[1] = q[2] = GREY[sh]; q[3] = 255;
+            }
+    }
+    int ok = stbi_write_png(path, SHEET_SIDE, SHEET_SIDE, 4, rgba, SHEET_SIDE * 4);
+    free(rgba);
+    return ok;
+}
+
+/* ------------------------------------------------------------------ data.lua */
+
+static void lua_str_bytes(FILE *f, const unsigned char *b, int n)
+{
+    fputc('"', f);
+    for (int i = 0; i < n; i++) fprintf(f, "\\%d", b[i]);
+    fputc('"', f);
+}
+
+static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cell : 16; }
+
+/* An editor cell of 16 pixels is FOUR of the console's 8 x 8 map cells, so a map is expanded on the way
+ * out. That is also why a 16-pixel map can only be 32 x 32: the console's map is 512 pixels square. */
+static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    int ts = ts_of_tileset(), sub = ts / 8;
+    if (sub < 1) sub = 1;
+
+    fputs("-- Written by Apollo. Everything the editor knows; engine in main.lua.\nlocal D = {}\n", f);
+
+    /* the tiles' behaviour, indexed by console tile number + 1 */
+    fputs("D.tileflags = {", f);
+    for (int i = 0; i <= CONSOLE_TILES; i++) fputs("{0,0},", f);
+    fputs("}\n", f);
+
+    fputs("D.maps = {\n", f);
+    for (int mi = 0; mi < W.nmaps; mi++) {
+        map_t *m = &W.map[mi];
+        int cw = m->w * sub, ch = m->h * sub;
+        if (cw > CONSOLE_MAP || ch > CONSOLE_MAP) {
+            sayf(P, "Map \"%s\" is %d x %d tiles of %dpx = %d x %d pixels. The console's map is "
+                    "%d x %d pixels, so at %dpx a map can be at most %d x %d tiles.\n",
+                 m->name, m->w, m->h, ts, m->w * ts, m->h * ts,
+                 CONSOLE_MAP * 8, CONSOLE_MAP * 8, ts, CONSOLE_MAP / sub, CONSOLE_MAP / sub);
+            P->fail = 1;
+            continue;
+        }
+        unsigned char *gt = calloc((size_t)cw * ch, 1), *gp = calloc((size_t)cw * ch, 1);
+        if (!gt || !gp) { free(gt); free(gp); fclose(f); return 0; }
+
+        for (int y = 0; y < m->h; y++)
+            for (int x = 0; x < m->w; x++) {
+                unsigned short v = m->cell[0][(size_t)y * m->w + x];
+                unsigned char pal = m->pal[0][(size_t)y * m->w + x];
+                if (!v) continue;
+                int tile = v - 1;
+                int tx = (tile % (world_has_sheet() ? SHEET[W.tileset].cols : 1)) * ts;
+                int ty = (tile / (world_has_sheet() ? SHEET[W.tileset].cols : 1)) * ts;
+                for (int by = 0; by < sub; by++)
+                    for (int bx = 0; bx < sub; bx++) {
+                        unsigned char blk[64];
+                        read_block(W.tileset, tx + bx * 8, ty + by * 8, blk);
+                        int slot = intern(P, blk);
+                        size_t o = (size_t)(y * sub + by) * cw + (x * sub + bx);
+                        gt[o] = (unsigned char)(slot > 255 ? 0 : slot);
+                        gp[o] = pal;
+                    }
+            }
+
+        fprintf(f, " { name=%s, w=%d, h=%d,\n   g=", "\"\"", cw, ch);
+        lua_str_bytes(f, gt, cw * ch);
+        fputs(",\n   gp=", f);
+        lua_str_bytes(f, gp, cw * ch);
+        fputs(",\n   detail={", f);
+        /* the three layers below the player that are not the ground, flattened to x,y,tile,pal */
+        for (int l = 1; l <= 2; l++)
+            for (int y = 0; y < m->h; y++)
+                for (int x = 0; x < m->w; x++) {
+                    unsigned short v = m->cell[l][(size_t)y * m->w + x];
+                    if (!v) continue;
+                    int tile = v - 1, cols = world_has_sheet() ? SHEET[W.tileset].cols : 1;
+                    unsigned char blk[64];
+                    read_block(W.tileset, (tile % cols) * ts, (tile / cols) * ts, blk);
+                    int slot = intern(P, blk);
+                    fprintf(f, "%d,%d,%d,%d,", x * sub, y * sub, slot,
+                            m->pal[l][(size_t)y * m->w + x]);
+                }
+        fputs("},\n   over={{", f);
+        for (int l = 3; l < NLAYER; l++) {
+            for (int y = 0; y < m->h; y++)
+                for (int x = 0; x < m->w; x++) {
+                    unsigned short v = m->cell[l][(size_t)y * m->w + x];
+                    if (!v) continue;
+                    int tile = v - 1, cols = world_has_sheet() ? SHEET[W.tileset].cols : 1;
+                    unsigned char blk[64];
+                    read_block(W.tileset, (tile % cols) * ts, (tile / cols) * ts, blk);
+                    int slot = intern(P, blk);
+                    fprintf(f, "%d,%d,%d,%d,", x * sub, y * sub, slot,
+                            m->pal[l][(size_t)y * m->w + x]);
+                }
+            fputs(l == NLAYER - 1 ? "}" : "},{", f);
+        }
+        fputs("} },\n", f);
+        free(gt); free(gp);
+    }
+    fputs("}\n", f);
+
+    /* the player's sixteen frames, interned so they live in the same 256 */
+    int pfirst = 0;
+    if (spr_valid(g->player_spr)) {
+        int sh = spr_sheet(g->player_spr), ix = spr_index(g->player_spr);
+        sheet_t *s = &SHEET[sh];
+        int psub = s->cell / 8; if (psub < 1) psub = 1;
+        for (int fr = 0; fr < 16; fr++) {
+            int k = ix + fr;
+            if (k >= s->cols * s->rows) break;
+            for (int by = 0; by < psub; by++)
+                for (int bx = 0; bx < psub; bx++) {
+                    unsigned char blk[64];
+                    read_block(sh, (k % s->cols) * s->cell + bx * 8, (k / s->cols) * s->cell + by * 8, blk);
+                    int slot = intern(P, blk);
+                    if (fr == 0 && bx == 0 && by == 0) pfirst = slot;
+                }
+        }
+    }
+    fprintf(f, "D.player_spr = %d\nD.player_pal = %d\nD.psize = %d\n",
+            pfirst, g->player_pal, 8 << (g->player_size > 3 ? 3 : g->player_size));
+    fprintf(f, "D.ui_pal = %d\n", g->ui_pal);
+
+    /* meters */
+    fputs("D.meters = {\n", f);
+    ui_table *me = T[0];
+    for (int i = 0; i < me->n; i++) {
+        meter_t *m = tbl_at(me, i);
+        fprintf(f, " { start=%d, max=%d, drain=%d, drain_run=%d, regen=%d, empty=%d, empty_dps=%d,"
+                   " empty_meter=%d, hud=%d, slot=%d, pal=%d, shade=%d },\n",
+                m->start, m->maximum < 1 ? 1 : m->maximum, m->drain_per_min, m->drain_running,
+                m->regen_per_min, m->empty_does, m->empty_dps, m->empty_meter + 1,
+                m->hud, m->hud_slot, m->pal, m->colour_shade < 1 ? 4 : m->colour_shade);
+    }
+    fputs("}\n", f);
+
+    /* actions and triggers */
+    ui_table *ac = T[13], *tg = T[12];
+    fputs("D.actions = {\n", f);
+    for (int i = 0; i < ac->n; i++) {
+        action_t *a = tbl_at(ac, i);
+        fprintf(f, " { %d, meter=%d, amount=%d, var=%d, val=%d, sound=%d, music=%d,"
+                   " map=%d, tx=%d, ty=%d, text=\"", a->what, a->meter + 1, a->amount,
+                a->var + 1, a->var_val, a->sound, a->music, a->target_map, a->tx, a->ty);
+        for (const char *c = a->text; *c; c++) {
+            if (*c == '"') fputs("\\\"", f);
+            else if (*c == '\n') fputs("\\n", f);
+            else if (*c == '\\') fputs("\\\\", f);
+            else fputc(*c, f);
+        }
+        fputs("\" },\n", f);
+    }
+    fputs("}\n", f);
+    fputs("D.triggers = {\n", f);
+    for (int i = 0; i < tg->n; i++) {
+        trigger_t *t = tbl_at(tg, i);
+        fprintf(f, " { map=%d, x=%d, y=%d, w=%d, h=%d, when=%d, repeats=%d, acts={",
+                t->map, t->x * sub, t->y * sub, (t->w < 1 ? 1 : t->w) * sub,
+                (t->h < 1 ? 1 : t->h) * sub, t->when, t->repeat);
+        int acts[8] = { t->act1, t->act2, t->act3, t->act4, t->act5, t->act6, t->act7, t->act8 };
+        for (int k = 0; k < 8; k++) if (acts[k] >= 0) fprintf(f, "%d,", acts[k]);
+        fputs("} },\n", f);
+    }
+    fputs("}\n", f);
+
+    fprintf(f, "D.game = { walk=%.3f, run=%.3f, diagonals=%d, camera=%d, start_map=%d,"
+               " start_x=%d, start_y=%d, music_on=%d }\n",
+            (double)g->walk, (double)g->run, g->diagonals, g->camera, g->start_map,
+            g->start_x, g->start_y, g->music_on);
+    fputs("return D\n", f);
+    fclose(f);
+    return 1;
+}
+
+/* ------------------------------------------------------------------ the rest of the cart */
+
+static int write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    fputs(text, f);
+    fclose(f);
+    return 1;
+}
+
+static int write_sound_files(const char *dir, ui_table *so, ui_table *pa)
+{
+    char p[1024];
+    snprintf(p, sizeof p, "%s/sfx.txt", dir);
+    FILE *f = fopen(p, "wb");
+    if (!f) return 0;
+    fputs("; written by Apollo\n", f);
+    for (int i = 0; i < so->n && i < 64; i++) {
+        sound_t *s = tbl_at(so, i);
+        fprintf(f, "sfx %d inst=%d speed=%d", i, s->inst, s->speed > 0 ? s->speed : 6);
+        if (s->loop_b > s->loop_a) fprintf(f, " loop=%d-%d", s->loop_a, s->loop_b);
+        fprintf(f, "\n  %s\n", s->steps[0] ? s->steps : "-");
+    }
+    fclose(f);
+
+    snprintf(p, sizeof p, "%s/music.txt", dir);
+    f = fopen(p, "wb");
+    if (!f) return 0;
+    fputs("; written by Apollo\n", f);
+    for (int i = 0; i < pa->n && i < 64; i++) {
+        pattern_t *q = tbl_at(pa, i);
+        int lane[4] = { q->lane1, q->lane2, q->lane3, q->lane4 };
+        fprintf(f, "pattern %d:", i);
+        for (int l = 0; l < 4; l++) {
+            if (lane[l] >= 0 && lane[l] < so->n) fprintf(f, " %d", lane[l]);
+            else fputs(" -", f);
+        }
+        if (q->flag == 1) fputs(" loopstart", f);
+        if (q->flag == 2) fputs(" loopend", f);
+        if (q->flag == 3) fputs(" stop", f);
+        fputc('\n', f);
+    }
+    fclose(f);
+    return 1;
+}
+
+/* ------------------------------------------------------------------ the whole thing */
+
+int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, int rcap)
+{
+    static pack_t P;
+    memset(&P, 0, sizeof P);
+    char path[1024];
+
+    MKDIR(dir);
+
+    snprintf(path, sizeof path, "%s/data.lua", dir);
+    if (!write_data(&P, path, T, g)) { snprintf(report, (size_t)rcap, "Could not write into %s", dir); return 0; }
+
+    if (P.n > CONSOLE_TILES) {
+        sayf(&P, "This game needs %d different 8x8 tiles. A cart holds %d, shared between scenery and "
+                 "actors - that is %d too many. Flat colour is free (identical blocks are stored once); "
+                 "fine noise and large sprites are what costs.\n", P.n, CONSOLE_TILES, P.n - CONSOLE_TILES);
+        P.fail = 1;
+    }
+    if (P.fail) { snprintf(report, (size_t)rcap, "%s", P.msg); return 0; }
+
+    snprintf(path, sizeof path, "%s/sheet.png", dir);
+    if (!write_sheet_png(&P, path)) { snprintf(report, (size_t)rcap, "Could not write sheet.png"); return 0; }
+
+    snprintf(path, sizeof path, "%s/main.lua", dir);
+    { FILE *f = fopen(path, "wb");
+      if (!f) { snprintf(report, (size_t)rcap, "Could not write main.lua"); return 0; }
+      fwrite(apollo_engine2_lua, 1, apollo_engine2_lua_len, f);
+      fclose(f); }
+
+    /* An id may only hold a-z 0-9 . _ - so the title is folded down into one. Saves follow the id, which
+     * is what lets a player keep their progress when you rebuild the cart. */
+    char id[32]; int k = 0;
+    for (const char *c = g->title; *c && k < 20; c++) {
+        char ch = *c;
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+        if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) id[k++] = ch;
+        else if (k && id[k - 1] != '-') id[k++] = '-';
+    }
+    while (k && id[k - 1] == '-') k--;
+    id[k] = 0;
+    if (!k) snprintf(id, sizeof id, "game");
+
+    char meta[1024];
+    snprintf(meta, sizeof meta,
+             "title: %.22s\nid: apollo.%.20s\nversion: 1\nscreen: %s\ndepth: %s\npalette: %d\n",
+             g->title[0] ? g->title : "UNTITLED",
+             id,
+             g->screen == 1 ? "160x120" : "320x240",
+             g->depth_on ? "on" : "off",
+             g->ui_pal);
+    snprintf(path, sizeof path, "%s/meta.txt", dir);
+    if (!write_text(path, meta)) { snprintf(report, (size_t)rcap, "Could not write meta.txt"); return 0; }
+
+    if (!write_sound_files(dir, T[10], T[11])) { snprintf(report, (size_t)rcap, "Could not write the sound files"); return 0; }
+
+    snprintf(report, (size_t)rcap,
+             "Exported to %s\n%d of %d tiles used (%d left)\n%d map%s, %d sound%s, %d pattern%s\n"
+             "Screen %s%s",
+             dir, P.n, CONSOLE_TILES, CONSOLE_TILES - P.n,
+             W.nmaps, W.nmaps == 1 ? "" : "s",
+             T[10]->n, T[10]->n == 1 ? "" : "s",
+             T[11]->n, T[11]->n == 1 ? "" : "s",
+             g->screen == 1 ? "160x120" : "320x240",
+             g->depth_on ? ", 3D on (code memory 128 KB)" : "");
+    return 1;
+}
