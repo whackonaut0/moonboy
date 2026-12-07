@@ -259,4 +259,14 @@ uint32_t mb_cart_id(const mb_t *mb) { return mb->cart_id; }
 uint32_t mb_save_id(const mb_t *mb) { return mb->save_id; }
 uint32_t mb_frame_count(const mb_t *mb) { return mb->frame; }
 size_t mb_lua_mem_used(const mb_t *mb) { return mb->mem_used; }
+/* What the cart would still be holding with nothing left to collect. mem_used counts rubbish the
+ * collector has not got to yet, which can be a fifth of the heap, so a budget judged on it is a
+ * guess. This one collects first, which is why it is for reports and tests and not for a frame. */
+size_t mb_lua_mem_live(mb_t *mb)
+{
+    if (!mb->L) return mb->mem_used;
+    lua_gc(mb->L, LUA_GCCOLLECT, 0);
+    lua_gc(mb->L, LUA_GCSETPAUSE, MB_LUA_GC_PAUSE);
+    return mb->mem_used;
+}
 size_t mb_lua_mem_peak(const mb_t *mb) { return mb->mem_peak; }

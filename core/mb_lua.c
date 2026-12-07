@@ -382,6 +382,59 @@ static int f_ledall(lua_State *L)
     return 0;
 }
 
+/* Lua keeps a line number and a name for every instruction and local it loads, which is what puts
+ * "main.lua:214" in an error message. On a desktop that is free; on the console it was 40 KB of a
+ * 192 KB heap, charged to the game before the game had done anything. So each chunk is loaded, dumped
+ * back out without that information, and the stripped copy is the one that runs. Dumping is done here
+ * rather than in the editor because the format is native to the machine - bytecode built on a PC will
+ * not load on an ESP32 - and the line numbers survive load, so a chunk that will not even compile
+ * still reports where.
+ *
+ * mb_lua_keep_lines turns it off, for an author who needs the line number more than the memory. */
+typedef struct { unsigned char *p; size_t n, cap; int bad; } dumpbuf_t;
+
+static int dump_writer(lua_State *L, const void *b, size_t sz, void *ud)
+{
+    dumpbuf_t *d = (dumpbuf_t *)ud;
+    (void)L;
+    if (d->bad) return 1;
+    if (d->n + sz > d->cap) {
+        size_t want = (d->n + sz) * 2;
+        unsigned char *q = (unsigned char *)realloc(d->p, want);
+        if (!q) { d->bad = 1; return 1; }
+        d->p = q; d->cap = want;
+    }
+    memcpy(d->p + d->n, b, sz);
+    d->n += sz;
+    return 0;
+}
+
+static int g_keep_lines = 0;
+void mb_lua_keep_lines(int on) { g_keep_lines = on; }
+
+/* Takes the function on top of the stack and leaves a stripped copy in its place. The original is
+ * thrown away BEFORE the stripped one is loaded, so the two are never alive together: holding both
+ * put the high-water mark 50 KB over where it needed to be, and the high-water mark is what an
+ * allocation fails against. If the stripped copy will not load, the source is still in the cart, so
+ * nothing is lost but the memory. */
+static int strip_chunk(lua_State *L, const char *chunkname, const unsigned char *src, size_t srclen)
+{
+    if (g_keep_lines) return 1;
+    dumpbuf_t d = { NULL, 0, 0, 0 };
+    if (lua_dump(L, dump_writer, &d, 1) != 0 || d.bad || d.n == 0) { free(d.p); return 1; }
+    lua_pop(L, 1);
+    lua_gc(L, LUA_GCCOLLECT, 0);
+    int ok = luaL_loadbufferx(L, (const char *)d.p, d.n, chunkname, "b") == LUA_OK;
+    free(d.p);
+    if (!ok) {
+        lua_pop(L, 1);
+        ok = luaL_loadbufferx(L, (const char *)src, srclen, chunkname, "t") == LUA_OK;
+        if (!ok) return 0;
+    }
+    lua_gc(L, LUA_GCSETPAUSE, MB_LUA_GC_PAUSE);  /* a full collect resets the pause; put ours back */
+    return 1;
+}
+
 /* ---------- save data / system ---------- */
 static int f_savedata(lua_State *L)
 {
@@ -474,6 +527,11 @@ static int f_include(lua_State *L)
     if (!f) return luaL_error(L, "include: no file '%s' in the cart", fname);
     char chunk[48]; snprintf(chunk, sizeof chunk, "=%s", fname);
     if (luaL_loadbufferx(L, (const char *)f->data, f->len, chunk, "t") != LUA_OK) return lua_error(L);
+    /* An included file is run once and its chunk is rubbish straight afterwards, so stripping it buys
+       no lasting memory and doubles the high-water mark while both copies are alive - which is exactly
+       the moment a big data file is at its largest. It is left alone, and collected the instant it has
+       run: a 20 KB data file's chunk is 20-odd KB of constants that nothing will ever look at again,
+       and leaving it for the collector to notice later is how the high-water mark gets near the roof. */
     lua_call(L, 0, 1);
     if (lua_isnil(L, -1)) { lua_pop(L, 1); lua_pushboolean(L, 1); }
     lua_pushvalue(L, -1);
@@ -668,6 +726,9 @@ static void record_error(mb_t *mb, const char *text)
         mb->err[j++] = c;
     }
     mb->err[j] = 0;
+    if (mb->lua_stripped && j + 40 < (int)sizeof mb->err)
+        snprintf(mb->err + j, sizeof mb->err - (size_t)j,
+                 "  (no line numbers: this cart is too big to keep them)");
     if (mb->host.log) mb->host.log(mb->host.user, mb->err);
 }
 
@@ -679,6 +740,12 @@ int mb_lua_start(mb_t *mb, char *err, size_t errsz)
     if (!mb->mem_limit) mb->mem_limit = MB_LUA_MEM_LIMIT;
     mb->L = lua_newstate(l_alloc, mb);
     if (!mb->L) { snprintf(err, errsz, "could not create Lua state (out of memory)"); return -1; }
+    /* Lua waits until the heap is twice what it was after the last collect before collecting again.
+     * On a desktop that is a fine trade; on a 192 KB ceiling with 100 KB live it means the next
+     * collection is due at 200 KB, which never arrives - so rubbish piles up to the roof and the first
+     * thing to notice is an allocation that fails. Collecting at a fifth over live keeps a real game's
+     * headroom real. */
+    lua_gc(mb->L, LUA_GCSETPAUSE, MB_LUA_GC_PAUSE);
     *(mb_t **)lua_getextraspace(mb->L) = mb;
     lua_atpanic(mb->L, l_panic);
     lua_pushcfunction(mb->L, open_all);
@@ -730,6 +797,17 @@ int mb_lua_run_main(mb_t *mb)
         record_error(mb, lua_tostring(mb->L, -1));
         lua_pop(mb->L, 1);
         return -1;
+    }
+    /* Line numbers are worth their memory right up to the point where there is none to spare. A cart
+       whose code alone takes a quarter of the heap is in that position; a small one is not, and an
+       error that says which line is most of what a beginner has to go on. */
+    size_t code = mb->mem_used;
+    if (code * 100 > mb->mem_limit * (size_t)MB_LUA_STRIP_ABOVE) {
+        if (!strip_chunk(mb->L, "=main.lua", f->data, f->len)) {
+            record_error(mb, "main.lua would not load");
+            return -1;
+        }
+        mb->lua_stripped = 1;
     }
     return run_protected(mb, 0);
 }

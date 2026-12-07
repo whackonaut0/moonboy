@@ -73,10 +73,18 @@ run=$("$EMU" "$T/g.mbc" --headless --frames 120 2>&1 || true)
 echo "$run" | grep -q "state=running" || { echo "FAIL: the cart did not run: $run" >&2; exit 1; }
 echo "ok   ran 120 frames"
 
-mem=$(echo "$run" | sed -n 's/.*lua_mem=\([0-9]*\)B.*/\1/p')
-[ -n "$mem" ] && [ "$mem" -lt 196608 ] ||
-  { echo "FAIL: used ${mem}B of Lua memory, past the console's 192 KB" >&2; exit 1; }
-echo "ok   used ${mem}B of the 196608B the console allows"
+# Three numbers matter and they are not the same number. "live" is what the game is still holding with
+# nothing left to collect, which is the ceiling a bigger game runs into. "peak" is the highest the
+# allocator was ever asked for, which is what actually fails - and it happens while the cart loads,
+# not while it plays. The plain figure includes rubbish the collector has not reached and is the least
+# useful of the three, so it is not what this judges.
+live=$(echo "$run" | sed -n 's/.*live=\([0-9]*\)B.*/\1/p')
+peak=$(echo "$run" | sed -n 's/.*peak=\([0-9]*\)B.*/\1/p')
+[ -n "$live" ] && [ "$live" -lt 196608 ] ||
+  { echo "FAIL: holding ${live}B of Lua memory, past the console's 192 KB" >&2; exit 1; }
+[ -n "$peak" ] && [ "$peak" -lt 196608 ] ||
+  { echo "FAIL: asked for ${peak}B at its highest, past the console's 192 KB" >&2; exit 1; }
+echo "ok   holds ${live}B, peaked at ${peak}B, of the 196608B the console allows"
 
 # a map the console cannot hold must be refused, with a message that says what to do
 "$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true

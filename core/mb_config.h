@@ -75,6 +75,18 @@
 #define MB_LUA_MEM_LIMIT_3D (128 * 1024)       /* when a cart asks for 320x240 AND the 3D mode, two
                                                 * framebuffers cost 150 KB and the heap has to give way */
 #endif
+#ifndef MB_LUA_STRIP_ABOVE
+#define MB_LUA_STRIP_ABOVE  25                 /* per cent of the heap a cart's code may take before
+                                                * its line numbers are thrown away to make room. A
+                                                * small cart keeps them, which is what a beginner
+                                                * reading an error message needs; a cart with a whole
+                                                * engine in it cannot afford them. */
+#endif
+#ifndef MB_LUA_GC_PAUSE
+#define MB_LUA_GC_PAUSE     120                /* per cent of live memory at which Lua collects again.
+                                                * Lua's own default is 200, which on this heap means
+                                                * never. */
+#endif
 #ifndef MB_LUA_INSTR_LIMIT
 #define MB_LUA_INSTR_LIMIT  5000000            /* VM instructions per callback: runaway-loop guard, not a speed model */
 #endif

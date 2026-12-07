@@ -68,7 +68,11 @@ int   mb_state(const mb_t *mb);
 const char *mb_error(const mb_t *mb);
 uint32_t mb_cart_id(const mb_t *mb);
 uint32_t mb_frame_count(const mb_t *mb);
+/* Keep the line numbers in loaded chunks. They cost real heap on the console, so they are thrown away
+ * by default and an error says only which file; turn this on while hunting a bug in a cart. */
+void mb_lua_keep_lines(int on);
 size_t mb_lua_mem_used(const mb_t *mb);
+size_t mb_lua_mem_live(mb_t *mb);      /* the same, after collecting: for reports, not for a frame */
 size_t mb_lua_mem_peak(const mb_t *mb);
 
 /* Audio: fill n mono signed 16-bit samples at MB_AUDIO_RATE. Safe to call from another thread

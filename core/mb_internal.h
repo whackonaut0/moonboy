@@ -45,6 +45,7 @@ struct mb {
     bool live_dirty;                          /* set when they change, cleared by mb_live_changed() */
     lua_State *L;
     size_t mem_used, mem_peak, mem_limit;
+    int    lua_stripped;    /* the cart was too big to keep its line numbers, so errors say less */
     long instr_left;
 
     const uint8_t *cart; size_t cart_len; uint32_t cart_id, save_id;

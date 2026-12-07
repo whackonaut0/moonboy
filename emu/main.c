@@ -1350,9 +1350,9 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
     if (wav) { fseek(wav, 0, SEEK_SET); wav_header(wav, nsamp); fclose(wav); }
     if (png_out) write_png_scaled(png_out, png_scale);
     if (ui_png) write_ui_png(ui_png, ui_scale, !screen_only);
-    printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
+    printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB live=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
            mb_state(g_mb) == MB_STATE_RUNNING ? "running" : mb_state(g_mb) == MB_STATE_ERROR ? "ERROR" : "empty",
-           mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_cart_id(g_mb));
+           mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_lua_mem_live(g_mb), mb_cart_id(g_mb));
     if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), (size_t)SW() * SH()));
     if (mb_state(g_mb) == MB_STATE_ERROR) printf("error: %s\n", mb_error(g_mb));
     return mb_state(g_mb) == MB_STATE_ERROR ? 1 : 0;
@@ -1404,6 +1404,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--quiet")) g_verbose = 0;
         else if (!strcmp(a, "--3d")) force_3d = 1;
         else if (!strcmp(a, "--headless")) headless = 1;
+        /* Line numbers in a cart's error messages cost about 40 KB of the console's heap, so they are
+           thrown away and an error says only which file. Turn them back on while hunting a bug. */
+        else if (!strcmp(a, "--lua-lines")) mb_lua_keep_lines(1);
         else if (!strcmp(a, "--check-layout")) return check_layout();
         else if (!strcmp(a, "--check-views")) return check_views();
         else if (!strcmp(a, "--check-screen-sizes")) return check_screen_sizes();
