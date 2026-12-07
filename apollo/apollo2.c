@@ -10,6 +10,7 @@
  */
 #include "gamedata.h"
 #include "sfxshape.h"
+#include "mb_sound.h"
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"
@@ -450,6 +451,105 @@ static void shape_bar(ui_rect r, sound_t *sd)
     }
 }
 
+/* The piano roll: the sound's 32 steps as a grid, pitch up the side.
+ *
+ * This is the hand-placing counterpart to the shape sliders. The sliders are for finding a sound;
+ * the roll is for writing a tune, which is the same data seen the other way round. It reads the
+ * record's own step text every frame and writes it straight back, so the roll, the sliders and
+ * anything typed by hand cannot drift apart - there is only ever one copy of the notes. */
+static int roll_scroll = 24;                  /* the lowest pitch row on screen */
+
+static void piano_roll(ui_rect r, sound_t *sd)
+{
+    if (!sd) return;
+    enum { GUT = 46, CELLH = 13 };
+    int pitch[SFX_STEPS], vol[SFX_STEPS];
+    sfx_steps_read(sd, pitch, vol);
+
+    int rows = (r.h - 16) / CELLH; if (rows < 4) rows = 4;
+    /* Open a sound and look at its notes, not at empty lanes: when the selection changes, scroll to
+     * whatever is actually written in it. */
+    static const void *was;
+    if (was != sd) {
+        was = sd;
+        int lo = 99, hi = -1;
+        for (int i = 0; i < SFX_STEPS; i++) if (pitch[i] >= 0) { if (pitch[i] < lo) lo = pitch[i]; if (pitch[i] > hi) hi = pitch[i]; }
+        int mid = (hi >= 0) ? (lo + hi) / 2 : 36;
+        roll_scroll = mid - rows / 2;
+        if (roll_scroll > 64 - rows) roll_scroll = 64 - rows;
+        if (roll_scroll < 0) roll_scroll = 0;
+    }
+    float cw = (r.w - GUT) / (float)SFX_STEPS;
+    if (ui_hover(r)) {
+        roll_scroll -= ui_scroll_y() * 3;
+        if (roll_scroll > 64 - rows) roll_scroll = 64 - rows;
+        if (roll_scroll < 0) roll_scroll = 0;
+    }
+
+    /* the keyboard down the side, so a pitch is a key you can see rather than a number */
+    static const int BLACK[12] = { 0,1,0,1,0,0,1,0,1,0,1,0 };
+    for (int i = 0; i < rows; i++) {
+        int p = roll_scroll + rows - 1 - i;
+        if (p < 0 || p > 63) continue;
+        ui_rect k = ui_r(r.x, r.y + i * CELLH, GUT - 2, CELLH - 1);
+        int black = BLACK[p % 12];
+        ui_fill(k, black ? (ui_col){ 18, 22, 26, 255 } : (ui_col){ 206, 240, 226, 255 });
+        if (p % 12 == 0) {
+            const char *nm = mb_pitch_name(p);
+            if (nm) ui_draw_text(k.x + 3, k.y + 1, nm, (ui_col){ 24, 31, 36, 255 });
+        }
+        /* the lane this key runs along */
+        ui_rect lane = ui_r(r.x + GUT, r.y + i * CELLH, r.w - GUT, CELLH - 1);
+        ui_fill(lane, black ? (ui_col){ 20, 26, 30, 255 } : (ui_col){ 26, 34, 39, 255 });
+    }
+    /* a line every four steps, so a bar is countable */
+    for (int st = 0; st <= SFX_STEPS; st += 4)
+        ui_fill(ui_r(r.x + GUT + (int)(st * cw), r.y, 1, rows * CELLH),
+                st % 16 == 0 ? (ui_col){ 126, 232, 186, 90 } : (ui_col){ 46, 60, 66, 160 });
+
+    /* the notes */
+    for (int st = 0; st < SFX_STEPS; st++) {
+        if (pitch[st] < 0 || vol[st] <= 0) continue;
+        int row = roll_scroll + rows - 1 - pitch[st];
+        if (row < 0 || row >= rows) continue;
+        int a = 90 + vol[st] * 11; if (a > 255) a = 255;
+        ui_rect n = ui_r(r.x + GUT + (int)(st * cw) + 1, r.y + row * CELLH, (int)cw - 1, CELLH - 2);
+        ui_fill(n, (ui_col){ 126, 232, 186, (unsigned char)a });
+        ui_line_rect(n, UI_PALE);
+    }
+
+    /* drawing them in */
+    int mx, my; ui_mouse(&mx, &my);
+    if (ui_hover(r) && mx >= r.x + GUT && my >= r.y && my < r.y + rows * CELLH) {
+        int st = (int)((mx - r.x - GUT) / cw);
+        int row = (my - r.y) / CELLH;
+        int p = roll_scroll + rows - 1 - row;
+        if (st >= 0 && st < SFX_STEPS && p >= 0 && p <= 63) {
+            ui_line_rect(ui_r(r.x + GUT + (int)(st * cw) + 1, r.y + row * CELLH, (int)cw - 1, CELLH - 2), UI_MINT);
+            static int painting, erasing, last_st = -1;
+            if (ui_down()) {
+                if (!painting) {   /* what the first cell was decides whether this drag draws or erases */
+                    painting = 1;
+                    erasing = (pitch[st] == p && vol[st] > 0);
+                }
+                if (st != last_st || !painting) last_st = st;
+                int level = sd->level > 0 ? sd->level : 12;
+                if (erasing) { pitch[st] = -1; vol[st] = 0; }
+                else { pitch[st] = p; vol[st] = level; }
+                /* Drawing a note by hand means these notes are yours, so the sliders stop writing
+                   over them. Saying so beats silently losing what someone just drew. */
+                sd->shape = 0;      /* drawing a note by hand means these notes are yours, so the
+                                       sliders stop writing over them */
+                sfx_steps_write(sd, pitch, vol, SFX_STEPS);
+            } else { painting = 0; last_st = -1; }
+        }
+    }
+    ui_line_rect(ui_r(r.x, r.y, r.w, rows * CELLH), UI_EDGE);
+    ui_draw_text(r.x, r.y + rows * CELLH + 2,
+                 "Click to write a note, drag to draw a run, click one again to take it out. Wheel to move up and down.",
+                 UI_MINT_DIM);
+}
+
 /* Has any slider moved since the last frame? Cheaper and far less error-prone than hooking every
  * widget, and it means a shape written by undo or by a load is re-rendered too. */
 static unsigned shape_sig(const sound_t *s)
@@ -648,6 +748,32 @@ static int check_shapes(void)
         }
     }
     if (mut_ok) printf("  ok   200 mutations in a row stayed playable\n");
+
+    /* The piano roll reads the notes out of the text and writes them straight back, so a note drawn
+       in has to survive that trip exactly - a roll that quietly rounds someone's tune is worse than
+       no roll. */
+    {
+        memset(&s, 0, sizeof s);
+        sfx_shape_preset(&s, SFAM_JUMP);
+        s.shape = 0;
+        int p1[SFX_STEPS], v1[SFX_STEPS];
+        for (int i = 0; i < SFX_STEPS; i++) { p1[i] = -1; v1[i] = 0; }
+        const int TUNE[8] = { 24, 28, 31, 36, 43, 50, 57, 63 };     /* low to the top of the range */
+        for (int i = 0; i < 8; i++) { p1[i * 2] = TUNE[i]; v1[i * 2] = 3 + i; }
+        sfx_steps_write(&s, p1, v1, SFX_STEPS);
+        int p2[SFX_STEPS], v2[SFX_STEPS];
+        sfx_steps_read(&s, p2, v2);
+        int same = 1;
+        for (int i = 0; i < 16; i++) if (p1[i] != p2[i] || v1[i] != v2[i]) same = 0;
+        if (!same) {
+            printf("  FAIL a tune drawn in the roll did not come back the same: %s\n", s.steps); bad++;
+        } else {
+            int peak = 0, loud = 0, total = 0;
+            if (!sound_render_test(&s, &peak, &loud, &total) || peak < 200) {
+                printf("  FAIL a tune drawn in the roll will not play: %s\n", s.steps); bad++;
+            } else printf("  ok   a tune drawn in the roll survives the round trip and plays\n");
+        }
+    }
 
     /* with the shape switched off it must not touch what the user typed */
     memset(&s, 0, sizeof s);
@@ -978,6 +1104,7 @@ int main(int argc, char **argv)
     static char import_me[8][512]; int nimport = 0; int want_skin = 0;
     static char export_to[512] = "";
     int paint_demo = 0;
+    static int show_roll = 1;         /* the roll is what most people came to the SOUNDS tab for */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
         if (!strcmp(argv[i], "--check-shapes")) return check_shapes();
@@ -1264,10 +1391,19 @@ int main(int argc, char **argv)
                         shape_bar(ui_next(), (sound_t *)tbl_sel(&T[d].t));
                         eat += 88;
                     }
+                    if (cur == 14) {
+                        ui_row1(22); ui_checkbox("Show the piano roll", &show_roll);
+                        if (show_roll) {
+                            ui_row1(268);
+                            piano_roll(ui_next(), (sound_t *)tbl_sel(&T[d].t));
+                            eat += 290;
+                        }
+                        eat += 26;
+                    }
                     ui_row1(20);
                     ui_label_dim(cur == 15
                         ? "Four sounds play at once, one per lane. The song is the patterns in order."
-                        : "One instrument of the console's bank, playing notes. Move a slider and the steps below rewrite themselves.");
+                        : "One instrument of the console's bank, playing notes. Move a slider and the notes rewrite themselves; draw one in and they are yours.");
                     in = ui_panel_rect();
                     in.h -= eat; in.y += eat;
                 }

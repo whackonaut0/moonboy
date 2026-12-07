@@ -6,6 +6,41 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.9.0 - 2026-12-07
+
+**Added — actors can be placed on maps**
+- The largest hole in the editor is closed. The MAP tab has an **Actors** mode: pick Enemy, NPC or
+  Mount and which one, then click the map to put it down. Click to select, drag to move.
+- Each placed one has its own **facing, behaviour** (stand, patrol either way, wander, chase on
+  sight, asleep), **range**, palette override and a **tag** a trigger can name it by. So one enemy
+  record can be a sleeper in a doorway and a patroller on a rooftop without being two records.
+- Patrol ranges draw as a line on the map and wander and chase ranges as a box, where they will
+  happen, rather than being a number you have to picture.
+- The exporter writes them into the cart and the engine spawns and moves them.
+- Undo covers placing, dragging and every setting; dragging one across the map is one step.
+
+**Added — the piano roll**
+- The SOUNDS tab has a grid: pitch up the side, the sound's 32 steps across. Click to write a note,
+  drag to draw a run, click one again to take it out, wheel to move up and down the keyboard. It
+  opens centred on whatever notes are already in the sound.
+- It reads the record's own step text and writes it straight back, so the roll, the shape sliders
+  and anything typed by hand can never disagree - there is only ever one copy of the notes.
+- Drawing a note switches the shape sliders off for that sound, because the notes are now yours and
+  nothing should write over them.
+
+**Added — a project saved today opens in a later Apollo**
+- Project files carry a format number. Readers skip sections and keys they do not know and default
+  the ones that are missing, so adding a field is safe in both directions; a file from a newer
+  Apollo opens here and says what this build has never heard of.
+- `tests/project_v1.moon` is a real saved project frozen into the repository - six actors with
+  their tags, a shape-driven sound, a painted map - and every build has to open it and find it
+  intact. Renaming one field key makes it fail.
+
+**Fixed**
+- The engine used `abs()` and `flr()`, which Moonboy's Lua does not have; only `rnd()` is global.
+- `check_engine2_current.sh` fails if the engine that actually ships is stale. There is a legacy
+  `engine.lua` next to it, and running the wrong generator looks like it worked.
+
 ## 0.8.0 - 2026-12-07
 
 **Changed — the phone views, after using them**

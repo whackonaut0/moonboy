@@ -1,6 +1,7 @@
 #include "sfxshape.h"
 #include "mb_sound.h"
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -197,6 +198,57 @@ void sfx_shape_mutate(sound_t *s, unsigned seed)
     if (rs_range(&st, 0, 5) == 0) s->curve = rs_range(&st, 0, 3);
     if (rs_range(&st, 0, 5) == 0) s->arp   = rs_range(&st, 0, 8);
     sfx_shape_write(s);
+}
+
+/* ---- the steps as numbers, for the piano roll ---------------------------------------------------
+ * The record keeps its steps as the console's own text, which is what the exporter writes and what
+ * anyone can type by hand. The roll works in numbers. Rather than keep a second copy that can drift,
+ * it reads the text each time it draws and writes it back when you change something. */
+int sfx_steps_read(const sound_t *s, int *pitch, int *vol)
+{
+    for (int i = 0; i < SFX_STEPS; i++) { pitch[i] = -1; vol[i] = 0; }
+    if (!s) return 0;
+    int n = 0;
+    const char *p = s->steps;
+    while (*p && n < SFX_STEPS) {
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+        if (!*p) break;
+        if (*p == ';') { while (*p && *p != '\n') p++; continue; }   /* a comment line */
+        char tok[32]; int t = 0;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && t < (int)sizeof tok - 1)
+            tok[t++] = *p++;
+        tok[t] = 0;
+        if (!t) continue;
+        if (!strcmp(tok, "-") || !strcmp(tok, ".") || !strcasecmp(tok, "r")) { pitch[n] = -1; vol[n] = 0; n++; continue; }
+        char *colon = strchr(tok, ':');
+        int v = 10;
+        if (colon) { *colon = 0; v = atoi(colon + 1); }
+        int pi = mb_pitch_parse(tok);
+        if (pi < 0) continue;                        /* not a note: leave it out rather than guess */
+        pitch[n] = pi; vol[n] = v < 0 ? 0 : v > 15 ? 15 : v;
+        n++;
+    }
+    return n;
+}
+
+void sfx_steps_write(sound_t *s, const int *pitch, const int *vol, int n)
+{
+    if (!s) return;
+    if (n > SFX_STEPS) n = SFX_STEPS;
+    while (n > 0 && pitch[n - 1] < 0) n--;           /* trailing rests are not worth storing */
+    char out[320]; size_t w = 0;
+    for (int i = 0; i < n; i++) {
+        char step[16];
+        if (pitch[i] < 0 || vol[i] <= 0) snprintf(step, sizeof step, "-");
+        else snprintf(step, sizeof step, "%s:%d", mb_pitch_name(pitch[i]), vol[i]);
+        size_t need = strlen(step) + 1;
+        if (w + need + 1 >= sizeof out) break;
+        if (w) out[w++] = (i % 8 == 0) ? '\n' : ' ';
+        memcpy(out + w, step, strlen(step)); w += strlen(step);
+    }
+    out[w] = 0;
+    snprintf(s->steps, sizeof s->steps, "%s", out);
+    s->len = n > 0 ? n : 1;
 }
 
 void sfx_shape_describe(const sound_t *s, char *out, size_t outsz)

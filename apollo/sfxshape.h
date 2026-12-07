@@ -31,6 +31,13 @@ void sfx_shape_randomize(sound_t *s, unsigned seed);
 /* Nudge what is already there, so you can walk towards the sound you are after. */
 void sfx_shape_mutate(sound_t *s, unsigned seed);
 
+/* The steps as numbers, for the piano roll to draw and edit: pitch 0..63 or -1 for a rest, and a
+ * volume 0..15. The text in the record stays the one true copy - these two just read and write it -
+ * so the roll, the sliders and anything typed by hand can never disagree about what the sound is. */
+#define SFX_STEPS 32
+int  sfx_steps_read(const sound_t *s, int *pitch, int *vol);     /* returns how many steps it found */
+void sfx_steps_write(sound_t *s, const int *pitch, const int *vol, int n);
+
 /* A one-line description of the current shape, for the editor to show above the sliders. */
 void sfx_shape_describe(const sound_t *s, char *out, size_t outsz);
 #endif
