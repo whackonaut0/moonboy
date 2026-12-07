@@ -25,7 +25,8 @@ local player = { x = 0, y = 0, dx = 0, dy = 1, face = 2, moving = false,
                  vx = 0, vy = 0, frame = 0, t = 0 }
 local meters, vars, fired = {}, {}, {}
 local over = {}            -- the layers drawn above the player, flattened
-local msg, msg_t = nil, 0
+local say                                -- the dialogue box, while one is open
+local msg, msg_t = nil, 0                -- a short note from the game itself: SAVED, picked up
 local fx = {}                            -- effects playing right now
 local acts_q, acts_wait = {}, 0          -- actions still to run, and the frames to wait before the next
 local shake_t, shake_amp = 0, 0
@@ -779,13 +780,107 @@ function _init()
   player.st, player.slot = nil, 1
   inv, quests, kills, vars, fired = {}, {}, {}, {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
-  shop, game_over = nil, false
+  shop, game_over, say = nil, false, nil
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
   if D.game.music_on == 1 then music(0) end
 end
 
 -- What happens when you die. The editor has always offered four answers and the game had none of
 -- them: you simply stopped moving for ever.
+-- ---- talking ------------------------------------------------------------------------------------------
+-- A line of dialogue is not a string drawn once. It wraps to the box, arrives at the speed the game
+-- settings asked for, pages when it does not fit, names whoever is speaking and shows their face. The
+-- action queue waits the whole time, so a conversation is a conversation rather than a flicker.
+local SAY_LINES = 3
+local SPEED = { [0] = 0.25, 0.5, 1.5, 999 }    -- slow, normal, fast, instant: characters a frame
+
+local function say_wrap(s, w)
+  local lines = {}
+  for para in string.gmatch(s .. "\n", "([^\n]*)\n") do
+    if para == "" then
+      lines[#lines + 1] = ""
+    else
+      local line = ""
+      for word in string.gmatch(para, "%S+") do
+        local try = line == "" and word or (line .. " " .. word)
+        if textw(try) > w and line ~= "" then
+          lines[#lines + 1] = line
+          line = word
+        else
+          line = try
+        end
+      end
+      if line ~= "" then lines[#lines + 1] = line end
+    end
+  end
+  return lines
+end
+
+local function say_open(s, who)
+  if not s or s == "" then return end
+  local box = SW - 12
+  if who then box = box - 28 end                 -- room for the face
+  say = { lines = say_wrap(s, box), page = 0, shown = 0, who = who }
+  say.pages = (#say.lines + SAY_LINES - 1) // SAY_LINES
+  if say.pages < 1 then say.pages = 1 end
+end
+
+local function say_page_len()
+  local n = 0
+  for i = say.page * SAY_LINES + 1, math.min((say.page + 1) * SAY_LINES, #say.lines) do
+    n = n + #say.lines[i] + 1
+  end
+  return n
+end
+
+local function update_say()
+  local all = say_page_len()
+  say.shown = say.shown + (SPEED[D.game.text_speed or 1] or 0.5)
+  if say.shown > all then say.shown = all end
+  if btnp(A) then
+    if say.shown < all then
+      say.shown = all                            -- A once to skip the typing
+    elseif say.page + 1 < say.pages then
+      say.page, say.shown = say.page + 1, 0      -- again for the next page
+    else
+      say = nil                                  -- and again to close it, letting the queue move on
+    end
+  end
+end
+
+local function draw_say()
+  local line_h = fontline() + 2
+  local h = SAY_LINES * line_h + 8
+  local y0 = SH - h - 2
+  local x0 = 2
+  palette(D.ui_pal)
+  rectfill(x0, y0, SW - 3, SH - 3, 1)
+  rect(x0, y0, SW - 3, SH - 3, 4)
+  local tx = x0 + 4
+  local who = say.who and D.npcs and D.npcs[say.who + 1]
+  if who then
+    local cells = 1 << ((who.scale or 0) > 3 and 3 or (who.scale or 0))
+    local face = who.spr_talk
+    if face then spr(face, x0 + 3, y0 + 3, cells, cells, false, false, who.pal or 0) end
+    tx = x0 + 4 + cells * TILE + 2
+    if who.name then text(who.name, tx, y0 - fontline() - 1, 5) end
+  end
+  -- the characters that have arrived so far, counted across the page's lines
+  local left = say.shown // 1
+  for i = 0, SAY_LINES - 1 do
+    local l = say.lines[say.page * SAY_LINES + i + 1]
+    if not l then break end
+    if left <= 0 then break end
+    local part = #l <= left and l or string.sub(l, 1, left)
+    text(part, tx, y0 + 4 + i * line_h, 5)
+    left = left - #l - 1
+  end
+  -- the little nudge that says there is more, once the page has finished arriving
+  if say.shown >= say_page_len() and (frame_t // 20) % 2 == 0 then
+    text(say.page + 1 < say.pages and "..." or "*", SW - 14, SH - 10, 4)
+  end
+end
+
 -- ---- triggers and actions -----------------------------------------------------------------------------
 -- Actions run from a queue, one trigger's worth at a time, because some of them take time: "Wait" holds
 -- the queue for a number of frames and "Show some words" holds it until the box goes away. Running them
@@ -843,8 +938,7 @@ local save_game                 -- defined with the rest of the saving, below
 local function do_action(a, t)
   local w = a.what or 0
   if w == 1 then
-    msg, msg_t = a.text, 180
-    acts_wait = msg_t                               -- the rest of the conversation waits for this line
+    say_open(a.text, a.npc)
   elseif w == 2 then if a.item then inv_add(a.item, a.count or 1) end
   elseif w == 3 then if a.item then inv_remove(a.item, a.count or 1) end
   elseif w == 4 then if a.meter then meter_add(a.meter + 1, a.amount or 0) end
@@ -893,16 +987,16 @@ local function run_trigger(t)
 end
 
 local function pump_actions()
+  if say then return end                                -- a conversation holds everything behind it
   if acts_wait > 0 then
     acts_wait = acts_wait - 1
-    if msg and msg_t <= 0 then acts_wait = 0 end        -- the box was dismissed early
     if acts_wait > 0 then return end
   end
   while #acts_q > 0 do
     local it = table.remove(acts_q, 1)
     local a = D.actions and D.actions[it.id + 1]
     if a then do_action(a, it.t) end
-    if acts_wait > 0 then return end                    -- that one takes time; the rest can queue
+    if say or acts_wait > 0 then return end             -- that one takes time; the rest can queue
   end
 end
 
@@ -1083,6 +1177,7 @@ function _update()
     return
   end
   if shop then update_shop() return end
+  if say then update_say() end
   if not player.locked and not player.dead then update_player() end
   if player.dead then update_death() end
   update_actors()
@@ -1098,10 +1193,7 @@ function _update()
     cam_hold = cam_hold - 1
     if cam_hold == 0 then cam_at = nil end
   end
-  if msg_t > 0 then
-    msg_t = msg_t - 1
-    if btnp(A) then msg_t = 0 end
-  end
+  if msg_t > 0 then msg_t = msg_t - 1 end
 
   local g = D.game
   local m = cur()
@@ -1193,12 +1285,12 @@ function _draw()
       if w > 0 then rectfill(bx + 1, by + 1, bx + w, by + 4, m.shade) end
     end
   end
-  if msg_t > 0 and msg then
-    local h = 30
+  if say then draw_say()
+  elseif msg_t > 0 and msg then
+    local w = textw(msg) + 8
     palette(D.ui_pal)
-    rectfill(2, SH - h - 2, SW - 3, SH - 3, 1)
-    rect(2, SH - h - 2, SW - 3, SH - 3, 4)
-    text(msg, 6, SH - h + 2, 5)
+    rectfill(SW // 2 - w // 2, 2, SW // 2 + w // 2, fontline() + 6, 1)
+    text(msg, SW // 2 - w // 2 + 4, 4, 5)
   end
   if shop then draw_shop() end
   if game_over then

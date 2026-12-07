@@ -47,7 +47,11 @@ static const char *CART =
 /* A trigger the player is standing in from frame one, running four actions: words (which block the
    queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
 "  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} } },\n"
-"  actions = { { what=1, text='HELLO' },\n"
+"  actions = { { what=1, npc=0, text='The road out of town is shut. They came through the fence at "
+"dawn and nobody has seen the Harper boy since. If you are going that way, take the long path and "
+"keep away from the water. The bridge is down as well, or what is left of it, and the ferry has not "
+"run since the spring. If you must go, go in the morning and be back before the light goes, because "
+"they hear better in the dark and there is nothing out there worth dying over.' },\n"
 "              { what=21, frames=30 },\n"
 "              { what=8, var=0, var_val=7 },\n"
 "              { what=13, enemy=0, amount2=2 },\n"
@@ -106,6 +110,15 @@ static int l_loaddata(lua_State *L)
     return 1;
 }
 
+/* The console's font is 4 pixels a character on a 6 pixel line, near enough for wrapping. */
+static int l_textw(lua_State *L)
+{
+    const char *s = luaL_optstring(L, 1, "");
+    lua_pushinteger(L, (lua_Integer)strlen(s) * 4);
+    return 1;
+}
+static int l_fontline(lua_State *L) { lua_pushinteger(L, 6); return 1; }
+
 static int fail;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  FAIL "); printf(__VA_ARGS__); printf("\n"); fail++; } } while (0)
 
@@ -146,6 +159,7 @@ int main(void)
     stub(L, "spr", l_nop); stub(L, "cls", l_nop); stub(L, "map", l_nop);
     stub(L, "mset", l_nop); stub(L, "mget", l_zero); stub(L, "sfx", l_nop);
     stub(L, "savedata", l_savedata); stub(L, "loaddata", l_loaddata);
+    stub(L, "textw", l_textw); stub(L, "fontline", l_fontline);
     stub(L, "music", l_nop); stub(L, "rect", l_nop); stub(L, "rectfill", l_nop);
     stub(L, "camera", l_nop); stub(L, "text", l_nop); stub(L, "rnd", l_rnd);
     stub(L, "include", l_include);   /* the cart pulls in data.lua; the test supplies D itself */
@@ -191,6 +205,7 @@ int main(void)
         "\nfunction probe_deaths()  return player.deaths or 0 end"
         "\nfunction probe_face(d)   player.face = d end"
         "\nfunction probe_revive()  player.hp = player.max_hp; player.dead = false; player.inv_t = 0 end"
+        "\nfunction probe_noactors() while #actors > 0 do table.remove(actors) end end"
         "\nfunction probe_px()      return player.x // 8 end"
         "\nfunction probe_cell(x,y)  return kind_at(x, y) end"
         "\nfunction probe_tough()   player.max_hp, player.hp = 999, 999 end"
@@ -205,7 +220,9 @@ int main(void)
         "\nfunction probe_cam()     return cam_hold end"
         "\nfunction probe_shop()    return shop and 1 or 0 end"
         "\nfunction probe_over()    return game_over and 1 or 0 end"
-        "\nfunction probe_msg()     return msg_t end"
+        "\nfunction probe_say()     return say and 1 or 0 end"
+        "\nfunction probe_saylines() return say and #say.lines or 0 end"
+        "\nfunction probe_saypages() return say and say.pages or 0 end"
         "\nfunction probe_queue()   return #acts_q end"
         "\nfunction probe_wait()    return acts_wait end"
         "\nfunction probe_kind(i)   return actors[i] and actors[i].w.k or -1 end"
@@ -305,13 +322,36 @@ int main(void)
     CHECK(num(L, "probe_inv(0)") == 3, "picking it up gave him %g, expected 3", num(L, "probe_inv(0)"));
 
 
+    /* ---- talking -------------------------------------------------------------------------------- */
+    /* Dialogue wraps to the box, pages when it does not fit, and holds the queue until it is read.
+       A single long string drawn once would have run off the side of a 160 pixel screen. */
+    luaL_dostring(L, "probe_tp(15, 15)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_say()") == 1, "the trigger said nothing");
+    CHECK(num(L, "probe_saylines()") >= 3, "a long speech came out as %g line(s): it is not wrapping",
+          num(L, "probe_saylines()"));
+    CHECK(num(L, "probe_saypages()") > 1, "it wrapped to %g lines and still claims one page",
+          num(L, "probe_saylines()"));
+    {
+        double pages = num(L, "probe_saypages()");
+        /* A per page to read it, A again to turn it, and one more to close it at the end. */
+        for (int i = 0; i < (int)pages * 3 + 4 && num(L, "probe_say()") == 1; i++) {
+            g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+        }
+        CHECK(num(L, "probe_say()") == 0, "%g pages of dialogue could not be read to the end", pages);
+    }
+    luaL_dostring(L, "probe_clear()");
+    lua_getglobal(L, "_init");
+    lua_pcall(L, 0, 0, 0);
+
     /* ---- walls ---------------------------------------------------------------------------------- */
     /* Column 10 is solid. Walking right from the middle of the room must stop short of it, and the
        cell itself must report what it is: tile flags were written to the cart as 257 pairs of zeros,
        so nothing was ever solid and a map had no walls at all. */
     CHECK(num(L, "probe_cell(10, 5)") == 1, "the wall cell says it is kind %g, expected solid", num(L, "probe_cell(10, 5)"));
     CHECK(num(L, "probe_cell(9, 5)") == 0, "the cell beside the wall is solid too");
-    luaL_dostring(L, "probe_revive(); probe_tp(5, 5)");
+    /* On his own: a zombie shoving him about says nothing about whether the wall works. */
+    luaL_dostring(L, "probe_noactors(); probe_tough(); probe_tp(5, 5)");
     g_held = 0;
     frames(L, 240, 1u << 3);                               /* hold RIGHT into the wall */
     double stopped = num(L, "probe_px()");
@@ -406,12 +446,17 @@ int main(void)
     /* ---- triggers run a queue, not all at once -------------------------------------------------- */
     luaL_dostring(L, "probe_tough(); probe_tp(15, 15)");
     frames(L, 2, 0);
-    CHECK(num(L, "probe_msg()") > 0, "walking into the trigger said nothing");
+    CHECK(num(L, "probe_say()") == 1, "walking into the trigger said nothing");
     CHECK(num(L, "probe_queue()") == 3, "it ran %g of its four actions at once; words should hold the rest",
           4 - num(L, "probe_queue()"));
-    double words = num(L, "probe_wait()");
-    CHECK(words > 1, "the words did not hold the queue at all");
+
     int before = (int)num(L, "probe_count()");
+    /* A conversation holds everything behind it until it is read, which is the point - so the rest of
+       the trigger cannot run until A closes the box. */
+    frames(L, 120, 0);
+    CHECK(num(L, "probe_queue()") == 3, "the queue moved on while the box was still open");
+    for (int i = 0; i < 6 && num(L, "probe_say()") == 1; i++) { g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0); }
+    CHECK(num(L, "probe_say()") == 0, "pressing A would not close the box");
     frames(L, 400, 0);
     CHECK(num(L, "probe_queue()") == 0, "the queue never drained");
     CHECK(num(L, "probe_var(0)") == 7, "the variable action did not run (got %g)", num(L, "probe_var(0)"));
