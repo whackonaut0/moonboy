@@ -22,6 +22,7 @@ if(NOT MSVC)
 endif()
 
 if(MB_BUILD_TESTS AND UNIX)
+  add_test(NAME emu_views COMMAND moonboy-emu --check-views)
   add_test(NAME system_cart_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
   add_test(NAME soundbank_current COMMAND ${CMAKE_SOURCE_DIR}/tools/check_soundbank.sh)
   # Packing the home screen only proves it parses. This runs it: splash, cart list, every Settings row,

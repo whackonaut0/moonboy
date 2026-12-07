@@ -4,6 +4,12 @@ project(MOONBOY_APP C)
 # repo root = android/app/jni/src/../../../..
 get_filename_component(MB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
 
+# the APK says which build it is, the same way every other binary does
+file(READ ${MB_ROOT}/VERSION MB_VERSION_RAW)
+string(STRIP "${MB_VERSION_RAW}" MB_VERSION)
+string(TIMESTAMP MB_BUILD_DATE "%Y-%m-%d" UTC)
+add_compile_definitions(MB_VERSION="${MB_VERSION}" MB_BUILD_DATE="${MB_BUILD_DATE}")
+
 file(GLOB LUA_SRC ${MB_ROOT}/third_party/lua-5.4.8/*.c)
 add_library(main SHARED
   ${LUA_SRC}

@@ -15,6 +15,7 @@
 #include "undo.h"
 #include "sound.h"
 #include "theme.h"
+#include "mb_version.h"
 
 int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, int rcap);
 #include <stdio.h>
