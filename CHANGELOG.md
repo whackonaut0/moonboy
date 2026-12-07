@@ -6,6 +6,21 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.10.0 - 2026-12-07
+
+**Added — export a cart and play it**
+- **export** builds the cart and packs it into a **`.mbc` beside your project**, which is the file
+  the emulator opens and the file you can send to somebody. It used to leave a folder of loose
+  files and say nothing about what to do with it.
+- **> play** does that and opens it in the emulator sitting next to Apollo. If the emulator is not
+  there it says so, with the path it looked in, rather than doing nothing.
+- The command line does the same, so `--export` and the button cannot come to mean different things.
+- Packing goes through the same `mb_pack_dir` the emulator's `--pack` uses rather than a second copy
+  in the editor. A second copy is how a cart once carried `sfx.txt` where the console wanted
+  `sfx.bin` and played silence.
+- The export test now plays **the .mbc Apollo itself packed**, not one re-packed by the emulator,
+  because the path from the button to the emulator is the whole claim the editor makes.
+
 ## 0.9.1 - 2026-12-07
 
 **Fixed**

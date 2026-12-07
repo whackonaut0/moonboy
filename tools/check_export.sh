@@ -100,11 +100,13 @@ echo "ok   an oversized map is refused, and the message says the limit"
 # every behaviour standing in the room - the exporter's actor loop and the engine's actor code both
 # run zero times without them, so the test would pass while neither of them worked.
 if [ -n "$EMU" ]; then
-  "$EMU" --pack "$T/c.mbc" "$T/cart" > /dev/null
-  out=$("$EMU" "$T/c.mbc" --headless --frames 300 2>&1 || true)
+  # The cart Apollo itself packed, not one re-packed here: this is the path from the export button to
+  # the emulator, which is the whole claim the editor makes.
+  [ -f "$T/cart.mbc" ] || { echo "FAIL: the export produced no .mbc to play" >&2; exit 1; }
+  out=$("$EMU" "$T/cart.mbc" --headless --frames 300 2>&1 || true)
   out=$(printf '%s' "$out" | tr -d '\015')
   echo "$out" | grep -q "state=running" || { echo "FAIL: the exported cart did not run: $out" >&2; exit 1; }
   n=$(grep -o "who={[^}]" "$T/cart/data.lua" | wc -l)
   [ "$n" -ge 1 ] || { echo "FAIL: nothing was placed, so the actor path was never exercised" >&2; exit 1; }
-  echo "ok   packed and ran it for 300 frames with actors on the map"
+  echo "ok   the .mbc Apollo packed plays, with actors on the map"
 fi

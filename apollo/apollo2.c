@@ -11,6 +11,11 @@
 #include "gamedata.h"
 #include "sfxshape.h"
 #include "mb_sound.h"
+#include "mb_pack.h"
+#ifndef _WIN32
+#include <unistd.h>
+#include <sys/types.h>
+#endif
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"
@@ -118,6 +123,69 @@ static void seed_gameplay(void)
  * already safe in both directions. */
 #define MB_PROJECT_FORMAT 1
 static int g_proj_format = MB_PROJECT_FORMAT;   /* what the open project was written by */
+
+/* Export, then pack, then hand back where it went.
+ *
+ * The folder of loose files is what the exporter makes; a .mbc is what you can actually keep, send
+ * to somebody, or drop on the emulator. Packing goes through the same mb_pack_dir the emulator's
+ * --pack uses, rather than a second copy here - a second copy is how the cart once ended up carrying
+ * sfx.txt where the console wanted sfx.bin, and it played silence for a week. */
+static int export_and_pack(const char *proj, ui_table *tabs[], gameplay_t *g,
+                           char *where, size_t wcap, char *why, size_t ycap)
+{
+    char dir[600], rep[2048];
+    snprintf(dir, sizeof dir, "%.*s-cart", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+    if (!apollo_export(dir, tabs, g, rep, sizeof rep)) {
+        for (char *c = rep; *c; c++) if (*c == '\n') *c = ' ';
+        snprintf(why, ycap, "%.700s", rep);
+        return 0;
+    }
+    uint8_t *blob = NULL; size_t blen = 0; char msg[256] = "";
+    if (mb_pack_dir(dir, &blob, &blen, msg, sizeof msg) != 0) {
+        snprintf(why, ycap, "built the files but could not pack them: %.200s", msg);
+        return 0;
+    }
+    /* <project>.mbc, beside the project, with any .moon taken off the end first */
+    char mbc[600];
+    size_t pl = strlen(proj);
+    const char *dot = (pl > 5 && !strcmp(proj + pl - 5, ".moon")) ? proj + pl - 5 : proj + pl;
+    snprintf(mbc, sizeof mbc, "%.*s.mbc", (int)(dot - proj), proj);
+    FILE *f = fopen(mbc, "wb");
+    if (!f) { free(blob); snprintf(why, ycap, "cannot write %s", mbc); return 0; }
+    fwrite(blob, 1, blen, f);
+    fclose(f);
+    free(blob);
+    snprintf(where, wcap, "%s", mbc);
+    return 1;
+}
+
+/* Open the cart in the emulator sitting beside this editor. They ship in the same folder, so that is
+ * where to look; if it is not there, say so rather than failing silently. */
+static int launch_emulator(const char *mbc, char *why, size_t ycap)
+{
+    char *base = SDL_GetBasePath();
+    if (!base) { snprintf(why, ycap, "cannot tell where Apollo is installed"); return 0; }
+    char exe[700];
+#ifdef _WIN32
+    snprintf(exe, sizeof exe, "%smoonboy-emu.exe", base);
+#else
+    snprintf(exe, sizeof exe, "%smoonboy-emu", base);
+#endif
+    SDL_free(base);
+    FILE *t = fopen(exe, "rb");
+    if (!t) { snprintf(why, ycap, "no emulator next to Apollo (looked for %s)", exe); return 0; }
+    fclose(t);
+#ifdef _WIN32
+    char cmd[1500];
+    snprintf(cmd, sizeof cmd, "start \"Moonboy\" \"%s\" \"%s\"", exe, mbc);
+    if (system(cmd) != 0) { snprintf(why, ycap, "could not start the emulator"); return 0; }
+#else
+    pid_t pid = fork();
+    if (pid == 0) { execl(exe, exe, mbc, (char *)NULL); _exit(127); }
+    if (pid < 0) { snprintf(why, ycap, "could not start the emulator"); return 0; }
+#endif
+    return 1;
+}
 
 static int save_all(const char *path)
 {
@@ -1169,6 +1237,21 @@ int main(int argc, char **argv)
         int ok = apollo_export(export_to, tabs, tbl_sel(&GAME), rep, sizeof rep);
         fputs(rep, ok ? stdout : stderr);
         fputc('\n', ok ? stdout : stderr);
+        if (ok) {
+            /* and the cart itself, the same as the export button makes, so the command line and the
+               button cannot come to mean different things */
+            uint8_t *blob = NULL; size_t blen = 0; char msg[256] = "";
+            char mbc[700];
+            snprintf(mbc, sizeof mbc, "%.*s.mbc", (int)(strlen(export_to) > 600 ? 600 : strlen(export_to)), export_to);
+            if (mb_pack_dir(export_to, &blob, &blen, msg, sizeof msg) != 0) {
+                fprintf(stderr, "built the files but could not pack them: %s\n", msg);
+                return 1;
+            }
+            FILE *cf = fopen(mbc, "wb");
+            if (!cf) { fprintf(stderr, "cannot write %s\n", mbc); free(blob); return 1; }
+            fwrite(blob, 1, blen, cf); fclose(cf); free(blob);
+            printf("packed %s (%zu bytes)\n", mbc, blen);
+        }
         return ok ? 0 : 1;
     }
 
@@ -1296,18 +1379,26 @@ int main(int argc, char **argv)
             if (rc && ui_hover(rd)) ui_tip_at(rd.x, rd.y + 30, redo_label());
             if (uc && ui_click(un)) { snprintf(status, sizeof status, "Undid %s", undo_label()); undo_do(); }
             if (rc && ui_click(rd)) { snprintf(status, sizeof status, "Redid %s", redo_label()); undo_redo(); }
-            ui_rect ex = ui_r(ww - 470, 4, 92, 26);
+            ui_rect ex = ui_r(ww - 492, 4, 74, 26), pl = ui_r(ww - 412, 4, 68, 26);
             ui_line_rect(ex, UI_GOLD);
             ui_draw_text_c(ex, "export", ui_hover(ex) ? UI_PALE : UI_GOLD);
-            if (ui_hover(ex)) ui_tip_at(ex.x, ex.y + 30, "Build a cart you can play");
-            if (ui_click(ex)) {
+            if (ui_hover(ex)) ui_tip_at(ex.x, ex.y + 30, "Build a cart: a .mbc beside your project, ready for the emulator");
+            ui_line_rect(pl, UI_GOLD);
+            ui_draw_text_c(pl, "> play", ui_hover(pl) ? UI_PALE : UI_GOLD);
+            if (ui_hover(pl)) ui_tip_at(pl.x, pl.y + 30, "Build it and open it in the emulator next door");
+            if (ui_click(ex) || ui_click(pl)) {
+                int want_play = ui_click(pl);
                 ui_table *tabs[NDATA];
                 for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
-                char dir[600], rep[2048];
-                snprintf(dir, sizeof dir, "%.*s-cart", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
-                int ok = apollo_export(dir, tabs, tbl_sel(&GAME), rep, sizeof rep);
-                for (char *c = rep; *c; c++) if (*c == '\n') *c = ' ';
-                snprintf(status, sizeof status, "%s%.700s", ok ? "" : "CANNOT EXPORT: ", rep);
+                char where[600] = "", why[800] = "";
+                if (!export_and_pack(proj, tabs, tbl_sel(&GAME), where, sizeof where, why, sizeof why))
+                    snprintf(status, sizeof status, "CANNOT EXPORT: %.700s", why);
+                else if (!want_play)
+                    snprintf(status, sizeof status, "Built %s - open it with the emulator, or press play", where);
+                else if (!launch_emulator(where, why, sizeof why))
+                    snprintf(status, sizeof status, "Built %s, but %.400s", where, why);
+                else
+                    snprintf(status, sizeof status, "Playing %s", where);
             }
 
             ui_rect sv = ui_r(ww - 196, 4, 68, 26), ld = ui_r(ww - 122, 4, 68, 26);
