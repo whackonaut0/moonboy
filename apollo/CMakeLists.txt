@@ -15,7 +15,7 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
-add_library(apollo_ui STATIC ui.c schema.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c sound.c theme.c icon_tabs.c export.c engine2_data.c stbwrite.c)
+add_library(apollo_ui STATIC ui.c schema.c sfxshape.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c sound.c theme.c icon_tabs.c export.c engine2_data.c stbwrite.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)
 target_link_libraries(apollo_ui PUBLIC mb_host SDL2::SDL2)
@@ -61,6 +61,7 @@ endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_widgets_respond COMMAND ui_test)
+  add_test(NAME apollo_sfx_shapes COMMAND apollo2 --check-shapes)
   add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_sound_audible COMMAND apollo2 --check-sound)
   if(TARGET moonboy-emu)

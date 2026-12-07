@@ -8,6 +8,7 @@
  * burning or an infection that turns you; a projectile is a bullet or an arrow or a thrown rock. The test
  * this file has to pass is whether the same console could make one game nine different ways. */
 #include "gamedata.h"
+#include "sfxshape.h"
 #include "sound.h"
 #include <stddef.h>
 
@@ -501,11 +502,33 @@ static const char *const LIGHTS[]  = { "None", "A little", "A lot" };
 
 static const ui_field SOUND_F[] = {
  { "name", "Name", F_TEXT, F(sound_t, name), 0,0,0, NULL,0, NULL, "What you will call it elsewhere in the editor.", 0 },
- { "inst", "Instrument", F_ENUM, N(sound_t, inst), 0,127,1, APOLLO_INST,0, NULL, "From the console's built-in bank. Every sound is an instrument playing notes.", 0 },
+
+ { "", "SHAPE", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "shape", "Drive it with sliders", F_BOOL, N(sound_t, shape), 0,1,1, NULL,0, NULL, "On: everything below writes the notes for you. Off: the notes at the bottom are yours to place by hand.", 0 },
+ { "family", "Starting point", F_ENUM, N(sound_t, family), 0,0,0, SFX_FAMILY,0, NULL, "A whole sound to begin from. Pick one, then push the sliders around.", 0, "shape", 2 },
+ { "inst", "Instrument", F_ENUM, N(sound_t, inst), 0,127,1, APOLLO_INST,0, NULL, "From the console's built-in bank. Every sound is an instrument playing notes, so this is most of its character.", 0 },
+ { "note", "Starting note", F_INT, N(sound_t, note), 0,63,1, NULL,0, NULL, "0 is C1, 63 is D#6 - the console's whole range.", 0, "shape", 2 },
+ { "len", "Steps long", F_INT, N(sound_t, len), 1,32,1, NULL,0, NULL, "How many notes it lasts. 2 is a tick, 20 is a whoosh.", 0, "shape", 2 },
+ { "slide", "Slide", F_INT, N(sound_t, slide), -36,36,1, NULL,0, NULL, "Semitones travelled from the first note to the last. Negative falls. This one slider is most of what makes a laser a laser.", 0, "shape", 2 },
+ { "curve", "Slide shape", F_ENUM, N(sound_t, curve), 0,0,0, SFX_CURVE,0, NULL, "Whether the slide moves evenly or rushes one end.", 0, "shape", 2 },
+ { "arp", "Arpeggio", F_ENUM, N(sound_t, arp), 0,0,0, SFX_ARP,0, NULL, "A jump added on top, repeating. Coins and powerups live here.", 0, "shape", 2 },
+ { "arp_every", "Jump every", F_INT, N(sound_t, arp_every), 1,8,1, NULL,0, NULL, "Steps between arpeggio jumps.", 0, "arp", 0x1FE },
+ { "vib", "Wobble depth", F_INT, N(sound_t, vib), 0,12,1, NULL,0, NULL, "Semitones either side of the line. 0 is none, 5 is an alarm.", 0, "shape", 2 },
+ { "vib_rate", "Wobble every", F_INT, N(sound_t, vib_rate), 1,16,1, NULL,0, NULL, "Steps per wobble. Smaller is faster.", 0, "vib", 0x1FFE },
+ { "attack", "Fade in", F_INT, N(sound_t, attack), 0,16,1, NULL,0, NULL, "Steps spent rising to full volume. 0 starts loud.", 0, "shape", 2 },
+ { "release", "Fade out", F_INT, N(sound_t, release), 0,32,1, NULL,0, NULL, "Steps spent falling away to silence.", 0, "shape", 2 },
+ { "level", "Loudest", F_INT, N(sound_t, level), 1,15,1, NULL,0, NULL, "Its peak volume, 1 to 15.", 0, "shape", 2 },
+ { "scatter", "Scatter", F_INT, N(sound_t, scatter), 0,12,1, NULL,0, NULL, "Random semitones either side of every note. This is what makes explosions and static.", 0, "shape", 2 },
+ { "scale", "Keep to", F_ENUM, N(sound_t, scale), 0,0,0, SFX_SCALE,0, NULL, "Snaps every note to a scale, so a scattered or randomised sound still sounds like music instead of noise.", 0, "shape", 2 },
+ { "seed", "Roll", F_INT, N(sound_t, seed), 0,32767,1, NULL,0, NULL, "Which scatter you happened to get. Change it for a different one of the same shape.", 0, "scatter", 0x1FFE },
+
+ { "", "TIMING", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "speed", "Ticks a step", F_INT, N(sound_t, speed), 1,255,1, NULL,0, NULL, "One tick is about 8.3ms. 6 is brisk, 20 is slow.", 0 },
  { "loop_a", "Loop from step", F_INT, N(sound_t, loop_a), 0,31,1, NULL,0, NULL, "Used while the sound is held. Leave both at 0 for no loop.", 0 },
  { "loop_b", "Loop to step", F_INT, N(sound_t, loop_b), 0,32,1, NULL,0, NULL, NULL, 0 },
- { "steps", "Steps", F_TEXT, F(sound_t, steps), 0,0,0, NULL,0, NULL, "The console's own notation: C4:12 E4 G4:15:slide - . The grid below writes this for you.", 0 },
+
+ { "", "THE NOTES THEMSELVES", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "steps", "Steps", F_NOTE, F(sound_t, steps), 0,0,0, NULL,0, NULL, "The console's own notation: C4:12 E4 G4:15 - . The sliders write this for you; to write it yourself, turn the shape off first or it will be overwritten.", 5 },
 };
 const ui_schema SOUND_S = { "sound", "SOUNDS", "sound", sizeof(sound_t),
     offsetof(sound_t, name), sizeof(((sound_t *)0)->name), SOUND_F, (int)(sizeof SOUND_F / sizeof *SOUND_F), 64 };

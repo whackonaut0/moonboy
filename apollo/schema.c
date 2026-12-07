@@ -253,9 +253,13 @@ int ui_form(const ui_schema *s, void *rec)
         case F_SLIDER: changed |= ui_slider(f->label, (float *)p, f->lo, f->hi); break;
         case F_BOOL:   changed |= ui_checkbox(f->label, (int *)p); break;
         case F_ENUM: {
-            /* nopts 0 means the list is filled in at startup - the console's instrument bank */
+            /* nopts 0 means "the list knows how long it is": the instrument bank is filled in at
+               startup and carries its own count, and any other list ends in a NULL. Before this, a
+               0 that was not the instrument bank drew an empty dropdown showing "-" whatever the
+               value was - a quiet way to lose a field, since nothing warns you. */
             int nn = f->nopts;
             if (!nn && f->opts == APOLLO_INST) nn = APOLLO_NINST;
+            else if (!nn && f->opts) { while (f->opts[nn]) nn++; }
             changed |= ui_dropdown(f->label, (int *)p, f->opts, nn);
             break;
         }

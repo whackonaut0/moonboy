@@ -6,6 +6,33 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.7.0 - 2026-12-07
+
+**Added — the sound effects editor**
+- A sound effect is one instrument playing up to 32 notes. You could always type those notes, and you
+  still can, but nobody finds a laser they like by reasoning about semitones. So the SOUNDS tab now
+  has sliders that write the notes for you: starting note, how long, **slide** (how far the pitch
+  travels - this one slider is most of what makes a laser a laser), **arpeggio**, **wobble**,
+  **fade in / fade out / loudest**, and **scatter** for explosions and static.
+- **Keep to** snaps every note to a scale, so a scattered or randomised sound still sounds like music
+  rather than noise. That is what makes Randomize usable instead of a novelty.
+- **Randomize** rolls a whole new sound and **Mutate** nudges the one you have, so you can walk
+  towards what you are after. Both play it immediately.
+- Twelve starting points as one click each: Blip, Coin, Jump, Laser, Hurt, Explosion, Powerup,
+  Footstep, Pickup, Alarm, Sweep, Thud. You are never looking at zeros.
+- Turn the shape off and the notes are yours to place by hand; nothing overwrites them. A new project
+  now seeds one sound of each kind so both ways of working are visible.
+- `--check-shapes` compiles and renders every starting point, 300 random rolls and 200 mutations in a
+  row through the console's own mixer, and fails if any is silent or will not compile. It caught a
+  real one on its first run: randomising the length of a looping family left the loop pointing past
+  the last note, and the console refused the whole sound.
+
+**Fixed**
+- A dropdown whose option list was not the instrument bank drew as empty, showing "-" whatever its
+  value was. Four of the new fields hit it at once. A list that ends in NULL now counts itself.
+- The include guard in gamedata.h closed a third of the way down the file, leaving everything below
+  it unprotected. Nothing had included that header twice, so it had never shown.
+
 ## 0.6.0 - 2026-12-07
 
 **Added**

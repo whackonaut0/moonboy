@@ -125,8 +125,6 @@ typedef struct {
 
 extern const ui_schema ENEMY_S, WEAPON_S, ITEM_S, NPC_S, QUEST_S, RECIPE_S, CROP_S, FACTION_S, MOUNT_S;
 
-#endif
-
 /* The rules of the whole game, rather than of one thing in it. One of these per project. */
 typedef struct {
     char title[NM];
@@ -159,7 +157,13 @@ extern const ui_schema GAMEPLAY_S;
 typedef struct {
     char name[NM];
     int  inst, speed, loop_a, loop_b;
-    char steps[224];
+    char steps[320];
+    /* The shape. These sliders WRITE the steps above; the console never sees them and the cart never
+     * carries them. They are kept with the project so a sound stays something you can push around,
+     * instead of a wall of notes you can only retype. Turn shape off and the steps are yours to
+     * hand-place - that is what a sound imported from someone else's cart looks like. */
+    int  shape, family, note, len, slide, curve, arp, arp_every;
+    int  vib, vib_rate, attack, release, level, scatter, seed, scale;
 } sound_t;
 
 /* Something that flies: a bullet, an arrow, a fireball, a thrown rock, a spell. */
@@ -266,3 +270,7 @@ typedef struct {
 } trigger_t;
 
 extern const ui_schema PATTERN_S, ACTION_S, TRIGGER_S;
+
+#endif   /* APOLLO_GAMEDATA_H - this closes the include guard, which used to close halfway up the file
+            and left everything below it unprotected. Nothing had included this header twice, so it
+            never showed until something did. */

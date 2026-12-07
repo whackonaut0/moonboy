@@ -9,6 +9,7 @@
  *   apollo2 --selftest      save every table, load it back, check it survived
  */
 #include "gamedata.h"
+#include "sfxshape.h"
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"
@@ -305,10 +306,17 @@ static void seed(void)
       if (k >= 0) { effect_t *g = tbl_at(ef, k);
         snprintf(g->name, sizeof g->name, "Dust Puff");
         g->sprite = SPR_NONE; g->frames = 4; g->spd_frame = 4; g->loops = 1; g->sound = g->applies = -1; } }
+    /* Two sounds to start with, and they are deliberately different kinds. One is driven by the
+       sliders, so the first thing anyone opens shows what the shape controls do; the other is
+       hand-placed, so the other way of working is visible too and does not have to be discovered. */
+    { int k = tbl_add(so);
+      if (k >= 0) { sound_t *g = tbl_at(so, k);
+        sfx_shape_preset(g, SFAM_LASER);
+        snprintf(g->name, sizeof g->name, "Laser"); } }
     { int k = tbl_add(so);
       if (k >= 0) { sound_t *g = tbl_at(so, k);
         snprintf(g->name, sizeof g->name, "Pistol Shot");
-        g->inst = 0; g->speed = 3;
+        g->inst = 0; g->speed = 3; g->shape = 0;
         snprintf(g->steps, sizeof g->steps, "C5:15 G4:10:drop E4:6:drop -"); } }
 
     /* One worked example of a trigger, so the idea is visible rather than described: step on the mat,
@@ -386,6 +394,55 @@ static void build_sound_text(char *sfxout, int scap, char *musout, int mcap)
         if (q->flag == 3) m += snprintf(musout + m, (size_t)(mcap - m), " stop");
         m += snprintf(musout + m, (size_t)(mcap - m), "\n");
     }
+}
+
+/* The shape controls, above the form on the SOUNDS tab.
+ *
+ * Randomize and Mutate are the whole point of the thing: nobody finds a good explosion by reasoning
+ * about semitones, they find it by rolling and then nudging. The starting points are there so the
+ * first roll is never from nothing. */
+static void shape_bar(ui_rect r, sound_t *sd)
+{
+    if (!sd) return;
+    static unsigned roll = 1;
+    ui_rect rb = ui_r(r.x, r.y, 104, 26);
+    ui_rect mb = ui_r(r.x + 110, r.y, 92, 26);
+    ui_line_rect(rb, UI_MINT);
+    ui_draw_text_c(rb, "randomize", ui_hover(rb) ? UI_PALE : UI_MINT);
+    ui_line_rect(mb, sd->shape ? UI_MINT : UI_MINT_DIM);
+    ui_draw_text_c(mb, "mutate", ui_hover(mb) ? UI_PALE : (sd->shape ? UI_MINT : UI_MINT_DIM));
+    if (ui_hover(rb)) ui_tip_at(rb.x, rb.y + rb.h + 4, "A whole new sound: a family at random, then its numbers pushed about.");
+    if (ui_hover(mb)) ui_tip_at(mb.x, mb.y + mb.h + 4, "Nudge what is already here, so you can walk towards the sound you want.");
+    if (ui_click(rb)) { sfx_shape_randomize(sd, ++roll * 2654435761u); sound_play(sd, 0); }
+    if (ui_click(mb) && sd->shape) { sfx_shape_mutate(sd, ++roll * 40503u); sound_play(sd, 0); }
+
+    char d[160]; sfx_shape_describe(sd, d, sizeof d);
+    ui_draw_text(r.x + 210, r.y + 8, d, UI_MINT_DIM);
+
+    /* the starting points, as chips below - wrapped, because dropping the last one off the end of the
+       row is how a window gets narrower and a feature quietly disappears */
+    int x = r.x, y = r.y + 30;
+    for (int i = 1; SFX_FAMILY[i]; i++) {
+        int w = ui_text_w(SFX_FAMILY[i]) + 16;
+        if (x > r.x && x + w > r.x + r.w) { x = r.x; y += 26; }
+        ui_rect c = ui_r(x, y, w, 22);
+        int on = sd->shape && sd->family == i;
+        ui_line_rect(c, on ? UI_MINT : UI_MINT_DIM);
+        ui_draw_text_c(c, SFX_FAMILY[i], on || ui_hover(c) ? UI_PALE : UI_MINT_DIM);
+        if (ui_click(c)) { sfx_shape_preset(sd, i); sound_play(sd, 0); }
+        x += w + 5;
+    }
+}
+
+/* Has any slider moved since the last frame? Cheaper and far less error-prone than hooking every
+ * widget, and it means a shape written by undo or by a load is re-rendered too. */
+static unsigned shape_sig(const sound_t *s)
+{
+    const int v[] = { s->shape, s->family, s->note, s->len, s->slide, s->curve, s->arp, s->arp_every,
+                      s->vib, s->vib_rate, s->attack, s->release, s->level, s->scatter, s->seed, s->scale };
+    unsigned h = 2166136261u;
+    for (size_t i = 0; i < sizeof v / sizeof v[0]; i++) { h ^= (unsigned)v[i]; h *= 16777619u; }
+    return h;
 }
 
 /* A bar above the form on the SOUNDS and MUSIC tabs: hear it without leaving the field you are editing. */
@@ -524,6 +581,72 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
 }
 
 /* ------------------------------------------------------------------ self test */
+
+/* Every shape the sliders can reach must make a sound the console will actually play.
+ *
+ * This is the test that matters for this feature. A screenshot of the sliders proves they are drawn;
+ * it says nothing about whether rolling the dice gives a sound, silence, or notation the compiler
+ * rejects. So every starting point, three hundred random rolls and a long chain of mutations are each
+ * compiled and rendered through the console's own mixer, then checked for being audible. */
+static int check_shapes(void)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    int bad = 0, quiet = 0;
+    sound_t s;
+
+    for (int f = SFAM_BLIP; f < SFAM_N; f++) {
+        memset(&s, 0, sizeof s); s.seed = 1;
+        sfx_shape_preset(&s, f);
+        if (!s.steps[0]) { printf("  FAIL %-10s wrote no steps\n", SFX_FAMILY[f]); bad++; continue; }
+        int peak = 0, loud = 0, total = 0;
+        if (!sound_render_test(&s, &peak, &loud, &total)) {
+            printf("  FAIL %-10s the console would not play it\n", SFX_FAMILY[f]); bad++; continue;
+        }
+        if (peak < 200) { printf("  FAIL %-10s is silent (peak %d)\n", SFX_FAMILY[f], peak); bad++; continue; }
+        printf("  ok   %-10s peak %5d, %d of %d samples sounding\n", SFX_FAMILY[f], peak, loud, total);
+    }
+
+    for (int i = 0; i < 300; i++) {
+        memset(&s, 0, sizeof s);
+        sfx_shape_randomize(&s, (unsigned)i * 2654435761u + 7u);
+        int peak = 0, loud = 0, total = 0;
+        if (!sound_render_test(&s, &peak, &loud, &total)) {
+            printf("  FAIL roll %d (%s) will not compile: %s\n", i, SFX_FAMILY[s.family], s.steps);
+            if (++bad > 6) break;
+            continue;
+        }
+        if (peak < 200) { quiet++; if (quiet < 4) printf("  FAIL roll %d (%s) is silent\n", i, SFX_FAMILY[s.family]); }
+    }
+    if (quiet) { printf("  FAIL %d of 300 random rolls were silent\n", quiet); bad++; }
+    else printf("  ok   300 random rolls all compiled and all made a sound\n");
+
+    memset(&s, 0, sizeof s);
+    sfx_shape_preset(&s, SFAM_LASER);
+    int mut_ok = 1;
+    for (int i = 0; i < 200; i++) {
+        sfx_shape_mutate(&s, (unsigned)i * 40503u + 11u);
+        int peak = 0, loud = 0, total = 0;
+        if (!sound_render_test(&s, &peak, &loud, &total) || peak < 200) {
+            printf("  FAIL mutation %d left it unplayable or silent: %s\n", i, s.steps);
+            bad++; mut_ok = 0; break;
+        }
+    }
+    if (mut_ok) printf("  ok   200 mutations in a row stayed playable\n");
+
+    /* with the shape switched off it must not touch what the user typed */
+    memset(&s, 0, sizeof s);
+    sfx_shape_preset(&s, SFAM_COIN);
+    s.shape = 0;
+    snprintf(s.steps, sizeof s.steps, "C4:12 E4:12 G4:12");
+    s.note = 9; s.slide = 20;
+    sfx_shape_write(&s);
+    if (strcmp(s.steps, "C4:12 E4:12 G4:12") != 0) {
+        printf("  FAIL the shape overwrote hand-placed steps while switched off\n"); bad++;
+    } else printf("  ok   hand-placed steps are left alone when the shape is off\n");
+
+    printf(bad ? "%d problem(s) with the shapes\n" : "ok   every shape the sliders can reach makes a sound\n", bad);
+    return bad ? 1 : 0;
+}
 
 static int selftest(void)
 {
@@ -743,6 +866,23 @@ int main(int argc, char **argv)
     int paint_demo = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--selftest")) return selftest();
+        if (!strcmp(argv[i], "--check-shapes")) return check_shapes();
+        if (!strcmp(argv[i], "--shape-sfx") && i + 1 < argc) {
+            /* every starting point as the console's own sfx.txt, so they can be packed and heard */
+            FILE *f = fopen(argv[i + 1], "wb");
+            if (!f) { fprintf(stderr, "cannot write %s\n", argv[i + 1]); return 1; }
+            fprintf(f, "; Apollo's starting points, written by the shape sliders\n");
+            for (int k = SFAM_BLIP; k < SFAM_N; k++) {
+                sound_t sd; memset(&sd, 0, sizeof sd); sd.seed = 1;
+                sfx_shape_preset(&sd, k);
+                fprintf(f, "\nsfx %d inst=%d speed=%d", k - 1, sd.inst, sd.speed);
+                if (sd.loop_b > sd.loop_a) fprintf(f, " loop=%d-%d", sd.loop_a, sd.loop_b);
+                fprintf(f, "\n; %s\n%s\n", SFX_FAMILY[k], sd.steps);
+            }
+            fclose(f);
+            printf("wrote %s with %d sounds\n", argv[i + 1], SFAM_N - 1);
+            return 0;
+        }
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
         else if (!strcmp(argv[i], "--check-sound")) return check_sound();
@@ -1009,12 +1149,18 @@ int main(int argc, char **argv)
                 if (cur == 14 || cur == 15) {
                     ui_row1(26);
                     transport_bar(ui_next(), cur == 15);
+                    int eat = 56;
+                    if (cur == 14) {
+                        ui_row1(84);
+                        shape_bar(ui_next(), (sound_t *)tbl_sel(&T[d].t));
+                        eat += 88;
+                    }
                     ui_row1(20);
                     ui_label_dim(cur == 15
                         ? "Four sounds play at once, one per lane. The song is the patterns in order."
-                        : "An instrument from the console's bank, playing notes. Notation: C4:12 E4 G4:15:slide -");
+                        : "One instrument of the console's bank, playing notes. Move a slider and the steps below rewrite themselves.");
                     in = ui_panel_rect();
-                    in.h -= 56; in.y += 56;
+                    in.h -= eat; in.y += eat;
                 }
                 if (!T[d].t.n) {
                     ui_row1(26);
@@ -1023,6 +1169,16 @@ int main(int argc, char **argv)
                     ui_scroll_begin("form", in.h);
                     ui_form(T[d].s, tbl_sel(&T[d].t));
                     ui_scroll_end();
+                    if (cur == 14) {
+                        /* a slider moved, so the steps are stale: rewrite them before anything reads them */
+                        sound_t *sd = (sound_t *)tbl_sel(&T[d].t);
+                        static unsigned was; static const void *who;
+                        if (sd) {
+                            unsigned sig = shape_sig(sd);
+                            if (sd->shape && (sig != was || who != sd)) sfx_shape_write(sd);
+                            was = sig; who = sd;
+                        }
+                    }
                 }
             }
             ui_panel_end();
