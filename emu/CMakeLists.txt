@@ -9,7 +9,7 @@ if(NOT TARGET SDL2::SDL2)
   endif()
 endif()
 
-add_executable(moonboy-emu main.c)
+add_executable(moonboy-emu main.c dpad_data.c)
 if(MB_SANITIZE AND NOT MSVC)
   target_compile_options(moonboy-emu PRIVATE -fsanitize=address,undefined)
 endif()

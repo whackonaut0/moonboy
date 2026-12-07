@@ -6,6 +6,23 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.8.0 - 2026-12-07
+
+**Changed — the phone views, after using them**
+- **The d-pad is the director's own art.** It was four thin capsules; it is now four fat buttons,
+  drawn from `assets/dpad.png` with a pressed frame per direction. Nearest-neighbour, so pixel art
+  stays pixel art at any size.
+- **Full screen now means the biggest picture, not a smaller one.** Two separate mistakes made it
+  shrink. The two view buttons reserved a strip at the bottom of the shell, squeezing the device to
+  make room for them; they float over the lower bezel instead. And the pad view fitted the picture
+  into whatever was left above its controls, so FULL SCREEN + PAD could show a smaller Moonboy than
+  the shell did - the controls float over the picture now, the way a phone does it.
+- **The back button goes home.** In a fullscreen view it brings the shell back and goes to the home
+  screen in one press, so the clean view - which draws nothing to aim at - can always be left without
+  knowing where the invisible buttons are. X + Y + START still works.
+- `--check-views` now holds full screen to being at least as large as the shell showed it, which is
+  the rule that was broken, and checks that the two buttons never cover the device's screen.
+
 ## 0.7.1 - 2026-12-07
 
 **Fixed**

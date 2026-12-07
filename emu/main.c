@@ -268,7 +268,8 @@ static int fit_chars(const char *s, int maxw)
  * active area of 57.6 x 43.2, LED window 58.6 x 4.0 with four LEDs on a 14 mm pitch, speaker bottom right,
  * printed logo bottom left. The console has nine buttons and no MENU button: START held for 3 s is what
  * closes a cart and returns to the home screen. */
-#include "shell_layout.h"      /* GENERATED from tools/shell_dims.py: the shell in millimetres */
+#include "shell_layout.h"
+#include "dpad_data.h"      /* GENERATED from tools/gen_dpad.py: the d-pad art */
 
 typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origin in px, whole-pixel scale or 0 */
 
@@ -282,7 +283,10 @@ typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origi
  * that learned the handheld finds the same buttons in the same places, and so the two cannot drift. */
 typedef enum { VIEW_SHELL = 0, VIEW_CLEAN, VIEW_PAD } viewmode_t;
 
-static float     g_bar_h;        /* px kept clear at the bottom of the shell view for its two buttons */
+/* The two view buttons are drawn OVER the bottom of the window rather than in a strip reserved below
+ * it. Reserving a strip shrank the device to make room for them, which is the opposite of what a
+ * button marked FULL SCREEN should do to the picture. Kept at 0. */
+static float     g_bar_h;
 static SDL_FRect g_game_rect;    /* where the game goes when the shell is not drawn; w <= 0 means work it out */
 
 static view_t compute_view(int w, int h)
@@ -399,13 +403,6 @@ static void pad_btn(const pad_t *p, int b, float *x, float *y)
     *x = p->bx + (BTN_P[b][0] - BTN_MID_X) * p->k;
     *y = p->by - (BTN_P[b][1] - BTN_MID_Y) * p->k;
 }
-/* the highest thing the pad draws, so the picture can sit clear of it */
-static float pad_top(const pad_t *p)
-{
-    float t = p->dy - DPAD_ARM * p->k;
-    for (int b = 0; b < 4; b++) { float x, y; pad_btn(p, b, &x, &y); t = fminf(t, y - BTN_R * p->k); }
-    return fminf(t, p->sy - START_SHH(p->k));
-}
 
 static uint32_t pad_mask(const pad_t *p)
 {
@@ -438,46 +435,15 @@ static void game_rect_set(viewmode_t mode, int w, int h)
 {
     g_game_rect.w = 0;
     if (mode == VIEW_SHELL) return;
+    /* Both fullscreen views give the picture the whole window. The pad view used to fit it into
+     * whatever room was left above the controls, which made FULL SCREEN + PAD show a SMALLER Moonboy
+     * than the shell did - the opposite of what the button says. The controls float over the picture
+     * instead, the way a phone does it. */
     float aw = (float)SW(), ah = (float)SH();
-    if (mode != VIEW_PAD) {                                    /* the clean view: the whole window */
-        float k = fminf(w / aw, h / ah);
-        g_game_rect.w = aw * k; g_game_rect.h = ah * k;
-        g_game_rect.x = ((float)w - g_game_rect.w) / 2;
-        g_game_rect.y = ((float)h - g_game_rect.h) / 2;
-        return;
-    }
-    /* The pad leaves two different holes to put the picture in, and which one is bigger depends
-     * entirely on the shape of the window: above the controls on a tall phone, between them on a
-     * wide one. Both are worked out and the roomier one wins, rather than guessing from w > h. */
-    pad_t pl = pad_layout(w, h);
-    float gap = fminf((float)w, (float)h) * 0.02f;
-    float bleft = 1e9f;
-    for (int b = 0; b < 4; b++) { float bx, by; pad_btn(&pl, b, &bx, &by); bleft = fminf(bleft, bx - BTN_R * pl.k); }
-
-    SDL_FRect best = { 0, 0, 0, 0 };
-    /* above the controls, across the whole width */
-    float ah1 = pad_top(&pl) - gap;
-    if (ah1 > h * 0.25f) {
-        float k = fminf(w / aw, ah1 / ah);
-        SDL_FRect c = { 0, 0, aw * k, ah * k };
-        c.x = ((float)w - c.w) / 2; c.y = (ah1 - c.h) * 0.38f;
-        if (c.w * c.h > best.w * best.h) best = c;
-    }
-    /* between the two clusters, down to whatever START leaves */
-    float l = pl.dx + DPAD_ARM * pl.k + gap, rgt = bleft - gap;
-    float bot = fminf((float)h, pl.sy - START_SHH(pl.k) - gap);
-    if (rgt - l > w * 0.25f && bot > h * 0.25f) {
-        float k = fminf((rgt - l) / aw, bot / ah);
-        SDL_FRect c = { 0, 0, aw * k, ah * k };
-        c.x = l + ((rgt - l) - c.w) / 2; c.y = (bot - c.h) / 2;
-        if (c.w * c.h > best.w * best.h) best = c;
-    }
-    if (best.w <= 0) {                                         /* no room either way: float the pad over it */
-        float k = fminf(w / aw, h / ah);
-        best.w = aw * k; best.h = ah * k;
-        best.x = ((float)w - best.w) / 2; best.y = ((float)h - best.h) / 2;
-    }
-    g_game_rect = best;
+    float k = fminf(w / aw, h / ah);
+    g_game_rect.w = aw * k; g_game_rect.h = ah * k;
+    g_game_rect.x = ((float)w - g_game_rect.w) / 2;
+    g_game_rect.y = ((float)h - g_game_rect.h) / 2;
 }
 
 static uint32_t touch_mask(const view_t *v, int *menu_hit)
@@ -596,6 +562,8 @@ static int check_screen_sizes(void)
     return bad ? 1 : 0;
 }
 
+static SDL_FRect screen_rect(int w, int h, int show_device);   /* defined below; the checks need it */
+
 static int check_views(void)
 {
     struct { const char *name; int w, h; } WIN[] = {
@@ -610,14 +578,22 @@ static int check_views(void)
         int w = WIN[i].w, h = WIN[i].h;
 
         /* 1. the shell must never sit on top of its own buttons */
-        g_bar_h = bar_height(h);
+        g_bar_h = 0;
         view_t v = compute_view(w, h);
         SDL_FRect q[2]; bar_rects(w, h, &q[0], &q[1]);
-        float shell_bottom = PY(&v, 0);
-        if (shell_bottom > q[0].y) {
-            printf("  FAIL %-16s the device covers its buttons by %.0f px\n", WIN[i].name, shell_bottom - q[0].y);
-            bad++;
+        /* The buttons float over the device's lower bezel on purpose - reserving a strip for them
+           shrank the device, which is the opposite of what a FULL SCREEN button should do. What they
+           must never cover is the screen itself. */
+        SDL_FRect sc = screen_rect(w, h, 1);
+        for (int j = 0; j < 2; j++) {
+            float ox = fminf(q[j].x + q[j].w, sc.x + sc.w) - fmaxf(q[j].x, sc.x);
+            float oy = fminf(q[j].y + q[j].h, sc.y + sc.h) - fmaxf(q[j].y, sc.y);
+            if (ox > 0 && oy > 0) {
+                printf("  FAIL %-16s button %d covers the screen (%.0f x %.0f px)\n", WIN[i].name, j, ox, oy);
+                bad++;
+            }
         }
+        (void)v;
         /* 2. both buttons must be on the window, and big enough to hit */
         for (int j = 0; j < 2; j++) {
             if (q[j].x < 0 || q[j].x + q[j].w > w || q[j].y < 0 || q[j].y + q[j].h > h) {
@@ -675,20 +651,26 @@ static int check_views(void)
                 if (qx > 0 && qy > 0) { printf("  FAIL %-16s START overlaps %s\n", WIN[i].name, BTN_LABEL[b]); bad++; }
             }
         }
-        /* 4. the picture must have a size, and no control may sit on it. The old rule here - that the
-              picture must stay above the pad - was wrong once the picture learned to use the gap
-              BETWEEN the clusters on a wide window, which is below the top of the pad and perfectly
-              fine. What actually matters is only that nothing is drawn over it. */
-        game_rect_set(VIEW_PAD, w, h);
-        if (g_game_rect.w <= 0 || g_game_rect.h <= 0) {
-            printf("  FAIL %-16s the picture has no size in the pad view\n", WIN[i].name); bad++;
+        /* 4. a fullscreen view must give the LARGEST picture that fits the window. This is the rule
+              that broke: the pad view used to fit the picture above its controls, so pressing a
+              button marked FULL SCREEN made the Moonboy smaller than the shell had shown it. */
+        for (int m = VIEW_CLEAN; m <= VIEW_PAD; m++) {
+            game_rect_set((viewmode_t)m, w, h);
+            float want = fminf(w / (float)SW(), h / (float)SH());
+            if (g_game_rect.w < SW() * want - 1 || g_game_rect.h < SH() * want - 1) {
+                printf("  FAIL %-16s %s shows %.0fx%.0f when %.0fx%.0f would fit\n", WIN[i].name,
+                       m == VIEW_CLEAN ? "full screen" : "full screen + pad",
+                       g_game_rect.w, g_game_rect.h, SW() * want, SH() * want);
+                bad++;
+            }
         }
-        /* no control may sit on the picture: START did, in landscape, straight across the logo */
-        for (int c = 0; c < 6; c++) {
-            float ox = fminf(C[c].x + C[c].r, g_game_rect.x + g_game_rect.w) - fmaxf(C[c].x - C[c].r, g_game_rect.x);
-            float oy = fminf(C[c].y + C[c].r, g_game_rect.y + g_game_rect.h) - fmaxf(C[c].y - C[c].r, g_game_rect.y);
-            if (ox > 0 && oy > 0) {
-                printf("  FAIL %-16s %s sits on the picture (%.0f x %.0f px)\n", WIN[i].name, C[c].n, ox, oy); bad++;
+        {   /* and it must be at least as big as the shell showed it, or the button is a downgrade */
+            SDL_FRect sh = screen_rect(w, h, 1);
+            game_rect_set(VIEW_CLEAN, w, h);
+            if (g_game_rect.w < sh.w) {
+                printf("  FAIL %-16s full screen (%.0f px wide) is smaller than the shell (%.0f px)\n",
+                       WIN[i].name, g_game_rect.w, sh.w);
+                bad++;
             }
         }
         g_bar_h = 0; g_game_rect.w = 0;
@@ -973,21 +955,58 @@ static void shell_logo_draw(SDL_Renderer *r, const view_t *v, float cx, float cy
 
 /* The pad drawn over a fullscreen game. It lives next to the device drawing and reads the same
  * millimetres, so the overlay and the handheld cannot drift apart. */
+/* The director's d-pad art, as one texture with its two frames. Drawn rather than built out of
+ * capsules, because capsules gave four thin arms and a real d-pad is four fat buttons. */
+static SDL_Texture *dpad_tex(SDL_Renderer *r)
+{
+    static SDL_Texture *t; static SDL_Renderer *own;
+    if (t && own != r) { SDL_DestroyTexture(t); t = NULL; }
+    if (t) return t;
+    own = r;
+    uint32_t *px = malloc((size_t)DPAD_W * DPAD_H * 4);
+    if (!px) return NULL;
+    for (int i = 0; i < DPAD_W * DPAD_H; i++) {
+        const unsigned char *c = DPAD_PAL[DPAD_PX[i]];
+        px[i] = (uint32_t)c[3] << 24 | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+    }
+    t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, DPAD_W, DPAD_H);
+    if (t) {
+        SDL_UpdateTexture(t, NULL, px, DPAD_W * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);   /* pixel art stays pixel art */
+    }
+    free(px);
+    return t;
+}
+
 static void draw_pad(SDL_Renderer *r, const pad_t *p, uint32_t held)
 {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    float arm = DPAD_ARM * p->k, rad = DPAD_WDT * p->k / 2;
-    set_col(r, 8, 10, 14, 150);
-    pill(r, p->dx - arm, p->dy, p->dx + arm, p->dy, rad);
-    pill(r, p->dx, p->dy - arm, p->dx, p->dy + arm, rad);
-    /* the side being held lights up, so a thumb can see what it is actually on */
-    const int DIR[4] = { MB_LEFT, MB_RIGHT, MB_UP, MB_DOWN };
-    const float DX[4] = { -1, 1, 0, 0 }, DY[4] = { 0, 0, -1, 1 };
-    for (int d = 0; d < 4; d++) {
-        if (!(held & (1u << DIR[d]))) continue;
-        set_col(r, 126, 232, 186, 200);
-        pill(r, p->dx + DX[d] * arm * 0.42f, p->dy + DY[d] * arm * 0.42f,
-                p->dx + DX[d] * arm,         p->dy + DY[d] * arm, rad);
+    float arm = DPAD_ARM * p->k;
+    {
+        /* The art is a 3x3 grid of cells with the four buttons on the cross. The idle frame is drawn
+         * whole, then any held direction is redrawn from the pressed frame one cell at a time. */
+        SDL_Texture *dt = dpad_tex(r);
+        float side = arm * 2.2f;
+        SDL_FRect dst = { p->dx - side / 2, p->dy - side / 2, side, side };
+        if (dt) {
+            SDL_Rect src = { 0, 0, DPAD_H, DPAD_H };
+            SDL_RenderCopyF(r, dt, &src, &dst);
+            const int DIR[4] = { MB_UP, MB_LEFT, MB_RIGHT, MB_DOWN };
+            const int CX[4]  = { 1, 0, 2, 1 }, CY[4] = { 0, 1, 1, 2 };
+            float cell = side / 3.0f;
+            for (int d = 0; d < 4; d++) {
+                if (!(held & (1u << DIR[d]))) continue;
+                SDL_Rect s2 = { DPAD_H + CX[d] * DPAD_CELL, CY[d] * DPAD_CELL, DPAD_CELL, DPAD_CELL };
+                SDL_FRect d2 = { dst.x + CX[d] * cell, dst.y + CY[d] * cell, cell, cell };
+                SDL_RenderCopyF(r, dt, &s2, &d2);
+            }
+        } else {                                            /* no texture: a plain cross is better than nothing */
+            float rad = DPAD_WDT * p->k / 2;
+            set_col(r, 8, 10, 14, 150);
+            pill(r, p->dx - arm, p->dy, p->dx + arm, p->dy, rad);
+            pill(r, p->dx, p->dy - arm, p->dx, p->dy + arm, rad);
+        }
     }
     for (int b = 0; b < 4; b++) {
         float bx, by; pad_btn(p, b, &bx, &by);
@@ -1262,7 +1281,6 @@ static void write_view_png(const char *path, viewmode_t mode, int w, int h)
     SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SW(), SH());
     fill_frame();
     SDL_UpdateTexture(tex, NULL, g_argb, SW() * 4);
-    g_bar_h = (mode == VIEW_SHELL) ? bar_height(h) : 0;
     game_rect_set(mode, w, h);
     /* a few buttons shown held, so the lit state is in the picture too */
     uint32_t held = (1u << MB_RIGHT) | (1u << MB_A);
@@ -1526,8 +1544,19 @@ int main(int argc, char **argv)
                 if (k == SDLK_F9) { char p[64]; snprintf(p, sizeof p, "moonboy-%03d.png", shot_n++); write_png_scaled(p, 4); printf("saved %s\n", p); }
                 if (k == SDLK_TAB) fast = 1;
                 if (k == SDLK_ESCAPE || k == SDLK_AC_BACK) {
-                    if (g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
-                    else running = 0;                       /* at the home screen (or the plain list), Esc/Back leaves the emulator */
+                    if (mode != VIEW_SHELL) {
+                        /* On a phone this is the back button, and it is the only way out of the clean
+                           view that does not need you to know where invisible buttons are. One press
+                           brings the shell back AND goes home, so it always lands somewhere visible. */
+                        mode = VIEW_SHELL;
+                        SDL_SetWindowFullscreen(win, 0);
+                        memset(g_touch, 0, sizeof g_touch);
+                        g_keys = 0;
+                        mode_lock = SDL_GetTicks() + 500;
+                        if (g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
+                    }
+                    else if (g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
+                    else running = 0;                       /* at the home screen, Esc/Back leaves the emulator */
                 }
                 break; }
             case SDL_CONTROLLERDEVICEADDED: if (!g_ctrl) g_ctrl = SDL_GameControllerOpen(e.cdevice.which); break;
@@ -1545,7 +1574,6 @@ int main(int argc, char **argv)
         if (!running) break;
         int w, h; SDL_GetRendererOutputSize(ren, &w, &h);
         pad_update();
-        g_bar_h = (mode == VIEW_SHELL) ? bar_height(h) : 0;
         game_rect_set(mode, w, h);
         int show_device = (mode == VIEW_SHELL);
         view_t vw = compute_view(w, h);
@@ -1590,7 +1618,7 @@ int main(int argc, char **argv)
             memset(g_touch, 0, sizeof g_touch);
             g_keys = 0; held = 0;
             mode_lock = SDL_GetTicks() + 500;
-            show_device = 1; g_bar_h = bar_height(h); game_rect_set(mode, w, h);
+            show_device = 1; game_rect_set(mode, w, h);
         }
         if (home_hold_update(held, msg, sizeof msg)) held = 0;
         int tx = 0, ty = 0, scr_touch = touch_on_screen(w, h, show_device, &tx, &ty);
