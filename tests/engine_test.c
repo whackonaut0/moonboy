@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>   /* Linux gets this through lua.h and mingw does not, which cost a red build */
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
