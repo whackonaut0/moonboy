@@ -42,7 +42,7 @@ echo "ok   packed"
 
 out=$("$EMU" "$TMP/room.mbc" --headless --frames 120 --save-dir "$TMP/sv" 2>&1 || true)
 
-out=$(printf '%s' "$out" | tr -d '')   # a Windows binary ends its lines with CRLF
+out=$(printf '%s' "$out" | tr -d '\015')   # a Windows binary ends its lines with CRLF
 echo "$out" | grep -q "state=running" || { echo "FAIL: the cart did not run: $out" >&2; exit 1; }
 echo "ok   ran 120 frames"
 
