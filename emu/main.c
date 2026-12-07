@@ -283,6 +283,14 @@ typedef struct { float k, ox, oy; int s; } view_t;     /* px per mm, shell origi
  * that learned the handheld finds the same buttons in the same places, and so the two cannot drift. */
 typedef enum { VIEW_SHELL = 0, VIEW_CLEAN, VIEW_PAD } viewmode_t;
 
+/* The two view buttons and the touch pad are for a phone. A desktop has Alt+Enter and a keyboard, so
+ * on-screen controls there are clutter in front of the picture and nothing else. */
+#ifdef __ANDROID__
+#define TOUCH_UI 1
+#else
+#define TOUCH_UI 0
+#endif
+
 /* The two view buttons are drawn OVER the bottom of the window rather than in a strip reserved below
  * it. Reserving a strip shrank the device to make room for them, which is the opposite of what a
  * button marked FULL SCREEN should do to the picture. Kept at 0. */
@@ -1288,6 +1296,8 @@ static void write_view_png(const char *path, viewmode_t mode, int w, int h)
     uint32_t held = (1u << MB_RIGHT) | (1u << MB_A);
     pad_t pl = pad_layout(w, h);
     render_device(ren, tex, w, h, held, mode == VIEW_SHELL, 0, 0);
+    /* This is the phone-layout preview tool, so it draws the phone controls whatever it is run on -
+       that is the whole point of being able to see them from a desktop. */
     if (mode == VIEW_SHELL) draw_bar(ren, w, h, 0, 0);
     else { if (mode == VIEW_PAD) draw_pad(ren, &pl, held); g_exit_prog = 0.45f; draw_exit_progress(ren, w, h); g_exit_prog = 0; }
     g_bar_h = 0; g_game_rect.w = 0;
@@ -1362,11 +1372,12 @@ static void usage(void)
            "  --home [--carts-dir DIR] [--system-dir DIR] [--battery MV]   start at the home screen (default when no cart is given)\n"
            "  --headless --frames N [--input \"10-20:A+RIGHT;30:START\"] [--touch \"10-20:80,60\"] [--png out.png] [--png-scale 4] [--ui-png out.png] [--wav out.wav] [--save-dir dir]\n"
            "keys: arrows = D-pad, Z=A, X=B, A=X, S=Y, Enter=START, F5=restart/reload, F3=3D on/off, F9=screenshot,\n"
-           "      F2=show/hide the shell, F11=fullscreen, Tab=fast forward, Esc=menu/quit\n"
-           "views: the shell has two buttons under it - FULL SCREEN (the picture alone, nothing drawn over it)\n"
-           "      and FULL SCREEN + PAD (the picture with touch controls). Hold X + Y + START for three\n"
-           "      seconds to come back from either. --check-views checks the layouts, --view-png PREFIX\n"
-           "      --view-size W H draws all three.\n", MB_VERSION_STR);
+           "      F2=show/hide the shell, Tab=fast forward, Esc=menu/quit\n"
+           "      Alt+Enter = fullscreen, Alt+Enter again leaves it.\n"
+           "on a phone, where there is no keyboard: the shell has two buttons under it, FULL SCREEN and\n"
+           "      FULL SCREEN + PAD, and X + Y + START held for three seconds comes back. Those are built\n"
+           "      into the Android app only. --check-views checks their layouts here, and --view-png\n"
+           "      PREFIX --view-size W H draws all three.\n", MB_VERSION_STR);
 }
 
 int main(int argc, char **argv)
@@ -1584,14 +1595,14 @@ int main(int argc, char **argv)
         /* The chord has to be readable even in the clean view, where no control is drawn and so no
          * control is pressed: tm_raw is what the fingers are on, tm is what the cart is told about. */
         int menu_hit = 0;
-        uint32_t tm_raw = show_device ? touch_mask(&vw, &menu_hit) : pad_mask(&pl);
+        uint32_t tm_raw = show_device ? touch_mask(&vw, &menu_hit) : (TOUCH_UI ? pad_mask(&pl) : 0);
         uint32_t tm = (mode == VIEW_CLEAN) ? 0 : tm_raw;
         static int menu_was = 0;
         if (menu_hit && !menu_was && g_have_menu && !g_in_menu && !g_home) go_home(msg, sizeof msg);
         menu_was = menu_hit;
 
         /* the two buttons under the device, on their press rather than while they are held */
-        if (mode == VIEW_SHELL && SDL_GetTicks() >= mode_lock) {
+        if (TOUCH_UI && mode == VIEW_SHELL && SDL_GetTicks() >= mode_lock) {
             SDL_FRect q[2]; bar_rects(w, h, &q[0], &q[1]);
             int hot[2] = { 0, 0 };
             for (int i = 0; i < MAXTOUCH; i++) {
@@ -1615,7 +1626,7 @@ int main(int argc, char **argv)
         } else bar_hot_a = bar_hot_b = 0;
 
         uint32_t held = g_keys | g_pad | tm;
-        if (SDL_GetTicks() >= mode_lock && exit_chord_update(&mode, g_keys | g_pad | tm_raw)) {
+        if (TOUCH_UI && SDL_GetTicks() >= mode_lock && exit_chord_update(&mode, g_keys | g_pad | tm_raw)) {
             SDL_SetWindowFullscreen(win, 0);
             memset(g_touch, 0, sizeof g_touch);
             g_keys = 0; held = 0;
@@ -1662,8 +1673,10 @@ int main(int argc, char **argv)
         }
         SDL_UpdateTexture(tex, NULL, g_argb, SW() * 4);
         render_device(ren, tex, w, h, held, show_device, 0, fps_shown);
-        if (mode == VIEW_SHELL) draw_bar(ren, w, h, bar_hot_a, bar_hot_b);
-        else { if (mode == VIEW_PAD) draw_pad(ren, &pl, held); draw_exit_progress(ren, w, h); }
+        if (TOUCH_UI) {
+            if (mode == VIEW_SHELL) draw_bar(ren, w, h, bar_hot_a, bar_hot_b);
+            else { if (mode == VIEW_PAD) draw_pad(ren, &pl, held); draw_exit_progress(ren, w, h); }
+        }
         SDL_RenderPresent(ren);
         if (SDL_GetTicks() - fps_t0 >= 1000) { fps_shown = frames_in_sec * 1000.0f / (SDL_GetTicks() - fps_t0); frames_in_sec = 0; fps_t0 = SDL_GetTicks(); }
         if (SDL_GetTicks() - last_title > 500) {

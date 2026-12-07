@@ -6,6 +6,15 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.9.1 - 2026-12-07
+
+**Fixed**
+- The desktop build had the phone's on-screen controls in it: two FULL SCREEN buttons under the
+  device and a touch pad over the picture. A desktop has a keyboard, so they were clutter in front
+  of the thing you are looking at and nothing else. They are built into the Android app only now.
+- On Windows and Linux: **Alt+Enter goes fullscreen, Alt+Enter again leaves it.** That is the whole
+  of it. F2 still shows and hides the device around the screen.
+
 ## 0.9.0 - 2026-12-07
 
 **Added — actors can be placed on maps**
