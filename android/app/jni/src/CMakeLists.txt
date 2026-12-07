@@ -17,7 +17,8 @@ add_library(main SHARED
   ${MB_ROOT}/core/mb_cart.c ${MB_ROOT}/core/mb_lua.c
   ${MB_ROOT}/host/mb_pack.c
   ${MB_ROOT}/host/mb_sound.c
-  ${MB_ROOT}/emu/main.c)
+  ${MB_ROOT}/emu/main.c
+  ${MB_ROOT}/emu/dpad_data.c)
 target_include_directories(main PRIVATE ${MB_ROOT}/core ${MB_ROOT}/host ${MB_ROOT}/third_party/lua-5.4.8 ${MB_ROOT}/third_party/stb)
 target_compile_options(main PRIVATE -w)
 find_library(SDL2_LIB SDL2)

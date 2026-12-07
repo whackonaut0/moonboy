@@ -973,7 +973,9 @@ static SDL_Texture *dpad_tex(SDL_Renderer *r)
     if (t) {
         SDL_UpdateTexture(t, NULL, px, DPAD_W * 4);
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+#if SDL_VERSION_ATLEAST(2, 0, 12)
         SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);   /* pixel art stays pixel art */
+#endif
     }
     free(px);
     return t;
