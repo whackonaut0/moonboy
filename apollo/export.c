@@ -236,9 +236,12 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     fputs("-- Written by Apollo. Everything the editor knows; engine in main.lua.\nlocal D = {}\n", f);
 
     /* the tiles' behaviour, indexed by console tile number + 1 */
-    fputs("D.tileflags = {", f);
-    for (int i = 0; i <= CONSOLE_TILES; i++) fputs("{0,0},", f);
-    fputs("}\n", f);
+    /* What a tile does to whoever stands on it used to be written here as 257 pairs of zeros: the
+       flags the map editor lets you paint never reached the game at all, so nothing was ever solid
+       and a room had no walls. They are written per map cell instead of per tile, because identical
+       8x8 blocks are shared between tiles - the blank corner of a wall and the blank corner of a
+       floor are one tile in the cart - so a flag hung on a tile number would belong to both. 257
+       empty pairs also cost 26 KB of the console's heap, which is a lot to pay for nothing. */
 
     fputs("D.maps = {\n", f);
     for (int mi = 0; mi < W.nmaps; mi++) {
@@ -253,7 +256,28 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             continue;
         }
         unsigned char *gt = calloc((size_t)cw * ch, 1), *gp = calloc((size_t)cw * ch, 1);
-        if (!gt || !gp) { free(gt); free(gp); fclose(f); return 0; }
+        unsigned char *kf = calloc((size_t)cw * ch, 1);
+        short *kv = calloc((size_t)cw * ch, sizeof *kv);
+        if (!gt || !gp || !kf || !kv) { free(gt); free(gp); free(kf); free(kv); fclose(f); return 0; }
+
+        /* Every layer the player walks through can carry a flag, not just the ground: a wall painted
+           on the middle layer is still a wall. Solid wins over everything; otherwise the highest
+           layer that says anything is the one that counts. */
+        for (int l = 0; l <= 2; l++)
+            for (int y = 0; y < m->h; y++)
+                for (int x = 0; x < m->w; x++) {
+                    unsigned short v = m->cell[l][(size_t)y * m->w + x];
+                    if (!v) continue;
+                    tileflag_t fl = W.flag[(v - 1) & 4095];
+                    if (!fl.type && !fl.value) continue;
+                    for (int by = 0; by < sub; by++)
+                        for (int bx = 0; bx < sub; bx++) {
+                            size_t o = (size_t)(y * sub + by) * cw + (x * sub + bx);
+                            if (kf[o] == TT_SOLID) continue;
+                            kf[o] = fl.type;
+                            kv[o] = fl.value;
+                        }
+                }
 
         for (int y = 0; y < m->h; y++)
             for (int x = 0; x < m->w; x++) {
@@ -278,6 +302,13 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         lua_str_bytes(f, gt, cw * ch);
         fputs(",\n   gp=", f);
         lua_str_bytes(f, gp, cw * ch);
+        fputs(",\n   kf=", f);
+        lua_str_bytes(f, kf, cw * ch);
+        /* A value - damage a second, a door's target - is rare, so it goes in sparsely by cell. */
+        fputs(",\n   kv={", f);
+        for (size_t o = 0; o < (size_t)cw * ch; o++)
+            if (kv[o]) fprintf(f, "[%zu]=%d,", o, kv[o]);
+        fputc('}', f);
         fputs(",\n   detail={", f);
         /* the three layers below the player that are not the ground, flattened to x,y,tile,pal */
         for (int l = 1; l <= 2; l++)
@@ -335,7 +366,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
                     a->tag[0] ? "\"" : "", a->tag[0] ? a->tag : "nil", a->tag[0] ? "\"" : "");
         }
         fputs("},\n   },\n", f);
-        free(gt); free(gp);
+        free(gt); free(gp); free(kf); free(kv);
     }
     fputs("}\n", f);
 

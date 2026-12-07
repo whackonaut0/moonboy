@@ -64,16 +64,15 @@ local function cur() return D.maps[map_i] end
 local function kind_at(tx, ty)
   local m = cur()
   if tx < 0 or ty < 0 or tx >= m.w or ty >= m.h then return T_SOLID end
-  local v = mget(tx, ty)
-  if v == 0 then return T_FLOOR end
-  local f = D.tileflags[v + 1]
-  return f and f[1] or T_FLOOR
+  -- What a cell does to you is recorded for the cell, not for the tile drawn in it: two tiles that
+  -- look the same are one tile in the cart, and a wall and a floor can share a blank corner.
+  return m.kf and m.kf:byte(ty * m.w + tx + 1) or T_FLOOR
 end
 
 local function flag_value(tx, ty)
-  local v = mget(tx, ty)
-  local f = D.tileflags[v + 1]
-  return f and f[2] or 0
+  local m = cur()
+  if not m.kv or tx < 0 or ty < 0 or tx >= m.w or ty >= m.h then return 0 end
+  return m.kv[ty * m.w + tx] or 0
 end
 
 -- ---- meters ------------------------------------------------------------------------------------------

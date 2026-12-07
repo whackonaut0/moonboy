@@ -82,6 +82,10 @@ static const char *CART =
 "               reward_item=0, reward_count=2, reward_xp=10 } },\n"
 "  recipes = {}, crops = {}, factions = {}, vars = { { name='flag' } },\n"
 "  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
+/* kf is what a cell does to whoever stands on it, one byte each: 1 is solid. A wall down column 10,
+   because a room with no walls was exactly the bug this is here to catch. */
+"            kf = (function() local t = {} for i = 0, 399 do t[i+1] = (i % 20 == 10) and '\\1' or '\\0' end\n"
+"                             return table.concat(t) end)(), kv = {},\n"
 "            who = { { k=0, id=0, x=4, y=2, spr=1, pal=0, face=3, act=4, rng=8 } } } },\n"
 "}\n";
 
@@ -187,6 +191,8 @@ int main(void)
         "\nfunction probe_deaths()  return player.deaths or 0 end"
         "\nfunction probe_face(d)   player.face = d end"
         "\nfunction probe_revive()  player.hp = player.max_hp; player.dead = false; player.inv_t = 0 end"
+        "\nfunction probe_px()      return player.x // 8 end"
+        "\nfunction probe_cell(x,y)  return kind_at(x, y) end"
         "\nfunction probe_tough()   player.max_hp, player.hp = 999, 999 end"
         "\nfunction probe_act(i)    do_action(D.actions[i+1], D.triggers[1]) end"
         "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8 end"
@@ -298,6 +304,18 @@ int main(void)
     CHECK(num(L, "probe_drops()") == 0, "he stood on it and did not pick it up");
     CHECK(num(L, "probe_inv(0)") == 3, "picking it up gave him %g, expected 3", num(L, "probe_inv(0)"));
 
+
+    /* ---- walls ---------------------------------------------------------------------------------- */
+    /* Column 10 is solid. Walking right from the middle of the room must stop short of it, and the
+       cell itself must report what it is: tile flags were written to the cart as 257 pairs of zeros,
+       so nothing was ever solid and a map had no walls at all. */
+    CHECK(num(L, "probe_cell(10, 5)") == 1, "the wall cell says it is kind %g, expected solid", num(L, "probe_cell(10, 5)"));
+    CHECK(num(L, "probe_cell(9, 5)") == 0, "the cell beside the wall is solid too");
+    luaL_dostring(L, "probe_revive(); probe_tp(5, 5)");
+    g_held = 0;
+    frames(L, 240, 1u << 3);                               /* hold RIGHT into the wall */
+    double stopped = num(L, "probe_px()");
+    CHECK(stopped >= 8 && stopped < 10, "he walked to column %g; the wall is at 10", stopped);
 
     /* ---- statuses ------------------------------------------------------------------------------ */
     /* Poison is status 0, and reference 0 is a real reference: an action with status=0 must apply it
