@@ -1,0 +1,45 @@
+#!/bin/sh
+# Build the Windows package: the editor, the console, the sample carts and the docs.
+#
+# This exists because the zip was being put together by hand each time, and a hand-made package
+# forgets things - the first several shipped with no carts/ folder at all, so the emulator booted to
+# "NO GAMES FOUND" and the sample games we had written were nowhere.
+#
+# usage: tools/package_windows.sh /path/to/SDL2.dll [outdir]
+set -e
+DLL="${1:?usage: package_windows.sh /path/to/SDL2.dll [outdir]}"
+OUT="${2:-.}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VER="$(tr -d ' \n' < "$ROOT/VERSION")"
+EMU="$ROOT/build-linux/emu/moonboy-emu"          # packs the carts; the Windows one cannot run here
+[ -x "$EMU" ] || { echo "build the Linux emulator first: it packs the carts" >&2; exit 1; }
+for f in "$ROOT/build-win/apollo/apollo2.exe" "$ROOT/build-win/emu/moonboy-emu.exe"; do
+  [ -f "$f" ] || { echo "missing $f - run tools/build_windows.sh first" >&2; exit 1; }
+done
+
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+D="$TMP/Moonboy-$VER"
+mkdir -p "$D/carts"
+cp "$ROOT/build-win/apollo/apollo2.exe" "$D/Apollo.exe"
+cp "$ROOT/build-win/emu/moonboy-emu.exe" "$D/moonboy-emu.exe"
+cp "$DLL" "$D/"
+cp "$ROOT/CHANGELOG.md" "$ROOT/VERSION" "$D/"
+for d in INSTRUMENTS LIMITS APOLLO START_MOON_OF_THE_DEAD; do
+  [ -f "$ROOT/docs/$d.md" ] && cp "$ROOT/docs/$d.md" "$D/"
+done
+[ -f "$ROOT/tools/package_readme.txt" ] && cp "$ROOT/tools/package_readme.txt" "$D/READ-ME-FIRST.txt"
+
+# the sample games, packed, so the emulator has something to show on its home screen
+for c in "$ROOT"/sdk/carts/*/; do
+  n=$(basename "$c")
+  "$EMU" --pack "$D/carts/$n.mbc" "$c" > /dev/null
+done
+for c in "$ROOT"/sdk/examples/*/; do
+  n=$(basename "$c")
+  "$EMU" --pack "$D/carts/example-$n.mbc" "$c" > /dev/null
+done
+n=$(ls "$D/carts" | wc -l)
+[ "$n" -ge 3 ] || { echo "only $n carts packed - something is wrong" >&2; exit 1; }
+
+(cd "$TMP" && zip -qr "$OUT/Moonboy-$VER-win.zip" "Moonboy-$VER")
+echo "ok   $OUT/Moonboy-$VER-win.zip  ($n carts)"
