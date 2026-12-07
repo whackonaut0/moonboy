@@ -11,6 +11,11 @@ Every Moonboy has the same instruments built in, the way every Moonboy has the s
 
 **Bank:** Moonboy VCSL
 
+> **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
+> the number, never the sound, so changing the bank's order changes what every existing game
+> plays. The order below is fixed as of 0.5.0; new instruments will only ever be appended to
+> the end. Games written before 0.5.0 need remapping - see CHANGELOG.md.
+
 **Licence of the bank:** CC0 1.0 (public domain dedication)
 
 - Credit: Versilian Community Sample Library (VCSL), Versilian Studios, CC0 - https://github.com/sgossner/VCSL

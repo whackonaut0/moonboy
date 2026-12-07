@@ -17,7 +17,7 @@ function _update()
   if btn(RIGHT) then x = x + 1 end
   if btn(UP)    then y = y - 1 end
   if btn(DOWN)  then y = y + 1 end
-  if btnp(A) then inote(3, 81, 6, 12) end    -- btnp = pressed this frame only; instrument 3 = marimba, 81 = the note A5
+  if btnp(A) then inote(19, 81, 6, 12) end    -- btnp = pressed this frame only; instrument 3 = marimba, 81 = the note A5
 end
 
 function _draw()

@@ -9,8 +9,8 @@ for i = 1, 40 do rain[i] = { x = irnd(SCREEN_W), y = irnd(SCREEN_H), s = 2 + irn
 function bolt()
   flash = 10
   ledall(220, 230, 255)
-  inote(21, 49, 4, 15)               -- crack: the crash cymbal of the drum kit (instrument 21)
-  inote(22, 36, 40, 12)              -- rumble: the wind (instrument 22), low
+  inote(35, 49, 4, 15)               -- crack: the crash cymbal of the drum kit (instrument 21)
+  inote(33, 36, 40, 12)              -- rumble: the wind (instrument 22), low
 end
 
 function _update()

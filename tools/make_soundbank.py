@@ -379,6 +379,10 @@ def emit_md(b, insts, zones, samples, data_cache, total):
          '- Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.',
          '- An instrument only sounds on keys its zones cover; a key outside them is silent.', '',
          '**Bank:** %s' % b.name, '']
+    m += ['> **Instrument numbers are part of a game\'s compatibility, not just a label.** A cart stores',
+          '> the number, never the sound, so changing the bank\'s order changes what every existing game',
+          '> plays. The order below is fixed as of 0.5.0; new instruments will only ever be appended to',
+          '> the end. Games written before 0.5.0 need remapping - see CHANGELOG.md.', '']
     if b.license: m += ['**Licence of the bank:** %s' % b.license, '']
     for cr in b.credits: m.append('- Credit: %s' % cr)
     if b.credits: m.append('')

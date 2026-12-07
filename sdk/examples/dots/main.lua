@@ -25,7 +25,7 @@ function _update()
       table.remove(dots, i)
       new_dot()
       score = score + 1
-      inote(3, 72, 4, 10)
+      inote(19, 72, 4, 10)
       if score > best then
         best = score
         savedata(tostring(best))

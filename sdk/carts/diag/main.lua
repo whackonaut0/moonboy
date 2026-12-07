@@ -22,8 +22,8 @@ local names = {
 }
 
 function _update()
-  if btnp(A) then inote(3, 72, 10, 12) end
-  if btnp(B) then inote(3, 60, 10, 12) end
+  if btnp(A) then inote(19, 72, 10, 12) end
+  if btnp(B) then inote(19, 60, 10, 12) end
   t = t + 1
 end
 

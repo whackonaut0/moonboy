@@ -133,8 +133,8 @@ local function update_play()
     speed = 0
     if crash == 0 then heading = 0; speed = 0.5 end
   else
-    if btnp(LEFT)  and heading > -2 then heading = heading - 1; inote(3, 64, 2, 6) end
-    if btnp(RIGHT) and heading < 2  then heading = heading + 1; inote(3, 64, 2, 6) end
+    if btnp(LEFT)  and heading > -2 then heading = heading - 1; inote(19, 64, 2, 6) end
+    if btnp(RIGHT) and heading < 2  then heading = heading + 1; inote(19, 64, 2, 6) end
     if btnp(DOWN) then heading = 0 end
     local base = BASE_SPEED + math.min(py / 4000, 1.0)
     local target = base
@@ -146,7 +146,7 @@ local function update_play()
   local vx = speed * VX[heading + 3]
   px = px + vx
   py = py + vy
-  if jump > 0 then jump = jump - 1; if jump == 0 then inote(21, 36, 4, 8) end end
+  if jump > 0 then jump = jump - 1; if jump == 0 then inote(26, 36, 4, 8) end end
 
   if crash == 0 then
     local c0x, c0y = math.floor(px / 16), math.floor(py / 16)
@@ -156,10 +156,10 @@ local function update_play()
         if kind then
           local dx, dy = math.abs(px - ox), math.abs(py - oy)
           if kind == 3 then
-            if jump == 0 and dx < 14 and dy < 3 then jump = JUMP_TIME; inote(3, 79, 14, 10) end
+            if jump == 0 and dx < 14 and dy < 3 then jump = JUMP_TIME; inote(19, 79, 14, 10) end
           elseif jump == 0 and dx < HIT_W[kind] and dy < 3 then
             crash = CRASH_TIME; speed = 0
-            inote(21, 38, 12, 12)
+            inote(27, 38, 12, 12)
           end
         end
       end
@@ -168,14 +168,14 @@ local function update_play()
 
   local av = 1.0 + math.min(py / 3000, 1.0)
   gap = math.min(gap + vy - av, MAX_GAP)
-  if gap < 40 and t % 3 == 0 then inote(21, 42, 3, 5) end
+  if gap < 40 and t % 3 == 0 then inote(34, 42, 3, 5) end
   if gap <= 0 then
     buried = true
     state = "over"; t = 0
     local m = math.floor(py / 8)
     if m > best then best = m; savedata(tostring(best)) end
     silence()
-    inote(21, 49, 30, 12)
+    inote(35, 49, 30, 12)
   end
 end
 

@@ -917,6 +917,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--carts-dir")) g_carts_dir = NEXT;
         else if (!strcmp(a, "--system-dir")) g_system_dir = NEXT;
         else if (!strcmp(a, "--home")) want_home = 1;
+        else if (!strcmp(a, "--version")) { printf("Moonboy %s  (%s)\n", MB_VERSION, MB_BUILD_DATE); return 0; }
         else if (!strcmp(a, "--battery")) g_fake_batt_mv = atoi(NEXT);
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); usage(); return 2; }
         else cart = a;

@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
-project(moonboy C)
+file(READ ${CMAKE_SOURCE_DIR}/VERSION MB_VERSION_RAW)
+string(STRIP "${MB_VERSION_RAW}" MB_VERSION)
+project(moonboy VERSION ${MB_VERSION} LANGUAGES C)
+
+# Every binary says which build it is, so a zip on a desktop is never a mystery.
+string(TIMESTAMP MB_BUILD_DATE "%Y-%m-%d" UTC)
+add_compile_definitions(MB_VERSION="${MB_VERSION}" MB_BUILD_DATE="${MB_BUILD_DATE}")
+message(STATUS "Moonboy ${MB_VERSION}  (${MB_BUILD_DATE})")
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

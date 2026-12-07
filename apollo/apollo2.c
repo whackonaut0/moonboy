@@ -755,6 +755,7 @@ int main(int argc, char **argv)
     world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
     else snprintf(status, sizeof status, "Opened %s", proj);
+    printf("Apollo Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
 
     if (export_to[0]) {
         sheets_init(); sound_init(); tables_init(); world_init();
@@ -791,7 +792,9 @@ int main(int argc, char **argv)
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_Window *win = SDL_CreateWindow("Apollo Editor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    char wtitle[96];
+    snprintf(wtitle, sizeof wtitle, "Apollo Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
+    SDL_Window *win = SDL_CreateWindow(wtitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        1280, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
@@ -1019,6 +1022,11 @@ int main(int argc, char **argv)
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);
         ui_hline(0, wh - 26, ww, UI_EDGE);
         ui_draw_text(12, wh - 20, status, UI_MINT_DIM);
+        {   /* which build this is, bottom right, always - so a zip on the desktop is never a mystery */
+            char v[64];
+            snprintf(v, sizeof v, "Apollo %s  -  %s", MB_VERSION, MB_BUILD_DATE);
+            ui_draw_text(ww - ui_text_w(v) - 12, wh - 20, v, UI_MINT_DIM);
+        }
         {
             const char *hint = "tab switches group   1-9 pick a tab   ctrl+Z undo   ctrl+S save";
             ui_draw_text(ww - ui_text_w(hint) - 12, wh - 20, hint, UI_MINT_DIM);
