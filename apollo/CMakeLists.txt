@@ -62,6 +62,7 @@ endif()
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_widgets_respond COMMAND ui_test)
   add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
+  add_test(NAME apollo_sound_audible COMMAND apollo2 --check-sound)
   if(TARGET moonboy-emu)
     add_test(NAME apollo_export_cart COMMAND ${CMAKE_SOURCE_DIR}/tools/check_export.sh
              $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)

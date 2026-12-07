@@ -158,23 +158,36 @@ void sound_stop(void)
 
 void sound_audio_quit(void) { sound_stop(); if (au_dev) SDL_CloseAudioDevice(au_dev); }
 
+/* A cart carries COMPILED sound: the packer turns sfx.txt into sfx.bin and music.txt into music.bin, and
+ * a cart holding the raw text plays nothing at all. Missing that is why the play button was silent even
+ * after the cart began building correctly. */
 static void play_text(const char *sfxtxt, const char *musictxt, const char *main)
 {
+    uint8_t *sbin = NULL, *mbin = NULL; size_t sl = 0, ml = 0; char tmp[256];
+    if (mb_sfx_compile(sfxtxt, strlen(sfxtxt), &sbin, &sl, tmp, sizeof tmp) != 0) return;
+    int nsfx = (int)(sl / MB_SFX_REC_BYTES);
+    if (musictxt && mb_music_compile(musictxt, strlen(musictxt), nsfx, &mbin, &ml, tmp, sizeof tmp) != 0) {
+        free(sbin); return;
+    }
+
     mb_pack_file_t f[4];
     int n = 0;
     f[n].name = "main.lua"; f[n].data = (const uint8_t *)main; f[n].len = strlen(main); n++;
-    f[n].name = "sfx.txt";  f[n].data = (const uint8_t *)sfxtxt; f[n].len = strlen(sfxtxt); n++;
-    if (musictxt) { f[n].name = "music.txt"; f[n].data = (const uint8_t *)musictxt; f[n].len = strlen(musictxt); n++; }
+    if (sl) { f[n].name = "sfx.bin"; f[n].data = sbin; f[n].len = sl; n++; }
+    if (ml) { f[n].name = "music.bin"; f[n].data = mbin; f[n].len = ml; n++; }
     static const char *META = "title: audition\nid: apollo-audition\n";
     f[n].name = "meta.txt"; f[n].data = (const uint8_t *)META; f[n].len = strlen(META); n++;
 
     uint8_t *blob = NULL; size_t blen = 0; char msg[256] = { 0 };
-    if (!mb_pack_build(f, n, &blob, &blen, msg, sizeof msg)) return;
+    int built = (mb_pack_build(f, n, &blob, &blen, msg, sizeof msg) == 0);
+    free(sbin); free(mbin);
+    if (!built) return;
+
     mb_host_t host; memset(&host, 0, sizeof host);
     host.audio_lock = lk; host.audio_unlock = ulk;
     mb_t *m = mb_new(&host);
     char err[256] = { 0 };
-    if (!m || !mb_load_cart(m, blob, blen, err, sizeof err)) { if (m) mb_free(m); free(blob); return; }
+    if (!m || mb_load_cart(m, blob, blen, err, sizeof err) != 0) { if (m) mb_free(m); free(blob); return; }
     free(blob);
     mb_tick(m, 0);
     SDL_LockMutex(au_lock);
@@ -222,6 +235,43 @@ void sound_play_song(const char *sfxtxt, const char *musictxt, int loop)
     (void)loop;
     play_text(sfxtxt, musictxt,
         "function _init() music(0) end\nfunction _update() end\nfunction _draw() cls(1) end\n");
+}
+
+/* The same cart the play button builds, rendered to numbers instead of to a speaker. */
+int sound_render_test(const sound_t *s, int *peak, int *loud, int *total)
+{
+    char txt[8192];
+    build_sfx_text(txt, sizeof txt, s);
+    uint8_t *sbin = NULL; size_t sl = 0; char tmp[256];
+    if (mb_sfx_compile(txt, strlen(txt), &sbin, &sl, tmp, sizeof tmp) != 0) return 0;
+
+    mb_pack_file_t f[3];
+    static const char *MAIN = "function _init() sfx(0) end\nfunction _update() end\nfunction _draw() cls(1) end\n";
+    static const char *META = "title: audition\nid: apollo-audition\n";
+    f[0].name = "main.lua"; f[0].data = (const uint8_t *)MAIN; f[0].len = strlen(MAIN);
+    f[1].name = "sfx.bin";  f[1].data = sbin; f[1].len = sl;
+    f[2].name = "meta.txt"; f[2].data = (const uint8_t *)META; f[2].len = strlen(META);
+    uint8_t *blob = NULL; size_t blen = 0; char msg[256] = { 0 };
+    int built = (mb_pack_build(f, 3, &blob, &blen, msg, sizeof msg) == 0);
+    free(sbin);
+    if (!built) return 0;
+
+    mb_t *m = mb_new(NULL);
+    char err[256] = { 0 };
+    if (!m || mb_load_cart(m, blob, blen, err, sizeof err) != 0) { if (m) mb_free(m); free(blob); return 0; }
+    free(blob);
+    enum { N = 22050 };
+    static int16_t buf[N];
+    int p = 0, l = 0, per = MB_AUDIO_RATE / 60, at = 0;
+    for (int fr = 0; fr < 60 && at + per <= N; fr++) {
+        mb_tick(m, 0);
+        mb_audio_render(m, buf + at, per);
+        at += per;
+    }
+    for (int i = 0; i < at; i++) { int v = buf[i] < 0 ? -buf[i] : buf[i]; if (v > p) p = v; if (v > 64) l++; }
+    *peak = p; *loud = l; *total = at;
+    mb_free(m);
+    return 1;
 }
 
 int sound_playing(void) { return au_cart != NULL; }

@@ -226,6 +226,8 @@ typedef struct {
 extern const ui_schema METER_S, VAR_S;
 
 void sound_play(const sound_t *s, int loop);
+/* The same cart the play button builds, measured instead of heard. */
+int  sound_render_test(const sound_t *s, int *peak, int *loud, int *total);
 
 /* A music pattern: four sounds playing at once, one per lane, for as long as the longest of them.
  * A song is the patterns in order, with flags saying where it loops. This is the console's own

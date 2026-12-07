@@ -600,6 +600,35 @@ static int check_art(int n, char **paths)
     return bad;
 }
 
+/* "I cannot hear anything" has to be answerable without a speaker. This renders what the SOUNDS tab's
+ * play button would render, straight out of the console's mixer, and measures it. */
+static int check_sound(void)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    seed();
+    int bad = 0;
+    sound_t *s = tbl_at(&T[10].t, 0);
+    if (!s) { puts("FAIL: no seeded sound"); return 1; }
+
+    int peak = 0, loud = 0, n = 0;
+    if (!sound_render_test(s, &peak, &loud, &n)) { puts("FAIL: could not build the audition cart"); return 1; }
+    printf("  %-16s %d samples, peak %d, %d above noise\n", s->name, n, peak, loud);
+    if (peak < 1000) { printf("FAIL: the play button renders near silence (peak %d)\n", peak); bad = 1; }
+    if (loud * 20 < n)  { printf("FAIL: only %d of %d samples carry anything\n", loud, n); bad = 1; }
+
+    /* a sound with no steps is silent, which is correct - but the editor must not pretend otherwise */
+    sound_t empty;
+    memset(&empty, 0, sizeof empty);
+    empty.inst = 0; empty.speed = 6;
+    int p2 = 0, l2 = 0, n2 = 0;
+    sound_render_test(&empty, &p2, &l2, &n2);
+    if (p2 > 500) { printf("FAIL: a sound with no notes made noise (peak %d)\n", p2); bad = 1; }
+    else printf("  %-16s silent, as it should be\n", "(no notes)");
+
+    if (!bad) puts("ok: the play button really does produce the console's sound");
+    return bad;
+}
+
 /* Undo has to be proved, not assumed: a half-working undo is worse than none, because you trust it. */
 static int check_undo(void)
 {
@@ -706,6 +735,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--selftest")) return selftest();
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
+        else if (!strcmp(argv[i], "--check-sound")) return check_sound();
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
         else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
