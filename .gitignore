@@ -14,3 +14,4 @@ firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
 apollo-covers-tmp/
+art-saved-tmp*

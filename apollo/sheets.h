@@ -49,6 +49,7 @@ extern sheet_t SHEET[MAXSHEETS];
 extern int     NSHEET;
 
 void sheets_init(void);              /* loads the console's 45 palettes */
+void sheets_clear(void);             /* forgets every imported sheet, for opening another project */
 int  sheet_import(const char *path, SDL_Renderer *r);
 void sheet_set_cell(int i, int cell);
 void sheet_remove(int i);

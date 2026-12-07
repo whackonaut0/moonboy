@@ -66,6 +66,7 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_project_compat COMMAND apollo2 --check-compat ${CMAKE_SOURCE_DIR}/tests/project_v1.moon)
   add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_export_covers COMMAND apollo2 --check-export-covers)
+  add_test(NAME apollo_art_saved COMMAND apollo2 --check-art-saved ${CMAKE_SOURCE_DIR}/tests/art/clean_greys.png)
   add_test(NAME apollo_sound_audible COMMAND apollo2 --check-sound)
   if(TARGET moonboy-emu)
     add_test(NAME apollo_export_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_export.sh
@@ -84,7 +85,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(apollo_widgets_respond apollo_undo apollo_export_covers apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(apollo_widgets_respond apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.

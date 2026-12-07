@@ -187,6 +187,111 @@ static int launch_emulator(const char *mbc, char *why, size_t ycap)
     return 1;
 }
 
+#ifdef _WIN32
+#  include <direct.h>
+#  define MKDIR(p) _mkdir(p)
+#else
+#  include <sys/stat.h>
+#  define MKDIR(p) mkdir((p), 0777)
+#endif
+
+/* What the project said its art was, filled in while the file is read and acted on once it has all
+ * arrived: a sheet's fallback copy is written on the line after the sheet itself. */
+static struct { char path[600], copy[700]; int cell, pal; } g_art_want[MAXSHEETS];
+static int g_art_tileset = -1;
+
+/* A project's artwork was not saved with it. You could import a sheet, paint a map with it, save,
+ * reopen, and find a map full of tile numbers pointing into a sheet that was not there - the whole
+ * project, unopenable, with no error to say why. The project now records which files its sheets came
+ * from, and keeps a copy of each beside itself so the project still opens if the original is moved or
+ * the art was handed over without it. */
+int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
+
+static void art_dir_for(const char *proj, char *out, size_t n)
+{
+    size_t pl = strlen(proj);
+    const char *dot = (pl > 5 && !strcmp(proj + pl - 5, ".moon")) ? proj + pl - 5 : proj + pl;
+    snprintf(out, n, "%.*s-art", (int)(dot - proj), proj);
+}
+
+static int art_write_copy(int sh, const char *path)
+{
+    static const unsigned char GREY[6] = { 0, 0x00, 0x40, 0x80, 0xBF, 0xFF };
+    sheet_t *s = &SHEET[sh];
+    if (!s->shade || s->w <= 0 || s->h <= 0) return 0;
+    unsigned char *rgba = calloc((size_t)s->w * s->h * 4, 1);
+    if (!rgba) return 0;
+    for (long k = 0; k < (long)s->w * s->h; k++) {
+        unsigned char v = s->shade[k];
+        if (!v) continue;                                 /* see-through stays see-through */
+        rgba[k * 4 + 0] = rgba[k * 4 + 1] = rgba[k * 4 + 2] = GREY[v > 5 ? 5 : v];
+        rgba[k * 4 + 3] = 255;
+    }
+    int ok = stbi_write_png(path, s->w, s->h, 4, rgba, s->w * 4);
+    free(rgba);
+    return ok;
+}
+
+static void art_save(FILE *f, const char *proj)
+{
+    char dir[600];
+    art_dir_for(proj, dir, sizeof dir);
+    int made = 0;
+    fputs("\n[art]\n", f);
+    fprintf(f, "tileset = %d\n", W.tileset);
+    for (int i = 0; i < NSHEET; i++) {
+        if (!SHEET[i].shade) continue;
+        if (!made) { MKDIR(dir); made = 1; }
+        char copy[700];
+        snprintf(copy, sizeof copy, "%s/%d.png", dir, i);
+        int kept = art_write_copy(i, copy);
+        /* cell size, palette, the file it came from, and the copy - in that order, one line a sheet */
+        fprintf(f, "sheet %d = %d %d %s\n", i, SHEET[i].cell, SHEET[i].pal, SHEET[i].path);
+        if (kept) fprintf(f, "copy %d = %s/%d.png\n", i, dir, i);
+    }
+}
+
+/* Takes "sheet 3 = 16 0 /where/it/came/from.png" and gets that sheet back, from the original if it is
+ * still there and from the copy beside the project if it is not. */
+static void art_load_line(const char *line, const char *proj)
+{
+    int n = 0, cell = 0, pal = 0;
+    char rest[600] = "";
+    if (sscanf(line, "sheet %d = %d %d %599[^\n]", &n, &cell, &pal, rest) == 4) {
+        if (n < 0 || n >= MAXSHEETS) return;
+        g_art_want[n].cell = cell; g_art_want[n].pal = pal;
+        snprintf(g_art_want[n].path, sizeof g_art_want[n].path, "%s", rest);
+        return;
+    }
+    if (sscanf(line, "copy %d = %599[^\n]", &n, rest) == 2 && n >= 0 && n < MAXSHEETS)
+        snprintf(g_art_want[n].copy, sizeof g_art_want[n].copy, "%s", rest);
+    else if (!strncmp(line, "tileset = ", 10))
+        g_art_tileset = atoi(line + 10);
+    (void)proj;
+}
+
+/* Done after the whole file is read, because a sheet's copy line comes after its sheet line and both
+ * are needed before anything is imported. Slots are filled in order so a map's tile numbers, which
+ * carry the sheet in their top bits, still mean what they meant. */
+static void art_apply(void)
+{
+    for (int i = 0; i < MAXSHEETS; i++) {
+        if (!g_art_want[i].path[0] && !g_art_want[i].copy[0]) continue;
+        int sh = -1;
+        if (g_art_want[i].path[0]) sh = sheet_import(g_art_want[i].path, NULL);
+        if (sh < 0 && g_art_want[i].copy[0]) sh = sheet_import(g_art_want[i].copy, NULL);
+        if (sh < 0) {
+            snprintf(status, sizeof status, "Could not find the art for sheet %d (%.300s)", i,
+                     g_art_want[i].path[0] ? g_art_want[i].path : g_art_want[i].copy);
+            continue;
+        }
+        if (g_art_want[i].cell > 0) sheet_set_cell(sh, g_art_want[i].cell);
+        SHEET[sh].pal = g_art_want[i].pal;
+    }
+    if (g_art_tileset >= 0 && g_art_tileset < NSHEET) W.tileset = g_art_tileset;
+    else if (W.tileset < 0 && NSHEET > 0) W.tileset = 0;
+}
+
 static int save_all(const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -201,6 +306,7 @@ static int save_all(const char *path)
     fprintf(f, "format = %d\n\n", MB_PROJECT_FORMAT);
     tbl_save(f, &GAME);
     for (int i = 0; i < NDATA; i++) tbl_save(f, &T[i].t);
+    art_save(f, path);
     fclose(f);
     return 1;
 }
@@ -211,21 +317,28 @@ static int load_all(const char *path)
     if (!f) return 0;
     for (int i = 0; i < NDATA; i++) { tbl_free(&T[i].t); tbl_init(&T[i].t, T[i].s); }
     tbl_free(&GAME); tbl_init(&GAME, &GAMEPLAY_S);
+    sheets_clear();                 /* this project's art replaces whatever was open before */
     char line[1024];
     ui_table *into = NULL;
+    int in_art = 0;
+    memset(g_art_want, 0, sizeof g_art_want);
+    g_art_tileset = -1;
     while (fgets(line, sizeof line, f)) {
         char *nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
         if (!into && !strncmp(line, "format = ", 9)) { g_proj_format = atoi(line + 9); continue; }
         if (line[0] == '[') {
             char kind[64] = "";
-            sscanf(line, "[%63[^ ]", kind);
-            into = tbl_find(kind);
+            sscanf(line, "[%63[^]^ ]", kind);
+            in_art = !strcmp(kind, "art]") || !strcmp(kind, "art");
+            into = in_art ? NULL : tbl_find(kind);
             if (into) tbl_load_line(into, line);
             continue;
         }
-        if (into) tbl_load_line(into, line);
+        if (in_art) art_load_line(line, path);
+        else if (into) tbl_load_line(into, line);
     }
     fclose(f);
+    art_apply();
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
     if (g_proj_format > MB_PROJECT_FORMAT)
@@ -1066,6 +1179,69 @@ static int covers_check(const ui_schema *sc, void *rec, const char *lua, const c
     return bad;
 }
 
+/* Import a sheet, save, throw everything away, open it again, and check the art came back. Without
+ * this, a project could be saved and reopened as a map full of tile numbers with no sheet behind them,
+ * and nothing in the build would have noticed. */
+static int check_art_saved(const char *png)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    int sh = sheet_import(png, NULL);
+    if (sh < 0) { printf("FAIL: could not import %s\n", png); return 1; }
+    sheet_set_cell(sh, 16);
+    SHEET[sh].pal = 3;
+    W.tileset = sh;
+    int w = SHEET[sh].w, h = SHEET[sh].h, cells = sheet_cells(sh);
+    long sum = 0;
+    for (long k = 0; k < (long)w * h; k++) sum += SHEET[sh].shade[k];
+
+    char proj[] = "art-saved-tmp.moon";
+    char wp[] = "art-saved-tmp.moon.world";
+    if (!save_all(proj) || !world_save(wp)) { puts("FAIL: could not save the project"); return 1; }
+
+    /* everything forgotten, the way a fresh Apollo starts */
+    sheets_init(); sound_init(); tables_init(); world_init();
+    sheets_clear();
+    if (NSHEET != 0) { printf("FAIL: %d sheet(s) survived the reset, so this proves nothing\n", NSHEET); return 1; }
+    if (!load_all(proj)) { puts("FAIL: cannot reopen the project"); return 1; }
+    world_load(wp);
+
+    int bad = 0;
+    if (NSHEET < 1) { puts("FAIL: the art did not come back with the project"); return 1; }
+    if (SHEET[0].w != w || SHEET[0].h != h)
+        { printf("FAIL: it came back %dx%d, was %dx%d\n", SHEET[0].w, SHEET[0].h, w, h); bad = 1; }
+    if (sheet_cells(0) != cells)
+        { printf("FAIL: cell size lost: %d cells, was %d\n", sheet_cells(0), cells); bad = 1; }
+    if (SHEET[0].pal != 3) { printf("FAIL: the palette it was shown in was lost (%d)\n", SHEET[0].pal); bad = 1; }
+    if (W.tileset != 0) { printf("FAIL: which sheet the maps are drawn with was lost (%d)\n", W.tileset); bad = 1; }
+    if (!bad) {
+        long sum2 = 0;
+        for (long k = 0; k < (long)SHEET[0].w * SHEET[0].h; k++) sum2 += SHEET[0].shade[k];
+        if (sum2 != sum) { printf("FAIL: the pixels changed (%ld, was %ld)\n", sum2, sum); bad = 1; }
+    }
+
+    /* and again with the file it was imported from taken away, which is what happens when someone
+       hands the project to somebody else, or tidies their Downloads folder */
+    char copy[600];
+    snprintf(copy, sizeof copy, "%s", SHEET[0].path);
+    sheets_init(); sound_init(); tables_init(); world_init();
+    char moved[700];
+    snprintf(moved, sizeof moved, "%s.moved", png);
+    rename(png, moved);
+    int ok2 = load_all(proj) && NSHEET >= 1 && SHEET[0].shade != NULL;
+    rename(moved, png);
+    if (!ok2) { puts("FAIL: with the original art moved away, the copy beside the project did not load"); bad = 1; }
+
+    remove(proj); remove(wp);
+    char art[600];
+    art_dir_for(proj, art, sizeof art);
+    char f0[700];
+    snprintf(f0, sizeof f0, "%s/0.png", art); remove(f0);
+    rmdir(art);
+    (void)copy;
+    if (!bad) puts("ok   a project keeps its artwork, and opens without the original file");
+    return bad;
+}
+
 static int check_export_covers(void)
 {
     sheets_init(); tables_init(); world_init();
@@ -1274,6 +1450,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
         else if (!strcmp(argv[i], "--check-sound")) return check_sound();
         else if (!strcmp(argv[i], "--check-export-covers")) return check_export_covers();
+        else if (!strcmp(argv[i], "--check-art-saved") && i + 1 < argc) return check_art_saved(argv[i + 1]);
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
         else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];

@@ -17,6 +17,15 @@ static unsigned char LIB[MB_NUM_COLORS][3];
 
 void sheets_init(void) { mb_library_rgb(LIB); }
 
+/* Forget every imported sheet. Opening a project loads the project's own art, so without this the
+ * second project you open would stack its sheets on top of the first one's - and a tile number carries
+ * which sheet it came from in its top bits, so every tile in the new project would point at the old
+ * project's art. */
+void sheets_clear(void)
+{
+    while (NSHEET > 0) sheet_remove(NSHEET - 1);
+}
+
 const unsigned char *pal_rgb(int pal, int shade)
 {
     if (pal < 0 || pal >= NPAL) pal = 0;
