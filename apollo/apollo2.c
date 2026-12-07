@@ -1087,7 +1087,9 @@ static int check_export_covers(void)
         else if (f->type == F_FLOAT || f->type == F_SLIDER) *(float *)((char *)a + f->off) = 1.0f;
     }
 
-    char dir[] = "/tmp/apollo-covers";
+    /* Beside wherever the test is run from. A hardcoded /tmp is not a directory on Windows, which is
+       the second time a /tmp path in a test has gone red there. */
+    char dir[] = "apollo-covers-tmp";
     ui_table *tabs[NDATA];
     for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
     char rep[2048];
@@ -1107,6 +1109,13 @@ static int check_export_covers(void)
     bad |= covers_check(&ACTION_S, a, "actions", buf, "action");
     free(buf);
     if (!bad) puts("ok   every game setting and action field reaches the cart");
+    remove(path);
+    snprintf(path, sizeof path, "%s/main.lua", dir);  remove(path);
+    snprintf(path, sizeof path, "%s/sheet.png", dir); remove(path);
+    snprintf(path, sizeof path, "%s/meta.txt", dir);  remove(path);
+    snprintf(path, sizeof path, "%s/sfx.txt", dir);   remove(path);
+    snprintf(path, sizeof path, "%s/music.txt", dir); remove(path);
+    rmdir(dir);
     return bad;
 }
 
