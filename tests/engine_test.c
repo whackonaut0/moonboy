@@ -39,15 +39,18 @@ static void stub(lua_State *L, const char *name, lua_CFunction fn)
 static const char *CART =
 "D = {\n"
 "  game = { start_x=2, start_y=2, walk=1.0, run=1.0, diagonals=1, max_hp=6, iframes=30,\n"
-"           knockback=1, respawn=0, start_map=0 },\n"
+"           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
+"           weight_on=1, weight_max=50, drop_on_death=0 },\n"
 "  psize = 8, player_spr = 1, player_pal = 0, ui_pal = 0,\n"
 "  tileflags = {}, meters = {}, triggers = {}, actions = {},\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 } },\n"
+"  items = { { name='Bandage', kind=2, sprite=9, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
+"            { name='Brick',   kind=4, sprite=10, stack=2, weight=40 } },\n"
 "  enemies = { { name='Shambler', hp=10, armour=1, damage=2, reach=1.2, cooldown=40,\n"
 "                speed=0.4, chase_speed=0.8, spot=1, sight=8, lose=120,\n"
 "                spr_move=1, n_move=4, spd_move=8, spr_death=1, n_death=4, spd_death=6,\n"
 "                corpse_mode=0, xp=5 } },\n"
-"  npcs = {}, mounts = {}, items = {}, projectiles = {}, effects = {}, statuses = {},\n"
+"  npcs = {}, mounts = {}, projectiles = {}, effects = {}, statuses = {},\n"
 "  quests = {}, recipes = {}, crops = {}, factions = {}, vars = {},\n"
 "  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
 "            who = { { k=0, id=0, x=4, y=2, spr=1, pal=0, face=3, act=4, rng=8 } } } },\n"
@@ -105,6 +108,9 @@ int main(void)
     lua_pushinteger(L, 3); lua_setglobal(L, "RIGHT");
     lua_pushinteger(L, 4); lua_setglobal(L, "A");
     lua_pushinteger(L, 5); lua_setglobal(L, "B");
+    lua_pushinteger(L, 6); lua_setglobal(L, "X");
+    lua_pushinteger(L, 7); lua_setglobal(L, "Y");
+    lua_pushinteger(L, 8); lua_setglobal(L, "START");
 
     if (luaL_dostring(L, CART) != LUA_OK) {
         printf("the test cart itself is broken: %s\n", lua_tostring(L, -1)); return 1;
@@ -119,6 +125,18 @@ int main(void)
         "\nfunction probe_pdead()   return player.dead and 1 or 0 end"
         "\nfunction probe_xp()      return player.xp or 0 end"
         "\nfunction probe_count()   return #actors end"
+        "\nfunction probe_clear()   while #inv > 0 do table.remove(inv) end"
+        "\n                          while #drops > 0 do table.remove(drops) end end"
+        "\nfunction probe_drop(i,n) drops[#drops+1] = { item=i, n=n, x=player.x, y=player.y, t=0 } end"
+        "\nfunction probe_w()       return inv_weight() end"
+        "\nfunction probe_won()     return D.game.weight_on or -1 end"
+        "\nfunction probe_wmax()    return D.game.weight_max or -1 end"
+        "\nfunction probe_inv(id)   return inv_count(id) end"
+        "\nfunction probe_slots()   return #inv end"
+        "\nfunction probe_drops()   return #drops end"
+        "\nfunction probe_give(i,n) return inv_add(i, n) end"
+        "\nfunction probe_use(s)    return inv_use(s) and 1 or 0 end"
+        "\nfunction probe_sethp(v)  player.hp = v end"
         "\nfunction probe_deaths()  return player.deaths or 0 end"
         "\nfunction probe_face(d)   player.face = d end"
         "\nfunction probe_revive()  player.hp = player.max_hp; player.dead = false; player.inv_t = 0 end"
@@ -185,7 +203,38 @@ int main(void)
     frames(L, 240, 0);
     CHECK(num(L, "probe_php()") == php, "a dead enemy went on hurting the player");
 
+    /* ---- what you are carrying ---------------------------------------------------------------- */
+    CHECK(num(L, "probe_inv(0)") == 0, "he started with something in his pockets");
+
+    /* Stacks of five, four slots: twenty bandages fit and the twenty-first does not. */
+    CHECK(num(L, "probe_give(0, 20)") == 20, "twenty bandages did not fit in four slots of five");
+    CHECK(num(L, "probe_slots()") == 4, "they did not stack: %g slots used", num(L, "probe_slots()"));
+    CHECK(num(L, "probe_give(0, 1)") == 0, "a twenty-first went in with nowhere to put it");
+
+    /* Weight is checked as well as room. A brick weighs 40 and he can carry 50. */
+    luaL_dostring(L, "probe_clear()");
+    double got = num(L, "probe_give(1, 2)");
+    CHECK(got == 1, "two bricks at 40 each went into a 50 weight limit (took %g; limit %g, on=%g, carrying %g)",
+          got, num(L, "probe_wmax()"), num(L, "probe_won()"), num(L, "probe_w()"));
+
+    /* Using one does what the record says and is used up because the record says so. */
+    luaL_dostring(L, "probe_clear()");
+    luaL_dostring(L, "probe_give(0, 2); probe_sethp(1)");
+    CHECK(num(L, "probe_use(1)") == 1, "a bandage that heals would not be used");
+    CHECK(num(L, "probe_php()") == 4, "it healed to %g, expected 1 + 3", num(L, "probe_php()"));
+    CHECK(num(L, "probe_inv(0)") == 1, "it was marked used up and was not");
+    luaL_dostring(L, "probe_sethp(6)");
+    luaL_dostring(L, "probe_use(1)");
+    CHECK(num(L, "probe_php()") == 6, "healing went past the maximum");
+
+    /* And a thing on the floor is picked up by walking over it. */
+    luaL_dostring(L, "probe_clear()");
+    luaL_dostring(L, "probe_drop(0, 3)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_drops()") == 0, "he stood on it and did not pick it up");
+    CHECK(num(L, "probe_inv(0)") == 3, "picking it up gave him %g, expected 3", num(L, "probe_inv(0)"));
+
     lua_close(L);
-    printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights: it chases, it hits, it takes damage, it dies\n", fail);
+    printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights, and you can carry things\n", fail);
     return fail ? 1 : 0;
 }

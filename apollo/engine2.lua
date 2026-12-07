@@ -158,6 +158,12 @@ local function update_player()
   if player.atk_t > 0 then player.atk_t = player.atk_t - 1 end
   if player.swing > 0 then player.swing = player.swing - 1 end
   if btnp(A) and player.atk_t <= 0 then player_attack() end
+  -- X uses what is in the chosen quick slot, Y moves along the quick slots
+  if btnp(X) then inv_use(player.slot or 1) end
+  if btnp(Y) then
+    local n = D.game.hotbar or 0
+    if n > 0 then player.slot = ((player.slot or 1) % n) + 1 end
+  end
 
   player.t = player.t + 1
   if player.moving then player.frame = (player.t // 8) % 4 else player.frame = 0 end
@@ -167,6 +173,8 @@ end
 local function do_action(a)
   local w = a[1]
   if w == 1 then msg, msg_t = a.text, 180
+  elseif w == 2 then inv_add(a.item, a.count or 1)
+  elseif w == 3 then inv_remove(a.item, a.count or 1)
   elseif w == 4 then meter_add(a.meter, a.amount)
   elseif w == 7 then vars[a.var] = a.val
   elseif w == 8 then vars[a.var] = (vars[a.var] or 0) + a.val
@@ -214,6 +222,8 @@ end
 -- sixteen thousand, so unlike map cells they can afford to be tables.
 local actors = {}
 local drops  = {}       -- what dead things left behind, waiting to be picked up
+local inv    = {}       -- what the player is carrying: { item = which record, n = how many }
+local picked            -- the last thing picked up, so the HUD can name it for a moment
 
 -- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
 -- them in three tables and the cart carries all three.
@@ -240,6 +250,128 @@ local function spawn_actors(m)
     local e = arec(a)
     a.hp = e and e.hp or 1                   -- health comes off the record, so editing it means something
     actors[#actors + 1] = a
+  end
+end
+
+-- ---- what you are carrying ------------------------------------------------------------------------
+--
+-- The editor has an ITEMS tab with a kind, a stack size, a weight, a trade value and what using it
+-- does. Until now an item was a row in a table that nothing read: there was no way to hold one, pick
+-- one up, or use one. Inventory is a flat list of { item = which record, n = how many }, held to the
+-- slot count in the game settings, stacking as far as each item says it stacks.
+
+local function inv_weight()
+  local w = 0
+  for i = 1, #inv do
+    local it = D.items[inv[i].item + 1]
+    w = w + (it and (it.weight or 0) or 0) * inv[i].n
+  end
+  return w
+end
+
+-- Returns how many actually went in, which is not always how many you offered: slots run out and so
+-- does what you can carry.
+local function inv_add(id, n)
+  local g, it = D.game, D.items and D.items[id + 1]
+  if not it or n <= 0 then return 0 end
+  if (g.slots or 0) <= 0 then return 0 end                 -- the inventory is switched off
+  local stack = it.stack or 1
+  if stack < 1 then stack = 1 end
+  local put = 0
+  while n > 0 do
+    -- What you can carry is checked per item, not per slot: one pass can fill a whole stack, and a
+    -- stack of bricks is heavy even when it is tidy.
+    if (g.weight_on or 0) ~= 0 and (it.weight or 0) > 0 then
+      local spare = (g.weight_max or 999) - inv_weight()
+      local fits = math.floor(spare / it.weight)
+      if fits <= 0 then break end
+      if fits < n then n = fits end
+    end
+    local slot
+    for i = 1, #inv do
+      if inv[i].item == id and inv[i].n < stack then slot = i break end
+    end
+    if not slot then
+      if #inv >= g.slots then break end
+      inv[#inv + 1] = { item = id, n = 0 }
+      slot = #inv
+    end
+    local room = stack - inv[slot].n
+    local take = n < room and n or room
+    inv[slot].n = inv[slot].n + take
+    n = n - take
+    put = put + take
+  end
+  return put
+end
+
+local function inv_count(id)
+  local c = 0
+  for i = 1, #inv do if inv[i].item == id then c = c + inv[i].n end end
+  return c
+end
+
+local function inv_remove(id, n)
+  local took = 0
+  for i = #inv, 1, -1 do
+    if inv[i].item == id and n > took then
+      local take = inv[i].n < (n - took) and inv[i].n or (n - took)
+      inv[i].n = inv[i].n - take
+      took = took + take
+      if inv[i].n <= 0 then table.remove(inv, i) end
+    end
+  end
+  return took
+end
+
+-- Using one. What it does comes off the record, so an item that heals 3 heals 3 because somebody
+-- typed 3, not because the engine has a notion of bandages.
+local function inv_use(slot)
+  local e = inv[slot]
+  if not e then return false end
+  local it = D.items[e.item + 1]
+  if not it or (it.use or 0) == 0 then return false end
+  local amt = it.amount or 0
+  if it.use == 1 then                                       -- heals
+    player.hp = player.hp + amt
+    if player.hp > player.max_hp then player.hp = player.max_hp end
+  elseif it.use == 2 then                                   -- cures a status
+    player.status = nil
+  elseif it.use == 3 then                                   -- restores stamina: the second meter, by convention
+    meter_add(2, amt)
+  elseif it.use == 4 then                                   -- buffs for a while
+    player.buff, player.buff_t = it.amount, it.duration or 300
+  elseif it.use == 5 then                                   -- unlocks something
+    player.key_used = e.item
+  end
+  if (it.consumed or 0) ~= 0 then inv_remove(e.item, 1) end
+  return true
+end
+
+-- Something lying on the ground, waiting to be walked over.
+local function update_drops()
+  for i = #drops, 1, -1 do
+    local d = drops[i]
+    d.t = d.t + 1
+    local dx, dy = (player.x + TILE / 2) - (d.x + TILE / 2), (player.y + TILE / 2) - (d.y + TILE / 2)
+    if dx * dx + dy * dy < (TILE * 0.8) * (TILE * 0.8) and not player.dead then
+      if inv_add(d.item, d.n or 1) > 0 then
+        picked = { item = d.item, t = 90 }                  -- so the HUD can say what you just got
+        table.remove(drops, i)
+      end
+    end
+  end
+end
+
+local function draw_drops()
+  for i = 1, #drops do
+    local d = drops[i]
+    local it = D.items and D.items[d.item + 1]
+    if it and (it.sprite or 0) > 0 then
+      -- a gentle bob, so a thing on the floor reads as a thing to pick up rather than scenery
+      local bob = ((d.t // 10) % 2 == 0) and 0 or 1
+      spr(it.sprite, d.x // 1, (d.y - bob) // 1, 1, 1, false, false, it.pal or 0)
+    end
   end
 end
 
@@ -487,6 +619,13 @@ local function update_death()
   elseif (g.respawn or 0) == 1 then
     player.x, player.y = player.sx, player.sy    -- the last door, which is where this map began
   end                                            -- 2 is where you fell, so nothing moves
+  if (g.drop_on_death or 0) ~= 0 then
+    -- everything out of your pockets, where you fell, which is the whole point of the setting
+    for i = 1, #inv do
+      drops[#drops + 1] = { item = inv[i].item, n = inv[i].n, x = player.x, y = player.y, t = 0 }
+    end
+    inv = {}
+  end
   player.hp = player.max_hp
   player.dead, player.dead_t = false, 0
   player.inv_t = 90                              -- a breath of safety, or you die in the same jaws
@@ -498,6 +637,8 @@ function _update()
   if not player.locked and not player.dead then update_player() end
   if player.dead then update_death() end
   update_actors()
+  update_drops()
+  if picked and picked.t > 0 then picked.t = picked.t - 1 end
   meters_tick()
   update_triggers()
   if msg_t > 0 then
@@ -560,6 +701,7 @@ function _draw()
   map(0, 0, 0, 0, cur().w, cur().h)
   draw_sparse(cur().detail or {})
 
+  draw_drops()
   draw_actors()
 
   -- the player, blinking while he cannot be hurt, so the safe moment after a hit is visible
