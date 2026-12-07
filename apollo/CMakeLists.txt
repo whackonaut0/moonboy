@@ -85,3 +85,11 @@ endif()
 if(MB_LSAN_ENV)
   set_tests_properties(apollo_widgets_respond apollo_undo apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
+
+# The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.
+if(MB_BUILD_TESTS)
+  add_executable(engine_test ${CMAKE_SOURCE_DIR}/tests/engine_test.c ${CMAKE_SOURCE_DIR}/apollo/engine2_data.c)
+  target_link_libraries(engine_test PRIVATE mb_lua m)
+  target_include_directories(engine_test PRIVATE ${CMAKE_SOURCE_DIR}/third_party/lua-5.4.8)
+  add_test(NAME runtime_combat COMMAND engine_test)
+endif()

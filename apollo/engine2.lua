@@ -112,6 +112,10 @@ local function free_box(px, py, w, h)
            or solid_px(px, py + h - 1) or solid_px(px + w - 1, py + h - 1))
 end
 
+-- Defined further down with the rest of the combat, but used here: Lua only sees locals declared
+-- above the line that mentions them.
+local player_attack
+
 local function update_player()
   local g = D.game
   local ax, ay = 0, 0
@@ -140,6 +144,20 @@ local function update_player()
   -- the floor can hurt or heal
   if k == T_HURT then meter_add(1, -flag_value(player.x // TILE, player.y // TILE) / 60) end
   if k == T_HEAL then meter_add(1,  flag_value(player.x // TILE, player.y // TILE) / 60) end
+
+  -- knockback from being hit carries you whatever you are holding down
+  if player.kx ~= 0 or player.ky ~= 0 then
+    if free_box((player.x + player.kx) // 1, player.y // 1, w, h) then player.x = player.x + player.kx end
+    if free_box(player.x // 1, (player.y + player.ky) // 1, w, h) then player.y = player.y + player.ky end
+    player.kx, player.ky = player.kx * 0.75, player.ky * 0.75
+    if math.abs(player.kx) < 0.1 then player.kx = 0 end
+    if math.abs(player.ky) < 0.1 then player.ky = 0 end
+  end
+
+  if player.inv_t > 0 then player.inv_t = player.inv_t - 1 end
+  if player.atk_t > 0 then player.atk_t = player.atk_t - 1 end
+  if player.swing > 0 then player.swing = player.swing - 1 end
+  if btnp(A) and player.atk_t <= 0 then player_attack() end
 
   player.t = player.t + 1
   if player.moving then player.frame = (player.t // 8) % 4 else player.frame = 0 end
@@ -195,64 +213,235 @@ end
 -- being two records. Each placed actor is a small table of its own: there are tens of them, not
 -- sixteen thousand, so unlike map cells they can afford to be tables.
 local actors = {}
+local drops  = {}       -- what dead things left behind, waiting to be picked up
+
+-- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
+-- them in three tables and the cart carries all three.
+local KIND_TABLE = { [0] = "enemies", [1] = "npcs", [2] = "mounts" }
+local function arec(a)
+  local t = D[KIND_TABLE[a.w.k] or "enemies"]
+  return t and t[a.w.id + 1]
+end
 
 local function spawn_actors(m)
   actors = {}
   for i = 1, #(m.who or {}) do
     local w = m.who[i]
-    actors[#actors + 1] = {
+    local a = {
       w = w,
-      x = w.x * TILE, y = w.y * TILE,          -- where it is now, in pixels
-      hx = w.x * TILE, hy = w.y * TILE,        -- home, so patrol and wander know where to come back to
+      x = w.x * TILE, y = w.y * TILE,
+      hx = w.x * TILE, hy = w.y * TILE,
       face = w.face or 0, frame = 0, t = 0,
-      dir = 1, awake = (w.act ~= 5),           -- 5 is asleep
+      dir = 1, awake = (w.act ~= 5),
+      kx = 0, ky = 0,                        -- knockback still to be worked off
+      hurt_t = 0, swing = 0, cool = 0,
+      dead = false, death_t = 0, gone = false,
     }
+    local e = arec(a)
+    a.hp = e and e.hp or 1                   -- health comes off the record, so editing it means something
+    actors[#actors + 1] = a
   end
 end
 
--- One step of whatever this actor was told to do. Deliberately plain: the point of placement is that
--- a level is arranged, not that every enemy has an AI.
-local function update_actors()
+-- ---- combat --------------------------------------------------------------------------------------
+--
+-- The editor has always let you give an enemy health, armour, reach, damage and a cooldown, and a
+-- weapon its own damage, range, rate and knockback. None of it reached the game: the A button
+-- dismissed a text box and nothing in the world could hurt anything. Everything below reads those
+-- numbers straight off the records, so what you typed in the editor is what the game does.
+
+local function hurt_player(dmg, fromx, fromy)
+  if player.inv_t > 0 or player.dead or dmg <= 0 then return end
+  player.hp = player.hp - dmg
+  player.inv_t = D.game.iframes or 45
+  if (D.game.knockback or 0) ~= 0 then
+    local dx, dy = player.x - fromx, player.y - fromy
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d > 0.5 then player.kx, player.ky = dx / d * 2.5, dy / d * 2.5 end
+  end
+  if player.hp <= 0 then
+    player.hp, player.dead, player.dead_t = 0, true, 0
+    player.deaths = (player.deaths or 0) + 1
+  end
+end
+
+local function hit_actor(a, dmg, ux, uy, kb)
+  local e = arec(a)
+  if not e or a.dead then return end
+  local real = dmg - (e.armour or 0)
+  if real < 1 then real = 1 end              -- armour softens a hit, it never makes a thing immune
+  a.hp = a.hp - real
+  a.hurt_t = 12
+  a.awake = true                             -- being hit wakes anything, whatever it was told to do
+  if kb > 0 then a.kx, a.ky = ux * kb, uy * kb end
+  if a.hp <= 0 then
+    a.dead, a.death_t = true, 0
+    player.xp = (player.xp or 0) + (e.xp or 0)
+    if (e.drop or 0) > 0 and rnd(100) < (e.drop_pct or 0) then
+      drops[#drops + 1] = { item = e.drop, x = a.x, y = a.y, t = 0 }
+    end
+  end
+end
+
+function player_attack()           -- fills in the local declared above update_player
+  local w = D.weapons and D.weapons[player.weapon or 0]
+  local reach = (w and w.range or 1.0) * TILE
+  local dmg   = (w and w.damage or 1)
+  local kb    = (w and w.knockback or 0)
+  player.atk_t = (w and w.rate or 18)
+  player.swing = 10
+  local fx, fy = 0, 0
+  if player.face == 0 then fy = -1 elseif player.face == 1 then fx = 1
+  elseif player.face == 2 then fy = 1 else fx = -1 end
   for i = 1, #actors do
-    local a, w = actors[i], actors[i].w
-    a.t = a.t + 1
-    local sp, rng = 0.35, (w.rng or 4) * TILE
-    if w.act == 1 then                          -- patrol left and right
-      a.x = a.x + sp * a.dir
-      if a.x > a.hx + rng then a.x, a.dir = a.hx + rng, -1
-      elseif a.x < a.hx - rng then a.x, a.dir = a.hx - rng, 1 end
-      a.face = a.dir > 0 and 2 or 1
-    elseif w.act == 2 then                      -- patrol up and down
-      a.y = a.y + sp * a.dir
-      if a.y > a.hy + rng then a.y, a.dir = a.hy + rng, -1
-      elseif a.y < a.hy - rng then a.y, a.dir = a.hy - rng, 1 end
-      a.face = a.dir > 0 and 0 or 3
-    elseif w.act == 3 then                      -- wander, never leaving its range
-      if a.t % 40 == 0 then a.dir = math.floor(rnd(4)) end
-      local dx = (a.dir == 2 and sp or a.dir == 1 and -sp or 0)
-      local dy = (a.dir == 0 and sp or a.dir == 3 and -sp or 0)
-      if math.abs((a.x + dx) - a.hx) < rng then a.x = a.x + dx end
-      if math.abs((a.y + dy) - a.hy) < rng then a.y = a.y + dy end
-      if dx ~= 0 or dy ~= 0 then a.face = a.dir end
-    elseif w.act == 4 and a.awake then          -- chase, once the player is close enough
-      local dx, dy = player.x - a.x, player.y - a.y
-      if dx * dx + dy * dy < rng * rng then
-        local d = math.sqrt(dx * dx + dy * dy)
-        if d > 1 then
-          a.x = a.x + sp * dx / d; a.y = a.y + sp * dy / d
-          a.face = math.abs(dx) > math.abs(dy) and (dx > 0 and 2 or 1) or (dy > 0 and 0 or 3)
+    local a = actors[i]
+    if a.w.k == 0 and not a.dead and not a.gone then
+      local dx = (a.x + TILE / 2) - (player.x + TILE / 2)
+      local dy = (a.y + TILE / 2) - (player.y + TILE / 2)
+      local d = math.sqrt(dx * dx + dy * dy)
+      if d <= reach then
+        local u = d > 0 and d or 1
+        -- in front of you, or close enough that facing should not matter: a thing standing near
+        -- enough to bite you is near enough to be hit back, whichever way you are looking
+        if d < TILE * 1.25 or (dx * fx + dy * fy) > d * 0.35 then
+          hit_actor(a, dmg, dx / u, dy / u, kb)
         end
       end
     end
-    if w.act ~= 0 and w.act ~= 5 then a.frame = (a.t // 8) % 4 end
   end
+end
+
+-- One step of whatever this actor was told to do, then whatever it does about the player.
+local function update_actors()
+  for i = 1, #actors do
+    local a, w = actors[i], actors[i].w
+    local e = arec(a)
+    a.t = a.t + 1
+    if a.hurt_t > 0 then a.hurt_t = a.hurt_t - 1 end
+    if a.swing > 0 then a.swing = a.swing - 1 end
+
+    -- knockback runs down whatever else is happening, including being dead
+    if a.kx ~= 0 or a.ky ~= 0 then
+      if free_box((a.x + a.kx) // 1, a.y // 1, TILE, TILE) then a.x = a.x + a.kx end
+      if free_box(a.x // 1, (a.y + a.ky) // 1, TILE, TILE) then a.y = a.y + a.ky end
+      a.kx, a.ky = a.kx * 0.75, a.ky * 0.75
+      if math.abs(a.kx) < 0.1 then a.kx = 0 end
+      if math.abs(a.ky) < 0.1 then a.ky = 0 end
+    end
+
+    if a.dead then
+      a.death_t = a.death_t + 1
+      local anim = (e and e.n_death or 1) * (e and e.spd_death or 6)
+      local mode = e and e.corpse_mode or 0
+      if a.death_t > anim then
+        if mode == 0 then a.gone = true
+        elseif mode == 1 and a.death_t > anim + (e.corpse_secs or 10) * 60 then a.gone = true
+        elseif mode == 3 and a.death_t > anim + 120 then a.gone = true end
+      end
+      goto continue
+    end
+
+    do
+      local sp = (e and e.speed or 0.4) * TILE / 8
+      local rng = (w.rng or 4) * TILE
+
+      -- has it noticed you? Sight 0 or "never" leaves it asleep until something wakes it.
+      if e and (e.spot or 0) ~= 0 and (e.sight or 0) > 0 then
+        local dx, dy = player.x - a.x, player.y - a.y
+        local d2 = dx * dx + dy * dy
+        local see = (e.sight * TILE)
+        if d2 < see * see then a.awake, a.lost = true, 0
+        elseif a.awake then
+          a.lost = (a.lost or 0) + 1
+          if a.lost > (e.lose or 180) then a.awake = false end
+        end
+      end
+
+      local chasing = a.awake and e and (e.chase_speed or 0) > 0 and w.act ~= 0
+      if chasing or w.act == 4 then
+        if a.awake and not player.dead then
+          local dx, dy = player.x - a.x, player.y - a.y
+          local d = math.sqrt(dx * dx + dy * dy)
+          local cs = (e and e.chase_speed or 0.8) * TILE / 8
+          if d > (e and e.reach or 1) * TILE * 0.8 then
+            local nx, ny = a.x + cs * dx / d, a.y + cs * dy / d
+            if free_box(nx // 1, a.y // 1, TILE, TILE) then a.x = nx end
+            if free_box(a.x // 1, ny // 1, TILE, TILE) then a.y = ny end
+          end
+          a.face = math.abs(dx) > math.abs(dy) and (dx > 0 and 1 or 3) or (dy > 0 and 2 or 0)
+        end
+      elseif w.act == 1 then
+        a.x = a.x + sp * a.dir
+        if a.x > a.hx + rng then a.x, a.dir = a.hx + rng, -1
+        elseif a.x < a.hx - rng then a.x, a.dir = a.hx - rng, 1 end
+        a.face = a.dir > 0 and 1 or 3
+      elseif w.act == 2 then
+        a.y = a.y + sp * a.dir
+        if a.y > a.hy + rng then a.y, a.dir = a.hy + rng, -1
+        elseif a.y < a.hy - rng then a.y, a.dir = a.hy - rng, 1 end
+        a.face = a.dir > 0 and 2 or 0
+      elseif w.act == 3 then
+        if a.t % 40 == 0 then a.dir = math.floor(rnd(4)) end
+        local dx = (a.dir == 2 and sp or a.dir == 1 and -sp or 0)
+        local dy = (a.dir == 0 and sp or a.dir == 3 and -sp or 0)
+        if math.abs((a.x + dx) - a.hx) < rng and free_box((a.x + dx) // 1, a.y // 1, TILE, TILE) then a.x = a.x + dx end
+        if math.abs((a.y + dy) - a.hy) < rng and free_box(a.x // 1, (a.y + dy) // 1, TILE, TILE) then a.y = a.y + dy end
+        if dx ~= 0 then a.face = dx > 0 and 1 or 3 elseif dy ~= 0 then a.face = dy > 0 and 2 or 0 end
+      end
+
+      -- hitting you, if it is the sort of thing that does
+      if e and (e.damage or 0) > 0 and a.awake and not player.dead then
+        a.cool = a.cool - 1
+        local dx, dy = player.x - a.x, player.y - a.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= (e.reach or 1) * TILE and a.cool <= 0 then
+          a.cool = e.cooldown or 60
+          a.swing = 12
+          hurt_player(e.damage, a.x, a.y)
+        end
+      end
+
+      if w.act ~= 0 and w.act ~= 5 then a.frame = (a.t // 8) % 4 end
+    end
+    ::continue::
+  end
+end
+
+-- Which frames to draw it with: dying, lying there, swinging, flinching, or walking about.
+local function actor_frames(a)
+  local e = arec(a)
+  if not e then return a.w.spr, 0, 1 end
+  if a.dead then
+    local n = e.n_death or 1
+    local f = a.death_t // (e.spd_death or 6)
+    if f >= n then
+      local corpse = (e.spr_corpse or 0) ~= 0 and e.spr_corpse or e.spr_death
+      return corpse or a.w.spr, 0, 0            -- a corpse does not face anywhere
+    end
+    return e.spr_death or a.w.spr, f, 0
+  end
+  if a.swing > 0 and (e.spr_attack or 0) ~= 0 then
+    return e.spr_attack, ((12 - a.swing) // (e.spd_attack or 6)) % (e.n_attack or 1), 1
+  end
+  if a.hurt_t > 0 and (e.spr_hurt or 0) ~= 0 then return e.spr_hurt, 0, 1 end
+  if (e.spr_move or 0) ~= 0 then
+    return e.spr_move, (a.t // (e.spd_move or 8)) % (e.n_move or 1), 1
+  end
+  return a.w.spr, 0, 1
 end
 
 local function draw_actors()
   for i = 1, #actors do
-    local a, w = actors[i], actors[i].w
-    if w.spr and w.spr > 0 then
-      spr(w.spr + a.face * 4 + a.frame, a.x // 1, a.y // 1, 1, 1, false, false, w.pal or 0)
+    local a = actors[i]
+    if not a.gone then
+      local base, f, faced = actor_frames(a)
+      if base and base > 0 then
+        local idx = base + (faced == 1 and a.face * 4 or 0) + f
+        -- a flinching enemy blinks, so a hit reads even when there is no hurt frame drawn for it
+        if a.hurt_t == 0 or (a.hurt_t // 2) % 2 == 0 then
+          spr(idx, a.x // 1, a.y // 1, 1, 1, false, false, a.w.pal or 0)
+        end
+      end
     end
   end
 end
@@ -275,11 +464,39 @@ function _init()
   if not D.maps[map_i] then map_i = 1 end
   load_map()
   player.x, player.y = (D.game.start_x or 2) * TILE, (D.game.start_y or 2) * TILE
+  player.max_hp = D.game.max_hp or 6
+  player.hp     = player.max_hp
+  player.inv_t, player.atk_t, player.swing = 0, 0, 0
+  player.kx, player.ky, player.xp = 0, 0, 0
+  player.dead, player.dead_t, player.deaths = false, 0, 0
+  player.weapon = (D.weapons and #D.weapons > 0) and 1 or 0    -- the first weapon, until you can choose
+  player.sx, player.sy = player.x, player.y                   -- where this map started, for respawning
   if D.game.music_on == 1 then music(0) end
+end
+
+-- What happens when you die. The editor has always offered four answers and the game had none of
+-- them: you simply stopped moving for ever.
+local function update_death()
+  player.dead_t = player.dead_t + 1
+  if player.dead_t < 90 then return end          -- a moment and a half to see that it happened
+  local g = D.game
+  if (g.respawn or 0) == 3 then return end       -- game over: the title screen is not ours to show yet
+  if (g.permadeath or 0) ~= 0 then return end
+  if (g.respawn or 0) == 0 then
+    player.x, player.y = (g.start_x or 2) * TILE, (g.start_y or 2) * TILE
+  elseif (g.respawn or 0) == 1 then
+    player.x, player.y = player.sx, player.sy    -- the last door, which is where this map began
+  end                                            -- 2 is where you fell, so nothing moves
+  player.hp = player.max_hp
+  player.dead, player.dead_t = false, 0
+  player.inv_t = 90                              -- a breath of safety, or you die in the same jaws
+  player.kx, player.ky = 0, 0
+  if (g.respawn or 0) ~= 2 then load_map() end   -- back at the start means the map is fresh again
 end
 
 function _update()
   if not player.locked and not player.dead then update_player() end
+  if player.dead then update_death() end
   update_actors()
   meters_tick()
   update_triggers()
@@ -315,6 +532,28 @@ local function draw_sparse(list)
   end
 end
 
+-- Health, drawn the way the game settings asked for it: a row of hearts, or a number.
+local function draw_hud_health()
+  local g = D.game
+  local max = player.max_hp or 0
+  if max <= 0 then return end
+  if (g.hearts or 0) ~= 0 then
+    -- half a heart per point, so an odd number of hearts is possible without half-sprites
+    local full = player.hp // 2
+    local half = player.hp % 2
+    for i = 0, (max + 1) // 2 - 1 do
+      local x = 4 + i * 9
+      local lit = (i < full) and 5 or (i == full and half == 1 and 3 or 1)
+      rectfill(x, 4, x + 6, 10, lit)
+    end
+  else
+    text(player.hp .. "/" .. max, 4, 4, 5)
+  end
+  if player.dead then
+    text("YOU DIED", SW // 2 - 32, SH // 2 - 4, 5)
+  end
+end
+
 function _draw()
   palette(D.ui_pal)
   cls(1)
@@ -323,14 +562,17 @@ function _draw()
 
   draw_actors()
 
-  -- the player
-  local base = D.player_spr + player.face * 4
-  spr(base + player.frame, player.x // 1, player.y // 1, D.psize // 8, D.psize // 8, false, false, D.player_pal)
+  -- the player, blinking while he cannot be hurt, so the safe moment after a hit is visible
+  if not player.dead and (player.inv_t == 0 or (player.inv_t // 3) % 2 == 0) then
+    local base = D.player_spr + player.face * 4
+    spr(base + player.frame, player.x // 1, player.y // 1, D.psize // 8, D.psize // 8, false, false, D.player_pal)
+  end
 
   draw_sparse(over)
 
   -- the HUD, which is drawn without the camera
   camera(0, 0)
+  draw_hud_health()
   for i, m in ipairs(D.meters) do
     if m.hud == 1 then
       local s = meters[i]

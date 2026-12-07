@@ -206,7 +206,10 @@ void world_fill(map_t *m, int layer, int x, int y, int tile, int pal)
 /* ---------------------------------------------------------------- placed actors */
 
 const char *const ACT_KIND_NAME[ACT_KINDS] = { "Enemy", "NPC", "Mount" };
-const char *const FACE_NAME[4] = { "Down", "Left", "Right", "Up" };
+/* The same order the sprite sheet uses: a sheet's rows run up, right, down, left, and the player
+ * already faced that way. Having the editor name them in another order meant a placed actor looked
+ * the wrong way the moment it was drawn. */
+const char *const FACE_NAME[4] = { "Up", "Right", "Down", "Left" };
 const char *const AB_NAME[AB_COUNT] = { "Stand still", "Patrol left and right", "Patrol up and down",
                                         "Wander", "Chase on sight", "Asleep" };
 const char *const AB_HELP[AB_COUNT] = {

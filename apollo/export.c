@@ -116,6 +116,97 @@ static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cel
 
 /* An editor cell of 16 pixels is FOUR of the console's 8 x 8 map cells, so a map is expanded on the way
  * out. That is also why a 16-pixel map can only be 32 x 32: the console's map is 512 pixels square. */
+/* A run of animation frames, interned in a row so the engine can walk them by adding to the first.
+ * A sprite in the editor is a position on a sheet; a cart holds tiles, so the two have to be joined
+ * here or an animation arrives as one still frame. */
+static int intern_anim(pack_t *P, int spr, int frames)
+{
+    if (!spr_valid(spr)) return 0;
+    int sh = spr_sheet(spr), ix = spr_index(spr);
+    int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
+    int first = 0;
+    for (int fr = 0; fr < frames; fr++) {
+        int k = ix + fr;
+        if (k >= sheet_cells(sh)) break;              /* ran off the end of the sheet */
+        unsigned char blk[64];
+        read_block(sh, (k % cols) * cs, (k / cols) * cs, blk);
+        int tile = intern(P, blk);
+        if (fr == 0) first = tile;
+    }
+    return first;
+}
+
+/* Every record of a table, written out from its schema rather than by hand.
+ *
+ * The four tables the cart carried were each written by their own block of fprintf, which is why
+ * there were four: enemies, weapons, items, statuses, effects, projectiles and quests all had
+ * complete editor tabs and nothing in the cart at all, so the engine could not have honoured them
+ * even if it wanted to. The schema already knows every field's name, type and offset - the same
+ * knowledge that builds the forms and saves the project - so one writer covers every table, and a
+ * field added in the editor appears in the cart without anyone remembering to come here.
+ *
+ * Sprites are the one thing that cannot be copied straight across: a cart stores tiles, not sheet
+ * positions. An F_SPRITE field is interned, and where a field called n_<thing> sits beside
+ * spr_<thing> - which is how the editor names its animations - that many frames are interned in a
+ * row so the run survives. */
+static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
+{
+    fprintf(f, "D.%s = {\n", luaname);
+    for (int i = 0; t && i < t->n; i++) {
+        const void *rec = tbl_at(t, i);
+        fputs(" {", f);
+        for (int fi = 0; fi < t->s->nf; fi++) {
+            const ui_field *fl = &t->s->f[fi];
+            if (!fl->key || !fl->key[0] || fl->type == F_TITLE || fl->type == F_ANIM) continue;
+            const char *v = (const char *)rec + fl->off;
+            /* A zero is left out and read back as `rec.thing or 0` in Lua. Writing every field of
+               every record cost 54 KB of the console's 192 KB on a demo project with a handful of
+               records, because a Lua table pays for each key; most fields of most records are zero,
+               and a key that is not there costs nothing. */
+            switch (fl->type) {
+                case F_INT: case F_BOOL: case F_ENUM: case F_REF: case F_PALETTE: {
+                    int iv = *(const int *)v;
+                    if (iv) fprintf(f, "%s=%d,", fl->key, iv);
+                    break;
+                }
+                case F_FLOAT: case F_SLIDER: {
+                    float fv = *(const float *)v;
+                    if (fv != 0.0f) fprintf(f, "%s=%.4f,", fl->key, (double)fv);
+                    break;
+                }
+                case F_SPRITE: {
+                    int spr = *(const int *)v, frames = 1;
+                    if (!spr_valid(spr)) break;
+                    if (!strncmp(fl->key, "spr_", 4)) {
+                        char nk[48];
+                        snprintf(nk, sizeof nk, "n_%s", fl->key + 4);
+                        frames = tbl_field_int(t->s, rec, nk, 1);
+                        if (frames < 1) frames = 1;
+                    }
+                    fprintf(f, "%s=%d,", fl->key, intern_anim(P, spr, frames));
+                    break;
+                }
+                case F_TEXT: case F_NOTE: {
+                    if (!strcmp(fl->key, "notes")) break;        /* for the author, not the console */
+                    if (!*v) break;
+                    fprintf(f, "%s=\"", fl->key);
+                    for (const char *c = v; *c; c++) {
+                        if (*c == '"' || *c == '\\') fputc('\\', f);
+                        if (*c == '\n') { fputs("\\n", f); continue; }
+                        if (*c == '\r') continue;
+                        fputc(*c, f);
+                    }
+                    fputs("\",", f);
+                    break;
+                }
+                default: break;
+            }
+        }
+        fputs(" },\n", f);
+    }
+    fputs("}\n", f);
+}
+
 static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
 {
     FILE *f = fopen(path, "wb");
@@ -281,6 +372,19 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         fputs("\" },\n", f);
     }
     fputs("}\n", f);
+    /* Everything the editor can author, by name rather than by index, so adding a tab to the editor
+       does not need a change here. The engine looks these up the same way. */
+    { static const struct { const char *kind, *lua; } TBL[] = {
+        { "enemy", "enemies" }, { "npc", "npcs" }, { "mount", "mounts" },
+        { "weapon", "weapons" }, { "proj", "projectiles" }, { "item", "items" },
+        { "effect", "effects" }, { "status", "statuses" }, { "quest", "quests" },
+        { "recipe", "recipes" }, { "crop", "crops" }, { "faction", "factions" },
+        { "var", "vars" },
+      };
+      for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++)
+          write_records(P, f, TBL[k].lua, tbl_find(TBL[k].kind));
+    }
+
     fputs("D.triggers = {\n", f);
     for (int i = 0; i < tg->n; i++) {
         trigger_t *t = tbl_at(tg, i);
