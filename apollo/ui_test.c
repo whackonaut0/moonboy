@@ -5,6 +5,7 @@
  * in the hand. So this drives synthetic mouse and key events through the real widget code and checks what
  * came out. Run by ctest. */
 #include "ui.h"
+#include "sheets.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -36,6 +37,15 @@ static void ev_text(const char *t)
     SDL_Event e; memset(&e, 0, sizeof e);
     e.type = SDL_TEXTINPUT; snprintf(e.text.text, sizeof e.text.text, "%s", t);
     ui_event(&e);
+}
+
+/* The palette chooser on its own, so a test can click a row of it. */
+static void pick_screen(void)
+{
+    ui_begin(800, 600);
+    pal_pick_draw(R, 800, 600);
+    ui_end();
+    SDL_RenderPresent(R);
 }
 
 /* The screen under test: one of each widget, at coordinates the test can predict. */
@@ -127,8 +137,26 @@ int main(void)
     ev_move(60, ly); ev_down(60, ly); screen(); ev_up(60, ly); screen();
     CHECK(g_sel >= 1 && g_sel <= 3, "list selected %d, wanted a middle row", g_sel);
 
+    /* ---- choosing a colour must not take the editor down ----
+       pal_pick_draw used to clear its own target pointer in the middle of the row loop, and the next
+       row opened by reading through it. The open picker screenshotted perfectly and died on every pick,
+       which is the whole argument for driving the clicks instead of looking at pictures. */
+    {
+        int target = 3;
+        pal_pick_open(&target);
+        pick_screen();
+        CHECK(pal_pick_active(), "palette picker did not stay open");
+        int px = 220, py = 120;                 /* an early row, with more rows after it */
+        ev_move(px, py); pick_screen();
+        ev_down(px, py); pick_screen();
+        ev_up(px, py);   pick_screen();
+        CHECK(!pal_pick_active(), "palette picker stayed open after a pick");
+        CHECK(target != 3, "the pick did not change the palette (still %d)", target);
+        CHECK(target >= 0 && target < NPAL, "the pick wrote %d, which is not a palette", target);
+    }
+
     ui_shutdown();
     SDL_DestroyRenderer(R); SDL_DestroyWindow(w); SDL_Quit();
-    if (!fails) puts("ok: dropdowns, numbers, checkboxes, text and lists all respond");
+    if (!fails) puts("ok: dropdowns, numbers, checkboxes, text, lists and the palette picker all respond");
     return fails ? 1 : 0;
 }

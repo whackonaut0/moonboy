@@ -322,6 +322,7 @@ void spr_pick_draw(SDL_Renderer *r, int winw, int winh)
     if (g_scroll < 0) g_scroll = 0;
 
     ui_clip(grid);
+    int chosen = 0, have = 0;      /* "have" so SPR_NONE is a real answer, not a sentinel */
     for (int i = 0; i < n; i++) {
         int px = grid.x + (i % per) * (z + 4) + 2, py = grid.y + (i / per) * (z + 4) + 2 - g_scroll;
         if (py + z < grid.y || py > grid.y + grid.h) continue;
@@ -332,7 +333,10 @@ void spr_pick_draw(SDL_Renderer *r, int winw, int winh)
         int hov = ui_hover(d) && ui_hover(grid);
         if (*g_target == id) ui_line_rect(ui_r(d.x - 2, d.y - 2, d.w + 4, d.h + 4), UI_MINT);
         else if (hov) ui_line_rect(d, UI_PALE);
-        if (hov && ui_click(d)) { *g_target = id; g_target = NULL; }
+        /* Closing the picker here would strand the rest of this loop - and the row below reads
+           *g_target on its way past - so the choice is only remembered, and applied once the
+           whole modal has finished drawing. */
+        if (hov && ui_click(d)) { chosen = id; have = 1; }
     }
     ui_clip_off();
     ui_line_rect(grid, UI_EDGE);
@@ -350,7 +354,7 @@ void spr_pick_draw(SDL_Renderer *r, int winw, int winh)
     ui_rect none = ui_r(foot.x + foot.w - 186, foot.y, 88, 26);
     ui_line_rect(none, UI_EDGE);
     ui_draw_text_c(none, "no picture", ui_hover(none) ? UI_PALE : UI_MINT_DIM);
-    if (ui_click(none)) { *g_target = SPR_NONE; g_target = NULL; }
+    if (ui_click(none)) { chosen = SPR_NONE; have = 1; }
     ui_rect cancel = ui_r(foot.x + foot.w - 92, foot.y, 88, 26);
     ui_line_rect(cancel, UI_MINT);
     ui_draw_text_c(cancel, "cancel", ui_hover(cancel) ? UI_PALE : UI_MINT);
@@ -358,6 +362,7 @@ void spr_pick_draw(SDL_Renderer *r, int winw, int winh)
 
     ui_panel_end();
     ui_modal_clear();
+    if (have) { *g_target = chosen; g_target = NULL; }
 }
 
 /* ------------------------------------------------------------------ the palette chooser */
@@ -389,6 +394,7 @@ void pal_pick_draw(SDL_Renderer *r, int winw, int winh)
     if (p_scroll < 0) p_scroll = 0;
 
     ui_clip(list);
+    int chosen = -1;
     for (int p = 0; p < NPAL; p++) {
         int y = list.y + p * row - p_scroll;
         if (y + row < list.y || y > list.y + list.h) continue;
@@ -409,7 +415,10 @@ void pal_pick_draw(SDL_Renderer *r, int winw, int winh)
             char a[96]; snprintf(a, sizeof a, "by %s", au);
             ui_draw_text(q.x + q.w - ui_text_w(a) - 10, q.y + 4, a, UI_MINT_DIM);
         }
-        if (hov && ui_click(q)) { *p_target = p; p_target = NULL; }
+        /* Same as the sprite grid: remember it, apply it once the modal is done. Clearing
+           p_target in here left the next row dereferencing a null pointer, which is why
+           picking a colour used to take the editor down. */
+        if (hov && ui_click(q)) chosen = p;
     }
     ui_clip_off();
     ui_line_rect(list, UI_EDGE);
@@ -421,6 +430,7 @@ void pal_pick_draw(SDL_Renderer *r, int winw, int winh)
 
     ui_panel_end();
     ui_modal_clear();
+    if (chosen >= 0) { *p_target = chosen; p_target = NULL; }
 }
 
 /* ------------------------------------------------------------------ the fields */
