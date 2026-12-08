@@ -68,19 +68,27 @@ static const char *CART =
 "              { what=24, who=0 },\n"
 "              { what=25 }, { what=26 },\n"
 "              { what=27, talk=0 } },\n"
-"  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 } },\n"
+"  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 },\n"
+"              { name='Pistol', kind=1, damage=3, range=8, rate=12, proj=0, ammo=1, mag=6, reload=40 },\n"
+"              { name='Shotgun', kind=2, damage=2, range=6, rate=30, proj=0, pellets=5, spread=20 } },\n"
+"  projectiles = { { name='Round', sprite={sub=1,30}, speed=3, range=8, damage=3, size=3,\n"
+"                    stopped_by=0, pierce=0 } },\n"
 "  items = { { name='Bandage', kind=2, sprite={sub=1,9}, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
 "            { name='Brick',   kind=4, sprite={sub=1,10}, stack=2, weight=40 },\n"
 "            { name='Cap',     kind=0, sprite={sub=1,11}, stack=99, weight=0, value=5 },\n"
-"            { name='Antidote', kind=2, sprite={sub=1,12}, stack=3, weight=1, use=2, consumed=1 } },\n"
+"            { name='Antidote', kind=2, sprite={sub=1,12}, stack=3, weight=1, use=2, consumed=1 },\n"
+"            { name='Rounds', kind=3, ammo=1, sprite={sub=1,13}, stack=30, weight=0 } },\n"
 "  enemies = { { name='Shambler', hp=10, armour=1, damage=2, reach=1.2, cooldown=40,\n"
 "                speed=0.4, chase_speed=0.8, spot=1, sight=8, lose=120,\n"
 "                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
 "                n_move=4, spd_move=8,\n"
 "                spr_death={sub=1,17,18,19,20}, n_death=4, spd_death=6,\n"
-"                corpse_mode=0, xp=5 } },\n"
+"                corpse_mode=0, xp=5 },\n"
+"              { name='Spitter', hp=4, damage=2, attack=3, proj=0, cooldown=30,\n"
+"                speed=0, chase_speed=0, spot=1, sight=10, lose=200,\n"
+"                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, n_move=4, spd_move=8 } },\n"
 "  npcs = { { name='Trader', sells1=0, sells2=1, markup=100 } },\n"
-"  mounts = {}, projectiles = {},\n"
+"  mounts = {},\n"
 /* Poison: two a second for two seconds, then it turns you. Record 0 of a table on purpose - a
    reference of 0 used to be indistinguishable from a blank one. */
 "  effects = { { name='Blast', sprite={sub=1,20,21}, frames=2, spd_frame=4, loops=1,\n"
@@ -206,6 +214,14 @@ int main(void)
         "\nfunction probe_won()     return D.game.weight_on or -1 end"
         "\nfunction probe_wmax()    return D.game.weight_max or -1 end"
         "\nfunction probe_inv(id)   return inv_count(id) end"
+        "\nfunction probe_awake()   return (actors[1] and actors[1].awake) and 1 or 0 end"
+        "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
+        "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
+        "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_shots()   return #shots end"
+        "\nfunction probe_mag()     return player.mag or 0 end"
+        "\nfunction probe_wep(n)    player.weapon = n end"
+        "\nfunction probe_slot()    return player.slot or 1 end"
         "\nfunction probe_slots()   return #inv end"
         "\nfunction probe_drops()   return #drops end"
         "\nfunction probe_give(i,n) return inv_add(i, n) end"
@@ -330,6 +346,21 @@ int main(void)
     luaL_dostring(L, "probe_use(1)");
     CHECK(num(L, "probe_php()") == 6, "healing went past the maximum");
 
+    /* The buttons themselves, not the functions behind them. X used a bandage through a call that
+       sat above the code it was calling, so it was nil and the game died the first time anyone
+       pressed it - which no test noticed, because every test called inv_use directly. */
+    luaL_dostring(L, "probe_clear(); probe_give(0, 2); probe_sethp(1)");
+    g_held = 0;
+    frames(L, 1, 1u << 6);                                 /* X */
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_inv(0)") == 1, "pressing X did not use anything");
+    CHECK(num(L, "probe_php()") == 4, "pressing X did not heal him (%g)", num(L, "probe_php()"));
+    g_held = 0;
+    frames(L, 1, 1u << 7);                                 /* Y */
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_slot()") == 2, "pressing Y did not move to the next quick slot (%g)",
+          num(L, "probe_slot()"));
+
     /* And a thing on the floor is picked up by walking over it. */
     luaL_dostring(L, "probe_clear()");
     luaL_dostring(L, "probe_drop(0, 3)");
@@ -359,6 +390,52 @@ int main(void)
     luaL_dostring(L, "probe_clear()");
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
+
+    /* ---- shooting ------------------------------------------------------------------------------- */
+    /* A pistol with no rounds must not fire; with rounds it loads a magazine of six and spends them
+       one a shot. Every field of this - the ammo, the magazine, the spread, the pellets - was in the
+       editor and the engine fired none of it. */
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_wep(2)");                      /* the pistol */
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 1, 0);
+    CHECK(num(L, "probe_shots()") == 0, "it fired with no ammunition at all");
+
+    luaL_dostring(L, "probe_give(4, 10)");                 /* ten rounds */
+    frames(L, 25, 0);                                      /* the dry fire left a cooldown */
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_mag()") == 6, "pressing fire on an empty gun loaded %g rounds, expected a magazine of 6",
+          num(L, "probe_mag()"));
+    CHECK(num(L, "probe_inv(4)") == 4, "loading took the wrong number out of his pockets (%g left)",
+          num(L, "probe_inv(4)"));
+    g_held = 0; frames(L, 45, 0);                          /* and reloading takes its own 40 */
+    frames(L, 1, 1u << 4); frames(L, 1, 0);
+    CHECK(num(L, "probe_shots()") == 1, "a loaded pistol fired %g shots", num(L, "probe_shots()"));
+    CHECK(num(L, "probe_mag()") == 5, "firing did not spend a round (%g left)", num(L, "probe_mag()"));
+
+    /* A shotgun throws a handful at once. */
+    luaL_dostring(L, "probe_wep(3)");
+    g_held = 0; frames(L, 40, 0);
+    frames(L, 1, 1u << 4); frames(L, 1, 0);
+    CHECK(num(L, "probe_shots()") == 5, "a five-pellet shotgun put %g things in the air",
+          num(L, "probe_shots()"));
+
+    /* And what is in the air must hit something and go away again. */
+    luaL_dostring(L, "probe_noactors()");
+    frames(L, 120, 0);
+    CHECK(num(L, "probe_shots()") == 0, "%g shots are still flying after two seconds", num(L, "probe_shots()"));
+
+    /* And a spitter reaches as far as what it spits. Its Attack field has said "Spit (ranged)"
+       since the first version of the editor and it bit you from arm's length like everything else. */
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tough(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_spawn(0, 1, 1, 5)");           /* four tiles away, well past any reach,
+                                                              and on this side of the wall */
+    frames(L, 90, 0);
+    CHECK(num(L, "probe_shots()") > 0 || num(L, "probe_php()") < 999,
+          "a spitter six tiles away neither spat nor hit anything");
+    luaL_dostring(L, "probe_noactors()");
+    frames(L, 120, 0);
+
+    luaL_dostring(L, "probe_wep(1)");                      /* back to the bat for the tests below */
 
     /* ---- a trigger that wants something ---------------------------------------------------------- */
     /* The second trigger needs a brick. Standing in it with empty pockets must do nothing: the "Only

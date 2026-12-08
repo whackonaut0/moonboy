@@ -25,7 +25,7 @@ typedef struct {
     int lose, calls;
     int attack, damage;
     float reach;
-    int cooldown, infects;
+    int cooldown, infects, proj;
     int death, drop;
     float drop_pct;
     int xp, boss;
@@ -38,7 +38,7 @@ typedef struct {
     int pal;
     int damage, pellets;
     float spread, range, knockback;
-    int rate, ammo, mag, reload, noise;
+    int rate, ammo, mag, reload, noise, proj;
     int durability, repair, two_handed;
     char notes[NOTE];
 } weapon_t;
@@ -48,7 +48,7 @@ typedef struct {
     int kind, sprite, stack;
     int pal;
     float weight;
-    int value, use, amount, duration, consumed;
+    int value, use, amount, duration, consumed, ammo;
     char notes[NOTE];
 } item_t;
 

@@ -246,7 +246,8 @@ end
 
 -- Defined further down with the rest of the combat, but used here: Lua only sees locals declared
 -- above the line that mentions them.
-local player_attack
+local player_attack, inv_use, hurt_player, hit_actor     -- filled in further down; the player presses A and X long before
+                                 -- the code that answers them appears in this file
 
 local function update_player()
   local g = D.game
@@ -302,7 +303,9 @@ local function update_player()
   if player.inv_t > 0 then player.inv_t = player.inv_t - 1 end
   if player.atk_t > 0 then player.atk_t = player.atk_t - 1 end
   if player.swing > 0 then player.swing = player.swing - 1 end
-  if btnp(A) and player.atk_t <= 0 then player_attack() end
+  local wep = D.weapons and D.weapons[player.weapon or 0]
+  local auto = wep and wep.kind == 4
+  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 then player_attack() end
   -- X uses what is in the chosen quick slot, Y moves along the quick slots
   if btnp(X) then inv_use(player.slot or 1) end
   if btnp(Y) then
@@ -427,7 +430,7 @@ end
 
 -- Using one. What it does comes off the record, so an item that heals 3 heals 3 because somebody
 -- typed 3, not because the engine has a notion of bandages.
-local function inv_use(slot)
+function inv_use(slot)           -- fills in the local declared above update_player
   local e = inv[slot]
   if not e then return false end
   local it = D.items[e.item + 1]
@@ -483,6 +486,148 @@ local function draw_drops()
   end
 end
 
+-- ---- projectiles --------------------------------------------------------------------------------------
+-- A weapon that is not melee fires one of these. The whole PROJECTILES tab was authorable and nothing
+-- read it: a shotgun with eight pellets and a spread was a sword that reached a little further.
+local shots = {}                               -- what is in the air right now
+
+local STOP_WALLS, STOP_WALLS_ACTORS, STOP_NOTHING = 0, 1, 2
+
+local function proj_rec(id) return D.projectiles and D.projectiles[id + 1] end
+
+local function shot_spawn(id, x, y, dx, dy, from_player, dmg_mul)
+  local r = proj_rec(id)
+  if not r then return end
+  local sp = (r.speed or 2) * TILE / 8
+  shots[#shots + 1] = {
+    id = id, x = x, y = y,
+    vx = dx * sp, vy = dy * sp,
+    t = 0, hit = 0,
+    life = ((r.range or 6) * TILE) / (sp > 0.01 and sp or 1),
+    mine = from_player and true or false,
+    dmg = (r.damage or 1) * (dmg_mul or 1),
+  }
+  if r.snd_fire then sfx(r.snd_fire) end
+end
+
+-- The spread of a shot, in radians, applied either side of where you are pointing.
+local function aim_spread(dx, dy, spread)
+  if (spread or 0) == 0 then return dx, dy end
+  local a = (rnd(spread * 2) - spread) * 0.0175      -- the field is in degrees
+  local c, s = math.cos(a), math.sin(a)
+  return dx * c - dy * s, dx * s + dy * c
+end
+
+local function shot_box(r)
+  local sz = (r.size or 0)
+  return sz > 0 and sz or 2
+end
+
+local function update_shots()
+  for i = #shots, 1, -1 do
+    local p = shots[i]
+    local r = proj_rec(p.id)
+    local gone = false
+    if not r then
+      gone = true
+    else
+      -- it can fall, and it can chase
+      if (r.gravity or 0) ~= 0 then p.vy = p.vy + (r.gravity or 0) * 0.02 end
+      if (r.homing or 0) ~= 0 then
+        local best, bd
+        for j = 1, #actors do
+          local a = actors[j]
+          if not a.dead and not a.gone and (p.mine == (a.w.k == 0)) then
+            local dx, dy = a.x - p.x, a.y - p.y
+            local d = dx * dx + dy * dy
+            if not bd or d < bd then best, bd = a, d end
+          end
+        end
+        if best then
+          local dx, dy = best.x - p.x, best.y - p.y
+          local d = math.sqrt(dx * dx + dy * dy)
+          if d > 0.5 then
+            local pull = (r.homing or 0) / 100
+            local sp = math.sqrt(p.vx * p.vx + p.vy * p.vy)
+            p.vx = p.vx + (dx / d * sp - p.vx) * pull
+            p.vy = p.vy + (dy / d * sp - p.vy) * pull
+          end
+        end
+      end
+
+      p.x, p.y = p.x + p.vx, p.y + p.vy
+      p.t = p.t + 1
+      if (r.snd_fly or nil) and p.t % 12 == 0 then sfx(r.snd_fly) end
+
+      local stop = r.stopped_by or STOP_WALLS
+      -- walls
+      if stop ~= STOP_NOTHING and solid_px(p.x // 1, p.y // 1) then
+        if (r.bounces or 0) > p.hit then
+          p.hit = p.hit + 1
+          -- turn it round on whichever side it came from
+          if solid_px((p.x - p.vx) // 1, p.y // 1) then p.vy = -p.vy else p.vx = -p.vx end
+          p.x, p.y = p.x + p.vx, p.y + p.vy
+          if r.snd_bounce then sfx(r.snd_bounce) end
+        else
+          if r.miss_effect then fx_spawn(r.miss_effect, p.x, p.y) end
+          if r.snd_miss then sfx(r.snd_miss) end
+          gone = true
+        end
+      end
+
+      -- whatever it was aimed at
+      if not gone then
+        local box = shot_box(r)
+        if p.mine then
+          for j = 1, #actors do
+            local a = actors[j]
+            if a.w.k == 0 and not a.dead and not a.gone then
+              if math.abs(a.x + TILE / 2 - p.x) < box + 4 and math.abs(a.y + TILE / 2 - p.y) < box + 4 then
+                local d = math.sqrt(p.vx * p.vx + p.vy * p.vy)
+                hit_actor(a, p.dmg, d > 0 and p.vx / d or 0, d > 0 and p.vy / d or 0, r.knockback or 0)
+                if r.applies then st_add(a, r.applies) end
+                if r.hit_effect then fx_spawn(r.hit_effect, p.x, p.y) end
+                if r.snd_hit then sfx(r.snd_hit) end
+                p.hit = p.hit + 1
+                if (r.pierce or 0) < p.hit then gone = true end
+                break
+              end
+            end
+          end
+        else
+          if math.abs(player.x + TILE / 2 - p.x) < box + 4 and math.abs(player.y + TILE / 2 - p.y) < box + 4 then
+            hurt_player(p.dmg, p.x, p.y)
+            if r.applies then st_add(player, r.applies) end
+            if r.hit_effect then fx_spawn(r.hit_effect, p.x, p.y) end
+            if r.snd_hit then sfx(r.snd_hit) end
+            gone = true
+          end
+        end
+      end
+
+      if not gone and p.t >= p.life then
+        if r.miss_effect then fx_spawn(r.miss_effect, p.x, p.y) end
+        if r.snd_miss then sfx(r.snd_miss) end
+        gone = true
+      end
+    end
+    if gone then table.remove(shots, i) end
+  end
+end
+
+local function draw_shots()
+  for i = 1, #shots do
+    local p = shots[i]
+    local r = proj_rec(p.id)
+    if r and r.sprite then
+      local n = (r.frames or 1); if n < 1 then n = 1 end
+      local sp = (r.spd_frame or 4); if sp < 1 then sp = 4 end
+      local half = spr_size(r.sprite) // 2
+      draw_sprite(r.sprite, (p.t // sp) % n, p.x // 1 - half, p.y // 1 - half, r.pal or 0)
+    end
+  end
+end
+
 -- ---- combat --------------------------------------------------------------------------------------
 --
 -- The editor has always let you give an enemy health, armour, reach, damage and a cooldown, and a
@@ -490,7 +635,7 @@ end
 -- dismissed a text box and nothing in the world could hurt anything. Everything below reads those
 -- numbers straight off the records, so what you typed in the editor is what the game does.
 
-local function hurt_player(dmg, fromx, fromy)
+function hurt_player(dmg, fromx, fromy)
   if player.inv_t > 0 or player.dead or dmg <= 0 then return end
   dmg = dmg * st_mul(player, "defence_pct")
   if dmg < 1 then dmg = 1 end
@@ -507,7 +652,7 @@ local function hurt_player(dmg, fromx, fromy)
   end
 end
 
-local function hit_actor(a, dmg, ux, uy, kb)
+function hit_actor(a, dmg, ux, uy, kb)
   local e = arec(a)
   if not e or a.dead then return end
   local real = (dmg - (e.armour or 0)) * st_mul(a, "defence_pct")
@@ -526,8 +671,61 @@ local function hit_actor(a, dmg, ux, uy, kb)
   end
 end
 
+-- How many rounds of this weapon's ammo are in his pockets, and which item they are.
+local function ammo_item(w)
+  if not w or (w.ammo or 0) == 0 then return nil end
+  for i = 1, #(D.items or {}) do
+    local it = D.items[i]
+    if it.kind == 3 and (it.ammo or 0) == w.ammo then return i - 1 end
+  end
+end
+
+local function reload_weapon(w)
+  local id = ammo_item(w)
+  if not id then return false end
+  local want = (w.mag or 1) - (player.mag or 0)
+  if want <= 0 then return false end
+  local have = inv_count(id)
+  if have <= 0 then return false end
+  local take = have < want and have or want
+  inv_remove(id, take)
+  player.mag = (player.mag or 0) + take
+  return true
+end
+
 function player_attack()           -- fills in the local declared above update_player
   local w = D.weapons and D.weapons[player.weapon or 0]
+  local kind = w and w.kind or 0
+
+  -- Anything that is not melee throws something. The PROJECTILES tab used to be decoration: a
+  -- shotgun with eight pellets and a spread behaved as a sword that reached a little further.
+  if kind ~= 0 and w and w.proj then
+    if (w.ammo or 0) ~= 0 then
+      if (player.mag or 0) <= 0 then
+        if not reload_weapon(w) then
+          player.atk_t = 20                      -- empty: a pause, not a shot
+          return
+        end
+        player.atk_t = w.reload or 40
+        return
+      end
+      player.mag = player.mag - 1
+    end
+    player.atk_t = w.rate or 18
+    player.swing = 6
+    local fx, fy = 0, 0
+    if player.face == 0 then fy = -1 elseif player.face == 1 then fx = 1
+    elseif player.face == 2 then fy = 1 else fx = -1 end
+    local n = w.pellets or 1
+    if n < 1 then n = 1 end
+    local dmul = st_mul(player, "damage_pct")
+    for _ = 1, n do
+      local ax, ay = aim_spread(fx, fy, w.spread or 0)
+      shot_spawn(w.proj, player.x + TILE / 2, player.y + TILE / 2, ax, ay, true, dmul)
+    end
+    return
+  end
+
   local reach = (w and w.range or 1.0) * TILE
   local dmg   = (w and w.damage or 1) * st_mul(player, "damage_pct")
   local kb    = (w and w.knockback or 0)
@@ -637,10 +835,22 @@ local function update_actors()
         a.cool = a.cool - 1
         local dx, dy = player.x - a.x, player.y - a.y
         local d = math.sqrt(dx * dx + dy * dy)
-        if d <= (e.reach or 1) * TILE and a.cool <= 0 then
+        -- A spitter or a thrower reaches as far as what it throws, not as far as its arms. The
+        -- Attack field has offered both since the first version and both behaved as biting.
+        local atk = e.attack or 0
+        local ranged = (atk == 3 or atk == 4) and e.proj
+        local far = ranged and ((proj_rec(e.proj) and proj_rec(e.proj).range or 6) * TILE)
+                           or ((e.reach or 1) * TILE)
+        if d <= far and a.cool <= 0 then
           a.cool = e.cooldown or 60
           a.swing = 12
-          hurt_player(e.damage * st_mul(a, "damage_pct"), a.x, a.y)
+          if ranged then
+            local u = d > 0.5 and d or 1
+            shot_spawn(e.proj, a.x + TILE / 2, a.y + TILE / 2, dx / u, dy / u, false,
+                       st_mul(a, "damage_pct"))
+          elseif d <= (e.reach or 1) * TILE then
+            hurt_player(e.damage * st_mul(a, "damage_pct"), a.x, a.y)
+          end
         end
       end
 
@@ -819,6 +1029,8 @@ function _init()
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
   shop, game_over, say, talk_q = nil, false, nil, {}
+  while #shots > 0 do table.remove(shots) end
+  player.mag = 0
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
   if D.game.music_on == 1 then music(0) end
 end
@@ -1358,6 +1570,7 @@ function _update()
   if picked and picked.t > 0 then picked.t = picked.t - 1 end
   meters_tick()
   st_tick_all()
+  update_shots()
   update_fx()
   update_triggers()
   pump_actions()
@@ -1432,6 +1645,7 @@ function _draw()
   draw_drops()
   draw_fx(false)
   draw_actors()
+  draw_shots()
 
   -- the player, blinking while he cannot be hurt, so the safe moment after a hit is visible
   local pblink = st_flashing(player) and (player.t // 4) % 2 == 1

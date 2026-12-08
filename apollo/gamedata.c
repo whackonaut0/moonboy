@@ -102,6 +102,7 @@ static const ui_field ENEMY_F[] = {
 
  { "", "Attack", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "attack", "Attack", F_ENUM, N(enemy_t, attack), 0,6,1, ATTACK,7, NULL, NULL, 0 },
+ { "proj", "What it spits or throws", F_REF, N(enemy_t, proj), 0,0,0, NULL,0, "proj", "Only for the ranged attacks. Make it on the PROJECTILES tab.", 0, "attack", 0x18u },
  { "damage", "Damage", F_INT, N(enemy_t, damage), 0,99,1, NULL,0, NULL, "Hearts taken per hit.", 0 },
  { "reach", "Reach", F_FLOAT, N(enemy_t, reach), 0,16,0.25f, NULL,0, NULL, "In tiles. 1.0 is touching.", 0 },
  { "cooldown", "Frames between attacks", F_INT, N(enemy_t, cooldown), 1,600,1, NULL,0, NULL, NULL, 0 },
@@ -135,6 +136,7 @@ static const ui_field WEAPON_F[] = {
 
  { "", "Handling", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "rate", "Frames between shots", F_INT, N(weapon_t, rate), 1,240,1, NULL,0, NULL, "Lower is faster. 60 = one shot a second.", 0 },
+ { "proj", "What it fires", F_REF, N(weapon_t, proj), 0,0,0, NULL,0, "proj", "Make it on the PROJECTILES tab. A melee weapon leaves this blank.", 0, "kind", 0x7Eu },
  { "ammo", "Ammo type", F_ENUM, N(weapon_t, ammo), 0,5,1, AMMO,6, NULL, "Melee weapons use None.", 0 },
  { "mag", "Magazine", F_INT, N(weapon_t, mag), 0,200,1, NULL,0, NULL, "0 means it never reloads.", 0 },
  { "reload", "Reload frames", F_INT, N(weapon_t, reload), 0,600,1, NULL,0, NULL, NULL, 0 },
@@ -157,6 +159,7 @@ static const ui_field ITEM_F[] = {
  { "pal", "Palette", F_PALETTE, N(item_t, pal), 0,44,1, NULL,0, NULL, "Which of the console's 45 palettes this is drawn in.", 0 },
  { "stack", "Stacks up to", F_INT, N(item_t, stack), 1,99,1, NULL,0, NULL, "How many fit in one inventory slot.", 0 },
  { "weight", "Weight", F_FLOAT, N(item_t, weight), 0,100,0.1f, NULL,0, NULL, "The player can carry a limited total.", 0 },
+ { "ammo", "Which ammo", F_ENUM, N(item_t, ammo), 0,5,1, AMMO,6, NULL, "Only for Ammo items: which weapons it loads.", 0, "kind", 0x08u },
  { "value", "Trade value", F_INT, N(item_t, value), 0,9999,1, NULL,0, NULL, NULL, 0 },
 
  { "", "Using it", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
