@@ -1531,6 +1531,12 @@ int main(int argc, char **argv)
             fwrite(blob, 1, blen, cf); fclose(cf); free(blob);
             printf("packed %s (%zu bytes)\n", mbc, blen);
         }
+        /* stdout is a file whenever this is run from a script, which means it is fully buffered: if
+           the process dies on the way out, everything printed above is lost and the log shows an
+           empty file next to a segfault. Flush, then say on stderr - which is not buffered - that
+           the work is done, so a crash after this point can be told apart from a crash during it. */
+        fflush(NULL);
+        fputs("apollo: export finished, returning from main\n", stderr);
         return ok ? 0 : 1;
     }
 
