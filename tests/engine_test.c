@@ -92,7 +92,10 @@ static const char *CART =
 "              { name='Spitter', hp=4, damage=2, attack=3, proj=0, cooldown=30,\n"
 "                speed=0, chase_speed=0, spot=1, sight=10, lose=200,\n"
 "                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, n_move=4, spd_move=8 } },\n"
-"  npcs = { { name='Trader', sells1=0, sells2=1, markup=100 } },\n"
+"  npcs = { { name='Trader', sells1=0, sells2=1, markup=100, role=1, greeting='Have a look.' },\n"
+"           { name='Elder', role=3, gives=1, greeting='Find the boy.' },\n"
+"           { name='Sleeper', schedule=2, home_map=0 },\n"
+"           { name='Ghost', schedule=3 } },\n"
 "  mounts = {},\n"
 /* Poison: two a second for two seconds, then it turns you. Record 0 of a table on purpose - a
    reference of 0 used to be indistinguishable from a blank one. */
@@ -101,7 +104,10 @@ static const char *CART =
 "  statuses = { { name='Poison', seconds=2, dps=2, flashes=1, cured_by=3, cure_chance=100,\n"
 "                 on_end=2, becomes=0, speed_pct=50 } },\n"
 "  quests = { { name='Clear them out', kind=1, target_enemy=0, count=1,\n"
-"               reward_item=0, reward_count=2, reward_xp=10 } },\n"
+"               reward_item=0, reward_count=2, reward_xp=10 },\n"
+"             { name='Go to the corner', kind=2, target_map=0, target_x=8, target_y=18,\n"
+"               reward_xp=5 },\n"
+"             { name='Speak to the elder', kind=3, target_npc=1, reward_xp=5 } },\n"
 "  recipes = {}, crops = {}, factions = {}, vars = { { name='counter', kind=0 } },\n"
 /* A three-box conversation, which is one action and one trigger slot rather than three of each. */
 "  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
@@ -225,6 +231,10 @@ int main(void)
         "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
         "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_locked() return player.locked and 1 or 0 end"
+        "\nfunction probe_hidden(i) return (actors[i] and actors[i].hidden) and 1 or 0 end"
+        "\nfunction probe_shopwho() return shop and shop.who or -1 end"
+        "\nfunction probe_night()  return night_now() and 1 or 0 end"
         "\nfunction probe_level()   return player.level or 0 end"
         "\nfunction probe_setxp(n)  player.xp = n end"
         "\nfunction probe_maxhp()   return player.max_hp or 0 end"
@@ -253,6 +263,7 @@ int main(void)
         "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8 end"
         "\nfunction probe_var(i)    return vars[i+1] or -1 end"
         "\nfunction probe_quest(i)  return quests[i] or 0 end"
+        "\nfunction probe_qstart(i) quest_start(i) end"
         "\nfunction probe_qclear() for k in pairs(quests) do quests[k] = nil end"
         "\n                         for k in pairs(kills) do kills[k] = nil end end"
         "\nfunction probe_st()      return #(player.st or {}) end"
@@ -407,6 +418,38 @@ int main(void)
     luaL_dostring(L, "probe_clear()");
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
+
+    /* ---- talking to people ---------------------------------------------------------------------- */
+    /* Pressing A at somebody must talk to them, and what happens is decided by what they are. A
+       shopkeeper opens a shop after their line; a quest giver hands over their quest. Before this
+       every NPC stood where it was put, said nothing and sold nothing unless a trigger did the work. */
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_qclear()");
+    luaL_dostring(L, "probe_tp(5, 5); probe_face(1)");
+    luaL_dostring(L, "probe_spawn(1, 1, 6, 5)");            /* the Elder, just to his right */
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_say()") == 1, "pressing A at somebody said nothing");
+    CHECK(num(L, "probe_quest(1)") == 1, "a quest giver did not give their quest");
+
+    /* reading the line to the end, then the shopkeeper */
+    for (int i = 0; i < 10 && num(L, "probe_say()") == 1; i++) { g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0); }
+    luaL_dostring(L, "probe_noactors(); probe_tp(5, 5); probe_face(1)");
+    luaL_dostring(L, "probe_spawn(1, 0, 6, 5)");            /* the Trader */
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    for (int i = 0; i < 10 && num(L, "probe_shopwho()") < 0; i++) { g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0); }
+    CHECK(num(L, "probe_shopwho()") == 0, "the shopkeeper never opened their shop");
+    g_held = 0; frames(L, 1, 1u << 5); frames(L, 2, 0);     /* B to leave */
+
+    /* ---- a quest you finish by walking somewhere --------------------------------------------- */
+    luaL_dostring(L, "probe_qclear(); probe_noactors(); probe_setxp(0)");
+    luaL_dostring(L, "probe_tp(2, 2)");
+    luaL_dostring(L, "probe_qstart(1)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_quest(1)") == 1, "the walk-there quest would not start");
+    luaL_dostring(L, "probe_tp(8, 18)");
+    frames(L, 5, 0);
+    CHECK(num(L, "probe_quest(1)") == 2, "standing on the spot did not finish it");
 
     /* ---- levels -------------------------------------------------------------------------------- */
     /* XP was counted and thrown away: the settings offered a maximum level and a curve and nothing

@@ -100,6 +100,7 @@ typedef struct {
     int kind;
     char brief[NOTE];
     int target_item, target_enemy, count, time_limit;
+    int target_npc, target_map, target_x, target_y;
     int reward_item, reward_count, reward_xp, faction, standing, needs;
     char notes[NOTE];
 } quest_t;

@@ -249,6 +249,10 @@ static const ui_field QUEST_F[] = {
  { "target_item", "Bring this item", F_REF, N(quest_t, target_item), 0,0,0, NULL,0, "item", "For a fetch quest.", 0 },
  { "target_enemy", "Kill this enemy", F_REF, N(quest_t, target_enemy), 0,0,0, NULL,0, "enemy", NULL, 0 },
  { "count", "How many", F_INT, N(quest_t, count), 1,999,1, NULL,0, NULL, NULL, 0 },
+ { "target_npc", "Who to talk to", F_REF, N(quest_t, target_npc), 0,0,0, NULL,0, "npc", NULL, 0, "kind", 0x28u },
+ { "target_map", "Which map", F_INT, N(quest_t, target_map), 0,63,1, NULL,0, NULL, NULL, 0, "kind", 0x04u },
+ { "target_x", "Reach x", F_INT, N(quest_t, target_x), 0,255,1, NULL,0, NULL, "In tiles. Standing within two tiles of it counts.", 0, "kind", 0x04u },
+ { "target_y", "Reach y", F_INT, N(quest_t, target_y), 0,255,1, NULL,0, NULL, NULL, 0, "kind", 0x04u },
  { "time_limit", "Time limit (seconds)", F_INT, N(quest_t, time_limit), 0,36000,1, NULL,0, NULL, "0 means no limit.", 0 },
 
  { "", "Reward", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },

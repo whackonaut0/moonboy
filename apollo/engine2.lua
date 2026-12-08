@@ -34,6 +34,7 @@ local acts_q, acts_wait = {}, 0          -- actions still to run, and the frames
 local shake_t, shake_amp = 0, 0
 local light_t, light_amt = 0, 0           -- an effect lighting the area up for a moment
 local waiting = {}                       -- triggers counting down their "Wait first"
+local shop_after_talk                    -- a shopkeeper opens their shop once their words are read
 local wipe_mode, wipe_t = 0, 0           -- the change between maps, while it is happening
 local cam_at, cam_hold = nil, 0          -- somewhere the camera has been told to look, and for how long
 local quests, kills = {}, {}             -- what has been taken on, and what has been killed since
@@ -391,7 +392,8 @@ end
 
 -- Defined further down with the rest of the combat, but used here: Lua only sees locals declared
 -- above the line that mentions them.
-local player_attack, inv_use, hurt_player, hit_actor, hurt_player_near, split_actor     -- filled in further down; the player presses A and X long before
+local player_attack, inv_use, hurt_player, hit_actor, hurt_player_near, split_actor
+local npc_in_front, npc_talk, update_npcs   -- people; written far below, pressed long before     -- filled in further down; the player presses A and X long before
                                  -- the code that answers them appears in this file
 
 local function update_player()
@@ -474,6 +476,10 @@ local function update_player()
   if player.swing > 0 then player.swing = player.swing - 1 end
   local wep = D.weapons and D.weapons[player.weapon or 0]
   local auto = wep and wep.kind == 4
+  if btnp(A) then
+    local who, rec = npc_in_front()
+    if who then npc_talk(who, rec) return end          -- A talks to whoever is in front of you
+  end
   if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 and not meter_blocks("blocks_attacking") then
     meters_spend_attack()
     player_attack()
@@ -1094,7 +1100,7 @@ end
 local function draw_actors()
   for i = 1, #actors do
     local a = actors[i]
-    if not a.gone then
+    if not a.gone and not a.hidden then
       local list, f, faced = actor_frames(a)
       if list then
         local idx = (faced == 1 and a.face * 4 or 0) + f
@@ -1241,7 +1247,7 @@ function _init()
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   quest_t, standing = {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
-  shop, game_over, say, ask, talk_q = nil, false, nil, nil, {}
+  shop, game_over, say, ask, talk_q, shop_after_talk = nil, false, nil, nil, {}, nil
   wipe_t, light_t = 0, 0
   while #waiting > 0 do table.remove(waiting) end
   while #shots > 0 do table.remove(shots) end
@@ -1374,6 +1380,10 @@ local function update_say()
       say.page, say.shown = say.page + 1, 0      -- again for the next page
     elseif ask then
       -- the question itself is read like any other page; the answers come next
+    elseif shop_after_talk then
+      shop = { who = shop_after_talk, sel = 1 }
+      shop_after_talk, say = nil, nil
+      player.locked = true
     elseif #talk_q > 0 then
       local nxt = table.remove(talk_q, 1)        -- the next box of the same conversation
       if nxt.ask then ask_open(nxt.ask) else say_open(nxt.text, nxt.who) end
@@ -1499,7 +1509,8 @@ local function quest_rec(id) return D.quests and D.quests[id + 1] end
 local function quest_start(id)
   local r = quest_rec(id)
   if not r or quests[id] then return end
-  if (r.time_limit or 0) > 0 then quest_t[id] = r.time_limit * 60 end
+  if (r.kind or 0) == 4 then quest_t[id] = 0                 -- survive: count up
+  elseif (r.time_limit or 0) > 0 then quest_t[id] = r.time_limit * 60 end
   if r.needs and (quests[r.needs] or 0) < 2 then return end   -- its prerequisite is not done
   quests[id] = 1                                                          -- 1 taken on, 2 finished
   kills[id] = 0
@@ -1535,9 +1546,43 @@ function on_kill(a)
 end
 
 -- A quest with a time limit has to be able to run out of it.
+-- Every kind of quest the editor offers, checked where it can be. Fetch and Kill were the only two
+-- that counted anything; Reach a place, Talk to someone, Survive for a time and Escort someone were
+-- choices in a dropdown and nothing else.
+local function quests_check(ev, arg)
+  for id, state in pairs(quests) do
+    if state == 1 then
+      local r = quest_rec(id)
+      if r then
+        local k = r.kind or 0
+        if k == 0 and ev == "item" then
+          if r.target_item and inv_count(r.target_item) >= (r.count or 1) then quest_finish(id) end
+        elseif k == 2 and ev == "move" then
+          if (r.target_map or 0) == map_i - 1 then
+            local dx = player.x // TILE - (r.target_x or 0)
+            local dy = player.y // TILE - (r.target_y or 0)
+            if dx * dx + dy * dy <= 4 then quest_finish(id) end
+          end
+        elseif k == 3 and ev == "talk" then
+          if r.target_npc == arg then quest_finish(id) end
+        elseif k == 4 and ev == "tick" then
+          -- survive: the clock counts up rather than running out
+          quest_t[id] = (quest_t[id] or 0) + 1
+          if quest_t[id] >= (r.time_limit or 60) * 60 then quest_finish(id) end
+        elseif k == 5 and ev == "escort" then
+          if r.target_npc == arg then quest_finish(id) end
+        end
+      end
+    end
+  end
+end
+
 local function quests_tick()
+  quests_check("tick")
+  quests_check("move")
   for id, left in pairs(quest_t) do
-    if quests[id] == 1 then
+    local r = quest_rec(id)
+    if quests[id] == 1 and r and (r.kind or 0) ~= 4 then
       local n = left - 1
       if n <= 0 then
         quest_t[id] = nil
@@ -1550,14 +1595,7 @@ local function quests_tick()
   end
 end
 
-local function quests_check_items()
-  for id, state in pairs(quests) do
-    if state == 1 then
-      local r = quest_rec(id)
-      if r and r.target_item and inv_count(r.target_item) >= (r.count or 1) then quest_finish(id) end
-    end
-  end
-end
+local function quests_check_items() quests_check("item") end
 
 local function remove_here(t)
   if not t then return end
@@ -1569,6 +1607,100 @@ local function remove_here(t)
   for i = #drops, 1, -1 do
     local tx, ty = drops[i].x // TILE, drops[i].y // TILE
     if tx >= t.x and tx < t.x + t.w and ty >= t.y and ty < t.y + t.h then table.remove(drops, i) end
+  end
+end
+
+-- ---- people -------------------------------------------------------------------------------------------
+-- What a person IS, rather than a thing standing in a room. Role, routine, where they live and what
+-- they say were all in the editor and none of it was read: every NPC stood exactly where it was put,
+-- said nothing, and sold nothing unless a trigger did the work.
+
+-- Where they are, and whether they are here at all. Routines need a day and a night, which the
+-- meters brought in.
+local function npc_present(a, r)
+  if (r.home_map or 0) ~= 0 and r.home_map ~= map_i then return false end
+  local sched = r.schedule or 0
+  if sched == 3 then return night_now() end            -- only appears at night
+  return true
+end
+
+local function npc_at_home(a, r)
+  local sched = r.schedule or 0
+  if sched == 0 then return false end                   -- always in the same place anyway
+  if (sched == 1 or sched == 2) and night_now() then return true end
+  return false
+end
+
+-- Talking to somebody. A is the button, as everywhere else; whoever you are facing and close to
+-- answers according to what they are.
+function npc_talk(a, r)
+  if r.gives and (quests[r.gives] or 0) == 0 then quest_start(r.gives) end
+  quests_check("talk", a.w.id)
+
+  local role = r.role or 0
+  local shopkeeper = role == 1 or role == 2 or (r.trades or 0) ~= 0
+  if role == 6 then                                     -- a healer puts you right
+    player.hp = player.max_hp
+    say_open(r.greeting ~= "" and r.greeting or "You will live.", a.w.id)
+    return
+  end
+  if r.greeting and r.greeting ~= "" then
+    say_open(r.greeting, a.w.id)
+    if shopkeeper then shop_after_talk = a.w.id end     -- the shop opens once the words are read
+  elseif shopkeeper then
+    shop = { who = a.w.id, sel = 1 }
+    player.locked = true
+  end
+end
+
+-- Whoever is in front of the player and near enough to hear them.
+function npc_in_front()
+  local fx, fy = 0, 0
+  if player.face == 0 then fy = -1 elseif player.face == 1 then fx = 1
+  elseif player.face == 2 then fy = 1 else fx = -1 end
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.w.k == 1 and not a.dead and not a.gone then
+      local r = arec(a)
+      if r and (r.mood or 0) ~= 5 then                  -- 5 is Silent
+        local dx = (a.x + TILE / 2) - (player.x + TILE / 2)
+        local dy = (a.y + TILE / 2) - (player.y + TILE / 2)
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d < TILE * 1.6 and (d < TILE or (dx * fx + dy * fy) > 0) then return a, r end
+      end
+    end
+  end
+end
+
+-- A person walking their routine: home at night if that is what they do, and standing still if they
+-- are asleep.
+function update_npcs()
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.w.k == 1 and not a.dead and not a.gone then
+      local r = arec(a)
+      if r then
+        a.hidden = not npc_present(a, r)
+        if not a.hidden and npc_at_home(a, r) then
+          local sched = r.schedule or 0
+          local dx, dy = a.hx - a.x, a.hy - a.y
+          local d = math.sqrt(dx * dx + dy * dy)
+          if d > 2 then
+            local sp = 0.4 * TILE / 8
+            local nx, ny = a.x + dx / d * sp, a.y + dy / d * sp
+            if free_box(nx // 1, a.y // 1, TILE, TILE) then a.x = nx end
+            if free_box(a.x // 1, ny // 1, TILE, TILE) then a.y = ny end
+            a.face = math.abs(dx) > math.abs(dy) and (dx > 0 and 1 or 3) or (dy > 0 and 2 or 0)
+            a.moving = true
+          else
+            a.moving = false
+            a.asleep = (sched == 2)                     -- works by day, sleeps at night
+          end
+        else
+          a.asleep = false
+        end
+      end
+    end
   end
 end
 
@@ -1904,7 +2036,9 @@ function _update()
   end
   if shop then update_shop() return end
   if say then update_say() end
-  if not player.locked and not player.dead then update_player() end
+  -- A box being read holds the world: without this, pressing A to read a line also pressed A at
+  -- whoever was standing in front of you, and the conversation started over for ever.
+  if not player.locked and not player.dead and not say then update_player() end
   if player.dead then update_death() end
   update_actors()
   update_drops()
@@ -1913,6 +2047,7 @@ function _update()
   if picked and picked.t > 0 then picked.t = picked.t - 1 end
   meters_tick()
   st_tick_all()
+  update_npcs()
   check_level()
   update_shots()
   update_fx()
