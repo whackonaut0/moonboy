@@ -41,6 +41,7 @@ static const char *CART =
 "D = {\n"
 "  game = { start_x=2, start_y=2, walk=1.0, run=1.8, diagonals=1, max_hp=6, iframes=30,\n"
 "           xp_on=1, max_level=5, xp_curve=0,\n"
+"           stealth=1, crouch=1, noise_walk=0, noise_run=12, noise_shot=20,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
 "           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
 "  psize = 8, player_spr = {sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
@@ -89,6 +90,8 @@ static const char *CART =
 "                n_move=4, spd_move=8,\n"
 "                spr_death={sub=1,17,18,19,20}, n_death=4, spd_death=6,\n"
 "                corpse_mode=0, xp=5 },\n"
+"              { name='Deaf lurker', hp=4, damage=1, spot=1, sight=10, lose=60,\n"
+"                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, n_move=4 },\n"
 "              { name='Spitter', hp=4, damage=2, attack=3, proj=0, cooldown=30,\n"
 "                speed=0, chase_speed=0, spot=1, sight=10, lose=200,\n"
 "                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, n_move=4, spd_move=8 } },\n"
@@ -231,6 +234,11 @@ int main(void)
         "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
         "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_sleep()  if actors[1] then actors[1].awake, actors[1].lost = false, 0 end end"
+        "\nfunction probe_crouch() return player.crouching and 1 or 0 end"
+        "\nfunction probe_noise()  return noise_t > 0 and noise_now or 0 end"
+        "\nfunction probe_sees(i)  local a = actors[i] if not a then return -1 end"
+        "\n  return sees(a.x, a.y, player.x, player.y) and 1 or 0 end"
         "\nfunction probe_log()    return log_open and 1 or 0 end"
         "\nfunction probe_locked() return player.locked and 1 or 0 end"
         "\nfunction probe_hidden(i) return (actors[i] and actors[i].hidden) and 1 or 0 end"
@@ -444,6 +452,35 @@ int main(void)
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
 
+    /* ---- being seen and being heard ------------------------------------------------------------- */
+    /* The Stealth settings said they turned on "noise, cover tiles and line of sight" and turned on
+       none of them: every enemy used a plain circle and Sound and Smell were the same as Sight. */
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tough()");
+    luaL_dostring(L, "probe_tp(5, 5)");
+    g_held = 0; frames(L, 2, 1u << 5);                      /* B while standing still */
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_crouch()") == 1, "standing still and pressing run did not crouch");
+    g_held = 0; frames(L, 2, 1u << 5); frames(L, 1, 0);
+    CHECK(num(L, "probe_crouch()") == 0, "pressing it again did not stand up");
+
+    /* A wall stops an eye. The lurker notices by sight from ten tiles, so from column 15 it is in
+       range of the player at column 5 and should still never wake: column 10 is solid. */
+    luaL_dostring(L, "probe_noactors(); probe_spawn(0, 1, 12, 5); probe_sleep()");
+    frames(L, 30, 0);
+    CHECK(num(L, "probe_sees(1)") == 0, "the line of sight ran straight through a wall");
+    CHECK(num(L, "probe_awake()") == 0, "it noticed the player through a wall");
+    luaL_dostring(L, "probe_noactors(); probe_spawn(0, 1, 8, 5); probe_sleep()");
+    frames(L, 5, 0);
+    CHECK(num(L, "probe_awake()") == 1, "it did not notice the player with nothing in the way");
+
+    /* running is heard from twelve tiles; walking in this cart is silent */
+    luaL_dostring(L, "probe_noactors()");
+    frames(L, 25, 0);
+    CHECK(num(L, "probe_noise()") == 0, "something was making a noise with nobody moving");
+    g_held = 0; frames(L, 25, (1u << 3) | (1u << 5));       /* RIGHT and B: running */
+    CHECK(num(L, "probe_noise()") == 12, "running was heard from %g tiles, expected 12",
+          num(L, "probe_noise()"));
+
     /* ---- talking to people ---------------------------------------------------------------------- */
     /* Pressing A at somebody must talk to them, and what happens is decided by what they are. A
        shopkeeper opens a shop after their line; a quest giver hands over their quest. Before this
@@ -513,10 +550,10 @@ int main(void)
           m0 - num(L, "probe_meter(1)"));
 
     luaL_dostring(L, "probe_setmeter(1, 0)");
-    g_held = 0; frames(L, 2, 1u << 5);                      /* hold B to run */
+    g_held = 0; frames(L, 2, (1u << 3) | (1u << 5));        /* hold RIGHT and B to run */
     CHECK(num(L, "probe_running()") == 0, "he ran on an empty stamina meter");
     luaL_dostring(L, "probe_setmeter(1, 20)");
-    frames(L, 2, 1u << 5);
+    g_held = 0; frames(L, 2, (1u << 3) | (1u << 5));        /* RIGHT and B: standing still now crouches */
     CHECK(num(L, "probe_running()") == 1, "he would not run with a full one");
 
     /* and an empty meter set to hurt him must actually hurt him. Switched on only here: left on in
@@ -564,7 +601,7 @@ int main(void)
     /* And a spitter reaches as far as what it spits. Its Attack field has said "Spit (ranged)"
        since the first version of the editor and it bit you from arm's length like everything else. */
     luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tough(); probe_tp(5, 5)");
-    luaL_dostring(L, "probe_spawn(0, 1, 1, 5)");           /* four tiles away, well past any reach,
+    luaL_dostring(L, "probe_spawn(0, 2, 1, 5)");           /* four tiles away, well past any reach,
                                                               and on this side of the wall */
     frames(L, 90, 0);
     CHECK(num(L, "probe_shots()") > 0 || num(L, "probe_php()") < 999,

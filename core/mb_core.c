@@ -169,7 +169,8 @@ int mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t er
               set_error(mb, "not enough memory for the screen this cart asked for");
               return -1;
           }
-          mb->mem_limit = (big && m->want_depth) ? MB_LUA_MEM_LIMIT_3D : MB_LUA_MEM_LIMIT;
+          if (big) mb->mem_limit = m->want_depth ? MB_LUA_MEM_LIMIT_3D : MB_LUA_MEM_LIMIT;
+          else mb->mem_limit = m->want_depth ? MB_LUA_MEM_LIMIT_SMALL_3D : MB_LUA_MEM_LIMIT_SMALL;
       }
       free(m); }
 

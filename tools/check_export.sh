@@ -80,11 +80,15 @@ echo "ok   ran 120 frames"
 # useful of the three, so it is not what this judges.
 live=$(echo "$run" | sed -n 's/.*live=\([0-9]*\)B.*/\1/p')
 peak=$(echo "$run" | sed -n 's/.*peak=\([0-9]*\)B.*/\1/p')
-[ -n "$live" ] && [ "$live" -lt 196608 ] ||
-  { echo "FAIL: holding ${live}B of Lua memory, past the console's 192 KB" >&2; exit 1; }
-[ -n "$peak" ] && [ "$peak" -lt 196608 ] ||
-  { echo "FAIL: asked for ${peak}B at its highest, past the console's 192 KB" >&2; exit 1; }
-echo "ok   holds ${live}B, peaked at ${peak}B, of the 196608B the console allows"
+# The allowance depends on the screen the cart asked for, so take it from the console rather than
+# writing a number here that goes stale the moment the budget changes.
+cap=$(echo "$run" | sed -n 's/.*limit=\([0-9]*\)B.*/\1/p')
+[ -n "$cap" ] || { echo "FAIL: the console did not say what the memory limit is" >&2; exit 1; }
+[ -n "$live" ] && [ "$live" -lt "$cap" ] ||
+  { echo "FAIL: holding ${live}B of Lua memory, past the ${cap}B this cart is allowed" >&2; exit 1; }
+[ -n "$peak" ] && [ "$peak" -lt "$cap" ] ||
+  { echo "FAIL: asked for ${peak}B at its highest, past the ${cap}B this cart is allowed" >&2; exit 1; }
+echo "ok   holds ${live}B, peaked at ${peak}B, of the ${cap}B this cart is allowed"
 
 # a map the console cannot hold must be refused, with a message that says what to do
 "$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true

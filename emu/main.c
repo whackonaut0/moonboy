@@ -1350,9 +1350,9 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
     if (wav) { fseek(wav, 0, SEEK_SET); wav_header(wav, nsamp); fclose(wav); }
     if (png_out) write_png_scaled(png_out, png_scale);
     if (ui_png) write_ui_png(ui_png, ui_scale, !screen_only);
-    printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB live=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
+    printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB live=%zuB limit=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
            mb_state(g_mb) == MB_STATE_RUNNING ? "running" : mb_state(g_mb) == MB_STATE_ERROR ? "ERROR" : "empty",
-           mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_lua_mem_live(g_mb), mb_cart_id(g_mb));
+           mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_lua_mem_live(g_mb), mb_mem_limit(g_mb), mb_cart_id(g_mb));
     if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), (size_t)SW() * SH()));
     if (mb_state(g_mb) == MB_STATE_ERROR) printf("error: %s\n", mb_error(g_mb));
     return mb_state(g_mb) == MB_STATE_ERROR ? 1 : 0;

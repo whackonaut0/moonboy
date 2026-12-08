@@ -368,6 +368,69 @@ local function var_set(i, n)
   vars[i] = n
 end
 
+-- ---- being seen and being heard ------------------------------------------------------------------------
+-- The Stealth settings turned on "noise, cover tiles and line of sight" and turned on none of them:
+-- "Notices the player by" offered Sight, Sound and Smell and every enemy used a plain circle.
+local noise_now, noise_t = 0, 0            -- how far the last loud thing carried, and for how long
+
+-- Something made a sound. Tiles, and how long anything that hears it stays interested.
+local function make_noise(tiles)
+  if tiles > noise_now or noise_t <= 0 then noise_now, noise_t = tiles, 45 end
+end
+
+-- Can a straight line be drawn from one point to the other without crossing something solid?
+-- Walked in tile steps, which is close enough at this size and costs almost nothing.
+local function sees(ax, ay, bx, by)
+  local dx, dy = bx - ax, by - ay
+  local steps = (math.abs(dx) > math.abs(dy) and math.abs(dx) or math.abs(dy)) // TILE
+  if steps < 1 then return true end
+  for i = 1, steps do
+    local x, y = ax + dx * i / steps, ay + dy * i / steps
+    local k = kind_at(x // TILE, y // TILE)
+    if k == T_SOLID or k == T_DOOR then return false end
+  end
+  return true
+end
+
+-- Cover hides you from sight, and crouching hides you better.
+local function player_hidden()
+  if (D.game.stealth or 0) == 0 then return false end
+  local k = kind_at(player.x // TILE, player.y // TILE)
+  if k ~= T_COVER then return false end
+  return true
+end
+
+-- How far away this enemy can notice the player right now, and by what.
+local function notices(a, e)
+  local spot = e.spot or 0
+  if spot == 0 then return false end
+  local dx, dy = player.x - a.x, player.y - a.y
+  local d2 = dx * dx + dy * dy
+  local see = (e.sight or 0) * TILE
+  local stealth = (D.game.stealth or 0) ~= 0
+
+  local by_sight = (spot == 1 or spot == 4 or spot == 5)
+  local by_sound = (spot == 2 or spot == 4 or spot == 5)
+  local by_smell = (spot == 3 or spot == 5)
+
+  if by_sight and see > 0 and d2 < see * see then
+    if not stealth then return true end
+    -- crouching halves how far you are seen, cover hides you entirely, and a wall is a wall
+    local reach = player.crouching and see / 2 or see
+    if not player_hidden() and d2 < reach * reach and sees(a.x, a.y, player.x, player.y) then
+      return true
+    end
+  end
+  if by_sound and noise_t > 0 then
+    local heard = noise_now * TILE
+    if d2 < heard * heard then return true end
+  end
+  if by_smell and see > 0 and d2 < see * see then
+    return true                            -- smell ignores walls and cover, as the field says
+  end
+  return false
+end
+
 -- ---- the player --------------------------------------------------------------------------------------
 local function corpse_blocking(px, py)
   for i = 1, #actors do
@@ -406,14 +469,27 @@ local function update_player()
   if btn(UP) then ay = -1 elseif btn(DOWN) then ay = 1 end
   if g.diagonals == 0 and ax ~= 0 and ay ~= 0 then ay = 0 end
 
-  player.running = btn(B) and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
+  -- Crouching, when the game has it: slower, quieter, and small enough to hide in cover. The run
+  -- button does it while you are standing still, which is the only button left - X uses what you are
+  -- holding and Y moves along the quick slots, and neither of those can be taken away.
+  if (g.stealth or 0) ~= 0 and (g.crouch or 0) ~= 0 and btnp(B) and ax == 0 and ay == 0 then
+    player.crouching = not player.crouching
+  end
+  player.running = btn(B) and not player.crouching
+                   and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
   local sp = player.running and g.run or g.walk
+  if player.crouching then sp = sp * 0.5 end
   if ax ~= 0 and ay ~= 0 then sp = sp * 0.7071 end      -- no free speed on the diagonal
   sp = sp * st_mul(player, "speed_pct")
 
   local k = kind_at(player.x // TILE, player.y // TILE)
   if k == T_WATER or k == T_SLOW then sp = sp * 0.5 end
 
+  if (g.stealth or 0) ~= 0 and (ax ~= 0 or ay ~= 0) and frame_t % 20 == 0 then
+    local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
+    if player.crouching then heard = heard // 2 end
+    if heard > 0 then make_noise(heard) end
+  end
   player.moving = (ax ~= 0 or ay ~= 0)
   if player.moving then player.dx, player.dy = ax, ay end
   -- "Hold a button to lock your facing" was a setting that never locked anything, so strafing - which
@@ -918,6 +994,11 @@ function player_attack()           -- fills in the local declared above update_p
     end
     player.atk_t = w.rate or 18
     player.swing = 6
+    -- a loud weapon is a dinner bell, which is what the Noise field has always promised
+    if (D.game.stealth or 0) ~= 0 then
+      local loud = (D.game.noise_shot or 0) * ((w.noise or 2) + 1) // 3
+      if loud > 0 then make_noise(loud) end
+    end
     local fx, fy = 0, 0
     if player.face == 0 then fy = -1 elseif player.face == 1 then fx = 1
     elseif player.face == 2 then fy = 1 else fx = -1 end
@@ -992,11 +1073,8 @@ local function update_actors()
       local rng = (w.rng or 4) * TILE
 
       -- has it noticed you? Sight 0 or "never" leaves it asleep until something wakes it.
-      if e and (e.spot or 0) ~= 0 and (e.sight or 0) > 0 then
-        local dx, dy = player.x - a.x, player.y - a.y
-        local d2 = dx * dx + dy * dy
-        local see = (e.sight * TILE)
-        if d2 < see * see then a.awake, a.lost = true, 0
+      if e and (e.spot or 0) ~= 0 then
+        if notices(a, e) then a.awake, a.lost = true, 0
         elseif a.awake then
           a.lost = (a.lost or 0) + 1
           if a.lost > (e.lose or 180) then a.awake = false end
@@ -1247,6 +1325,7 @@ function _init()
   player.weapon = (D.weapons and #D.weapons > 0) and 1 or 0    -- the first weapon, until you can choose
   player.sx, player.sy = player.x, player.y                   -- where this map started, for respawning
   player.st, player.slot = nil, 1
+  player.crouching = false
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   quest_t, standing = {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
@@ -2112,6 +2191,7 @@ function _update()
   update_waiting()
   pump_actions()
   if shake_t > 0 then shake_t = shake_t - 1 end
+  if noise_t > 0 then noise_t = noise_t - 1 end
   if light_t > 0 then light_t = light_t - 1 end
   if wipe_t > 0 then wipe_t = wipe_t - 1 end
   if cam_hold > 0 then

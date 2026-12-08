@@ -71,9 +71,25 @@
 
 /* ---- Lua sandbox limits (PROPOSED, to be measured on real hardware) -- */
 #ifndef MB_LUA_MEM_LIMIT
-#define MB_LUA_MEM_LIMIT    (192 * 1024)       /* bytes the Lua heap may use */
-#define MB_LUA_MEM_LIMIT_3D (128 * 1024)       /* when a cart asks for 320x240 AND the 3D mode, two
-                                                * framebuffers cost 150 KB and the heap has to give way */
+/* What a cart may use, worked out from what its screen costs rather than guessed.
+ *
+ * A framebuffer is one byte a pixel: 320 x 240 is 75 KB and 160 x 120 is 18.75 KB, doubled when a
+ * cart asks for the 3D mode. The largest total the design already accepts is a 320 x 240 cart in 3D:
+ * 150 KB of framebuffers and 128 KB of Lua, about 278 KB. Every limit below is set so the total
+ * stays at or under that, which means none of them asks the board for more than it was already going
+ * to be asked for.
+ *
+ *   320 x 240 flat :  75 + 200 = 275 KB
+ *   320 x 240 3D   : 150 + 128 = 278 KB
+ *   160 x 120 flat :  19 + 256 = 275 KB
+ *   160 x 120 3D   :  38 + 240 = 278 KB
+ *
+ * 160 x 120 is the console logical screen and what a cart should use; the engine alone needs about
+ * 200 KB to compile, so there is not much room left for a game at 320 x 240. */
+#define MB_LUA_MEM_LIMIT          (200 * 1024)
+#define MB_LUA_MEM_LIMIT_3D       (128 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL    (256 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL_3D (240 * 1024)
 #endif
 #ifndef MB_LUA_STRIP_ABOVE
 #define MB_LUA_STRIP_ABOVE  25                 /* per cent of the heap a cart's code may take before
