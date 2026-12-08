@@ -6,6 +6,48 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.15.0 - 2026-12-08
+
+The console stops being smaller than a Game Boy Color.
+
+**4,096 tiles, up from 256.** One sheet holds every 8x8 block a whole game can draw. It
+was 256 - half a GBC, and with 16-pixel art that came to **64 unique pieces of art for
+an entire game**, a quarter of which the player's own walk frames used up. It is now
+512x512 pixels: **4,096 tiles, or 1,024 unique 16x16 pieces.** Eight times a GBC, past
+a GBA.
+
+**One area is 2048x2048 pixels, up from 512x512.** That was a screen and a half on a
+320x240 screen - a room. It is now about six screens by eight: a town, or a floor of a
+dungeon, in one piece. Past what a GBC, GBA or SNES gave a single scrolling map.
+
+**50 palettes, up from 45.** Five new ones for monster types the library covered badly:
+Permafrost, Obsidian, Deep Trench, Static Shock, Venom. Fifty is a hard ceiling, not a
+preference - a screen pixel is one byte holding `palette * 5 + shade`, and `(50+1) * 5`
+is exactly 255. Ten more palettes are written and parked in `data/palettes-extra.txt`.
+
+Measured on a full 2048x2048 map with 256 distinct tiles and four decorated layers: 974
+of 4,096 tiles used, 592 KB live of the 4 MB a cart may have, packing to a 1.2 MB cart
+of the 8 MB allowed.
+
+### Fixed
+
+- `memset(mb->sheet, 0, sizeof mb->sheet)` kept compiling after `sheet` became a
+  pointer, clearing 8 bytes of a 256 KB buffer. Four of those, and the same trap in the
+  tests.
+- The system cart had the star sprites' tile number written down as 224. The sheet went
+  from 16 columns to 64 and tile 224 moved. `SHEET_COLS`, `SPRITES`, `MAP_W` and `MAP_H`
+  are Lua constants now so a cart can work a tile number out instead of writing it down.
+- The console's own error messages said "palette must be 0..44" and "the console has 45
+  fixed palettes" as typed-in text. Both come from the one constant now.
+- `make_system_art.py` silently wiped the hand-pasted star sprites every time it ran. It
+  still does, but it says so.
+
+### Note for anyone with a cart built before this
+
+The cart format changed: tile numbers need two bytes. `map.bin`, the ground strings and
+the decoration lists all carry two bytes a tile now, and an old cart is refused by size
+rather than loaded wrongly. Re-export from Apollo.
+
 ## 0.14.0 - 2026-12-08
 
 The last four top-down systems that were tabs in Apollo with nothing behind them.
