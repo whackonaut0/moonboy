@@ -233,11 +233,14 @@ static int art_write_copy(int sh, const char *path)
     return ok;
 }
 
+static int g_art_loud;          /* the test turns this on; it is the only way to see a crash on CI */
+
 static void art_save(FILE *f, const char *proj)
 {
     char dir[600];
     art_dir_for(proj, dir, sizeof dir);
     int made = 0;
+    if (g_art_loud) { printf("     art_save: %d sheet(s), dir %s\n", NSHEET, dir); fflush(stdout); }
     fputs("\n[art]\n", f);
     fprintf(f, "tileset = %d\n", W.tileset);
     for (int i = 0; i < NSHEET; i++) {
@@ -245,7 +248,9 @@ static void art_save(FILE *f, const char *proj)
         if (!made) { MKDIR(dir); made = 1; }
         char copy[700];
         snprintf(copy, sizeof copy, "%s/%d.png", dir, i);
+        if (g_art_loud) { printf("     art_save: sheet %d %dx%d -> %s\n", i, SHEET[i].w, SHEET[i].h, copy); fflush(stdout); }
         int kept = art_write_copy(i, copy);
+        if (g_art_loud) { printf("     art_save: copy %s\n", kept ? "written" : "refused"); fflush(stdout); }
         /* cell size, palette, the file it came from, and the copy - in that order, one line a sheet */
         fprintf(f, "sheet %d = %d %d %s\n", i, SHEET[i].cell, SHEET[i].pal, SHEET[i].path);
         if (kept) fprintf(f, "copy %d = %s/%d.png\n", i, dir, i);
@@ -1201,10 +1206,12 @@ static int check_art_saved(const char *png)
     char proj[] = "art-saved-tmp.moon";
     char wp[] = "art-saved-tmp.moon.world";
     STEP("imported %dx%d, saving", w, h);
+    g_art_loud = 1;
     if (!save_all(proj) || !world_save(wp)) { puts("FAIL: could not save the project"); return 1; }
 
     /* everything forgotten, the way a fresh Apollo starts */
     sheets_init(); sound_init(); tables_init(); world_init();
+    g_art_loud = 0;
     STEP("saved, clearing");
     sheets_clear();
     STEP("cleared");
