@@ -34,13 +34,29 @@
 #define MB_UI_PALETTE       0       /* palette used by screens the console draws itself (error screen, fallback menu) */
 #define MB_DEPTH_MAX        8       /* depth() range in pixels, -MB_DEPTH_MAX..MB_DEPTH_MAX (3D anaglyph mode) */
 #define MB_SPRITE_SIZE      8
-#define MB_SHEET_W          128     /* 16 x 16 sprites of 8x8 */
-#define MB_SHEET_H          128
+/* The tile sheet: every 8 x 8 block the whole game can draw. This was 128 x 128 - 256 tiles - which
+ * was sized for a board with 512 KB of memory, and it is HALF A GAME BOY COLOR. A GBC holds about
+ * 512 tiles in 16 KB because its tiles are 2 bits a pixel; ours are a whole byte a pixel, so the
+ * same 16 KB bought a quarter as many. With 16-pixel art, where one editor tile is four of these,
+ * 256 meant 64 unique pieces of art for an entire game - the player's sixteen walk frames alone ate
+ * a quarter of it.
+ *
+ * 512 x 512 is 4096 tiles: eight times a Game Boy Color, past a Game Boy Advance, and 1024 unique
+ * pieces of 16-pixel art. It costs 256 KB, which the ESP32-S3 has to spare. */
+#define MB_SHEET_W          512     /* 64 x 64 tiles of 8x8 */
+#define MB_SHEET_H          512
 #define MB_SHEET_COLS       (MB_SHEET_W / MB_SPRITE_SIZE)
-#define MB_NUM_SPRITES      256
-#define MB_MAP_W            64
-#define MB_MAP_H            64
+#define MB_NUM_SPRITES      ((MB_SHEET_W / MB_SPRITE_SIZE) * (MB_SHEET_H / MB_SPRITE_SIZE))
+/* One area. 64 x 64 cells was 512 x 512 pixels, which on a 320 x 240 screen is a screen and a half -
+ * a room, not a place. A Game Boy Advance background layer maxes out at 512 x 512 too, so we were
+ * level with it and below what the hardware can hold. 256 x 256 cells is 2048 x 2048 pixels, about
+ * six screens by eight: a town or a floor of a dungeon in one piece. */
+#define MB_MAP_W            256
+#define MB_MAP_H            256
 #define MB_MAP_CELLS        (MB_MAP_W * MB_MAP_H)
+/* A tile number no longer fits in a byte, which is why mb_t holds the map as uint16_t and why
+ * map.bin, the cart's ground strings and its decoration lists all carry two bytes a tile. */
+#define MB_TILE_BYTES       2
 
 /* ---- input ---------------------------------------------------------- */
 /* Moonboy has no SELECT button: D-pad, A, B, X, Y, START. */

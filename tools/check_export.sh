@@ -72,7 +72,7 @@ if [ "$rc" -ne 0 ]; then
   fi
   exit 1
 fi
-grep -q "of 256 tiles used" "$T/report.txt" || { echo "FAIL: the export did not report the tile budget" >&2; exit 1; }
+grep -qE "of [0-9]+ tiles used" "$T/report.txt" || { echo "FAIL: the export did not report the tile budget" >&2; exit 1; }
 echo "ok   $(head -2 "$T/report.txt" | tail -1)"
 
 for want in main.lua data.lua sheet.png meta.txt sfx.txt music.txt; do
@@ -127,11 +127,16 @@ echo "ok   a first export, before any sprite is chosen, still runs"
 
 # a map the console cannot hold must be refused, with a message that says what to do
 "$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
-python3 - "$T" << 'PY'
-import sys, subprocess, os
+python3 - "$T" "$ROOT/core/mb_config.h" << 'PY'
+import sys, subprocess, os, re
 d = sys.argv[1]
+hdr = open(sys.argv[2]).read()
+SIDE = int(re.search(r"#define\s+MB_MAP_W\s+(\d+)", hdr).group(1)) // 2 + 1
 open(d + "/big.moon.world", "w").write(
-    "[tileset]\nsheet = 0\n\n[map 0]\nname = Huge\nsize = 60 60\n" +
+    # One tile past what fits. The console's map is MB_MAP_W cells of 8 pixels and a 16-pixel editor
+    # tile is two of them, so the ceiling is half that in editor tiles. Read it from the header
+    # rather than writing a number here: this test used to say 60, and 60 fits now.
+    "[tileset]\nsheet = 0\n\n[map 0]\nname = Huge\nsize = %d %d\n" % (SIDE, SIDE) +
     "".join("layer %d\n" % l + "\n".join(",".join("0:0" for _ in range(60)) for _ in range(60)) + "\n"
             for l in range(5)))
 PY
@@ -139,7 +144,7 @@ set +e
 msg=$("$APOLLO" --import "$T/tiles.png" --export "$T/toobig" "$T/big.moon" 2>&1)
 rc=$?
 set -e
-[ $rc -ne 0 ] || { echo "FAIL: a 60x60 map of 16px tiles was accepted; the console cannot hold it" >&2; exit 1; }
+[ $rc -ne 0 ] || { echo "FAIL: a map one tile past the ceiling was accepted; the console cannot hold it" >&2; exit 1; }
 echo "$msg" | grep -q "at most" || { echo "FAIL: the refusal does not say what the limit is: $msg" >&2; exit 1; }
 echo "ok   an oversized map is refused, and the message says the limit"
 

@@ -173,7 +173,7 @@ end
 
 -- The director drew the big stars: four frames of a five-pointed star, 16 x 16, one step of a spin each.
 -- They sit on tile rows 14-15 of the sheet, so the frames are 2 x 2 sprites starting at 224, 226, 228, 230.
-local SP_STAR = 224
+local SP_STAR = 14 * SHEET_COLS   -- the star sprites sit at y = 112 in the sheet, which is tile row 14
 local SP_BIG = 9                         -- big stars on screen at once; the rest of the field is dust
 
 local function sp_place(s, fresh, back)

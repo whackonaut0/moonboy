@@ -8,6 +8,18 @@ int mb_lua_run_main(mb_t *mb);
 
 /* The framebuffers are allocated, not declared, because their size is the cart's decision. Until a cart
  * is loaded the console is at the default 320 x 240 so the host has something real to show. */
+/* Two allocators, because this console now has two kinds of memory to care about. See moonboy.h. */
+static mb_allocators_t g_alloc;
+static void *afast(size_t n) { return g_alloc.fast ? g_alloc.fast(n) : calloc(n, 1); }
+static void *abulk(size_t n) { return g_alloc.bulk ? g_alloc.bulk(n) : calloc(n, 1); }
+static void ffast(void *p)   { if (!p) return; if (g_alloc.fast_free) g_alloc.fast_free(p); else free(p); }
+static void fbulk(void *p)   { if (!p) return; if (g_alloc.bulk_free) g_alloc.bulk_free(p); else free(p); }
+
+void mb_set_allocators(const mb_allocators_t *a)
+{
+    if (a) g_alloc = *a; else memset(&g_alloc, 0, sizeof g_alloc);
+}
+
 int mb_set_screen(mb_t *mb, int w, int h, int want_stereo)
 {
     if (!mb) return 0;
@@ -15,11 +27,11 @@ int mb_set_screen(mb_t *mb, int w, int h, int want_stereo)
     if (!small && (w != MB_SCREEN_W || h != MB_SCREEN_H)) return 0;
 
     size_t n = (size_t)w * h;
-    uint8_t *a = calloc(n, 1);
-    uint8_t *b = want_stereo ? calloc(n, 1) : NULL;
-    if (!a || (want_stereo && !b)) { free(a); free(b); return 0; }
+    uint8_t *a = afast(n);                        /* written for every pixel of every frame */
+    uint8_t *b = want_stereo ? afast(n) : NULL;
+    if (!a || (want_stereo && !b)) { ffast(a); ffast(b); return 0; }
 
-    free(mb->fb); free(mb->fbr);
+    ffast(mb->fb); ffast(mb->fbr);
     mb->fb = a; mb->fbr = b;
     mb->sw = w; mb->sh = h;
     mb_gfx_reset(mb);
@@ -30,6 +42,16 @@ mb_t *mb_new(const mb_host_t *host)
 {
     mb_t *mb = calloc(1, sizeof *mb);
     if (!mb) return NULL;
+    /* The sheet is read for every pixel drawn, so it goes with the framebuffer in fast memory. The
+       map is read once per visible cell - about a thousand times a frame - and does not need to. */
+    mb->sheet  = afast((size_t)MB_SHEET_W * MB_SHEET_H);
+    mb->flags  = afast(MB_NUM_SPRITES);
+    mb->map    = abulk((size_t)MB_MAP_CELLS * sizeof *mb->map);
+    mb->mappal = abulk(MB_MAP_CELLS);
+    if (!mb->sheet || !mb->flags || !mb->map || !mb->mappal) {
+        ffast(mb->sheet); ffast(mb->flags); fbulk(mb->map); fbulk(mb->mappal);
+        free(mb); return NULL;
+    }
     if (host) mb->host = *host;
     mb->fps = MB_FPS_DEFAULT;
     if (!mb_set_screen(mb, MB_SCREEN_W, MB_SCREEN_H, 1)) { free(mb); return NULL; }
@@ -46,8 +68,12 @@ void mb_free(mb_t *mb)
 {
     if (!mb) return;
     mb_lua_stop(mb);
-    free(mb->fb);
-    free(mb->fbr);
+    ffast(mb->fb);
+    ffast(mb->fbr);
+    ffast(mb->sheet);
+    ffast(mb->flags);
+    fbulk(mb->map);
+    fbulk(mb->mappal);
     free(mb);
 }
 
@@ -84,10 +110,12 @@ void mb_reset(mb_t *mb)
     if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
     memset(mb->fb, 0, (size_t)mb->sw * mb->sh);
     if (mb->fbr) memset(mb->fbr, 0, (size_t)mb->sw * mb->sh);
-    memset(mb->sheet, 0, sizeof mb->sheet);
-    memset(mb->map, 0, sizeof mb->map);
-    memset(mb->mappal, 0, sizeof mb->mappal);
-    memset(mb->flags, 0, sizeof mb->flags);
+    /* Sizes, not sizeof: these four became pointers when the sheet and the map outgrew a struct, and
+       sizeof on a pointer clears eight bytes and leaves the rest of the sheet behind. */
+    memset(mb->sheet, 0, (size_t)MB_SHEET_W * MB_SHEET_H);
+    memset(mb->map, 0, (size_t)MB_MAP_CELLS * sizeof *mb->map);
+    memset(mb->mappal, 0, MB_MAP_CELLS);
+    memset(mb->flags, 0, MB_NUM_SPRITES);
     memset(mb->led, 0, sizeof mb->led); mb->led_dirty = true;
     mb->frame = 0; mb->fps = MB_FPS_DEFAULT; mb->btn = mb->btn_prev = mb->btn_pressed = 0;
     mb->t_down = mb->t_pressed = mb->t_released = false; mb->t_x = mb->t_y = 0;
@@ -97,7 +125,7 @@ void mb_reset(mb_t *mb)
     const mb_file_t *f;
     char aerr[160];
     if (mb_cart_find(mb, "palette.bin")) {
-        set_error(mb, "this cart carries its own palette (palette.bin). Moonboy carts cannot define colours any more: every cart uses the console's 45 palettes. Repack it with the current SDK.");
+        set_error(mb, "this cart carries its own palette (palette.bin). Moonboy carts cannot define colours any more: every cart uses the console's own palettes. Repack it with the current SDK.");
         enter_error_state(mb); return;
     }
     mb_audio_attach_banks(mb);
@@ -117,18 +145,28 @@ void mb_reset(mb_t *mb)
         }
     }
     if ((f = mb_cart_find(mb, "map.bin"))) {                /* 4096 tile numbers, then 4096 palette numbers */
-        if (f->len != 2 * MB_MAP_CELLS) {
-            snprintf(aerr, sizeof aerr, "map.bin is %u bytes, expected %d (tiles, then a palette for every cell)", (unsigned)f->len, 2 * MB_MAP_CELLS);
+        /* Three bytes a cell now, not two: a tile number stopped fitting in one when the sheet grew
+           to 4096 tiles. Tiles first, low byte then high byte, then one palette byte per cell. */
+        if (f->len != MB_MAP_CELLS * (MB_TILE_BYTES + 1)) {
+            snprintf(aerr, sizeof aerr, "map.bin is %u bytes, expected %d (two bytes of tile per cell, then a palette for every cell)",
+                     (unsigned)f->len, MB_MAP_CELLS * (MB_TILE_BYTES + 1));
             set_error(mb, aerr); enter_error_state(mb); return;
         }
+        const uint8_t *pal = f->data + (size_t)MB_MAP_CELLS * MB_TILE_BYTES;
         for (int i = 0; i < MB_MAP_CELLS; i++) {
-            if (f->data[MB_MAP_CELLS + i] >= MB_NUM_PALETTES) {
-                snprintf(aerr, sizeof aerr, "map.bin cell %d uses palette %d: the console has palettes 0..%d", i, f->data[MB_MAP_CELLS + i], MB_NUM_PALETTES - 1);
+            unsigned t = (unsigned)f->data[i * 2] | ((unsigned)f->data[i * 2 + 1] << 8);
+            if (t >= MB_NUM_SPRITES) {
+                snprintf(aerr, sizeof aerr, "map.bin cell %d uses tile %u: the console has tiles 0..%d", i, t, MB_NUM_SPRITES - 1);
+                set_error(mb, aerr); enter_error_state(mb); return;
+            }
+            if (pal[i] >= MB_NUM_PALETTES) {
+                snprintf(aerr, sizeof aerr, "map.bin cell %d uses palette %d: the console has palettes 0..%d", i, pal[i], MB_NUM_PALETTES - 1);
                 set_error(mb, aerr); enter_error_state(mb); return;
             }
         }
-        memcpy(mb->map, f->data, MB_MAP_CELLS);
-        memcpy(mb->mappal, f->data + MB_MAP_CELLS, MB_MAP_CELLS);
+        for (int i = 0; i < MB_MAP_CELLS; i++)
+            mb->map[i] = (uint16_t)(f->data[i * 2] | (f->data[i * 2 + 1] << 8));
+        memcpy(mb->mappal, pal, MB_MAP_CELLS);
     }
     if ((f = mb_cart_find(mb, "flags.bin"))) {
         if (f->len != MB_NUM_SPRITES) {

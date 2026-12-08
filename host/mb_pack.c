@@ -89,9 +89,10 @@ static int parse_ints(const char *txt, int *vals, int maxn, int *rows, int rowle
     return rows ? 0 : n;
 }
 
-/* Reads map.csv. A cell is a tile number 0..255, or "tile:palette" with a palette 0..44. A cell without a palette uses palette 0.
- * Cells are separated by commas or spaces; a new line starts a new row (at most 64 rows of 64 cells). */
-static int parse_map(const char *txt, uint8_t *tiles, uint8_t *pals, int *nrows, char *msg, size_t msgsz)
+/* Reads map.csv. A cell is a tile number, or "tile:palette". A cell without a palette uses palette 0.
+ * Cells are separated by commas or spaces; a new line starts a new row. The ranges come from the
+ * console's own constants rather than being written out, because they move. */
+static int parse_map(const char *txt, uint16_t *tiles, uint8_t *pals, int *nrows, char *msg, size_t msgsz)
 {
     int row = 0, col = 0;
     const char *p = txt;
@@ -100,7 +101,7 @@ static int parse_map(const char *txt, uint8_t *tiles, uint8_t *pals, int *nrows,
         if (*p == ',' || *p == ' ' || *p == '\t' || *p == '\r') { p++; continue; }
         if (!isdigit((unsigned char)*p)) { snprintf(msg, msgsz, "map.csv: unexpected character '%c' (a cell is a tile number, or tile:palette)", *p); return -1; }
         long t = strtol(p, (char **)&p, 10), pal = 0;
-        if (t < 0 || t > 255) { snprintf(msg, msgsz, "map.csv: tile %ld is out of range 0..255 (row %d)", t, row + 1); return -1; }
+        if (t < 0 || t >= MB_NUM_SPRITES) { snprintf(msg, msgsz, "map.csv: tile %ld is out of range 0..%d (row %d)", t, MB_NUM_SPRITES - 1, row + 1); return -1; }
         if (*p == ':') {
             p++;
             if (!isdigit((unsigned char)*p)) { snprintf(msg, msgsz, "map.csv: row %d: a palette number must follow ':'", row + 1); return -1; }
@@ -109,7 +110,7 @@ static int parse_map(const char *txt, uint8_t *tiles, uint8_t *pals, int *nrows,
         }
         if (col >= MB_MAP_W) { snprintf(msg, msgsz, "map.csv: row %d has more than %d columns", row + 1, MB_MAP_W); return -1; }
         if (row >= MB_MAP_H) { snprintf(msg, msgsz, "map.csv: more than %d rows", MB_MAP_H); return -1; }
-        tiles[row * MB_MAP_W + col] = (uint8_t)t; pals[row * MB_MAP_W + col] = (uint8_t)pal; col++;
+        tiles[row * MB_MAP_W + col] = (uint16_t)t; pals[row * MB_MAP_W + col] = (uint8_t)pal; col++;
     }
     *nrows = (col > 0) ? row + 1 : row;
     return 0;
@@ -118,7 +119,7 @@ static int parse_map(const char *txt, uint8_t *tiles, uint8_t *pals, int *nrows,
 /* ---- turning art (sheet.png, icon.png) into shades 0..4 ----
  * Art may be drawn in the four guide greys (000000 555555 aaaaaa ffffff = shade 1..4) or in the four colours of any ONE of
  * the console's palettes. Fully transparent (alpha < 128) = shade 0. Anything else is matched by brightness, with a warning. */
-typedef struct { int source; int ambiguous; int other; int inexact; int fx, fy; } art_info_t;   /* source: -1 guide greys, 0..44 palette, -2 neither */
+typedef struct { int source; int ambiguous; int other; int inexact; int fx, fy; } art_info_t;   /* source: -1 guide greys, a palette number, or -2 neither */
 
 static int exact_shade(const uint8_t *p, const uint8_t set[5][3])
 {
@@ -250,10 +251,17 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         if (!t) { snprintf(msg, msgsz, "cannot read %s", path); goto done; }
         int rows = 0;
         char tmp[256]; tmp[0] = 0;
-        uint8_t *mbuf = calloc(1, 2 * MB_MAP_CELLS); own[nown++] = mbuf;       /* tiles, then palettes */
-        if (parse_map((char *)t, mbuf, mbuf + MB_MAP_CELLS, &rows, tmp, sizeof tmp) != 0) { snprintf(msg, msgsz, "%s", tmp); free(t); goto done; }
+        /* Two bytes of tile per cell, low byte first, then one palette byte per cell. */
+        uint8_t *mbuf = calloc(1, (size_t)MB_MAP_CELLS * (MB_TILE_BYTES + 1)); own[nown++] = mbuf;
+        uint16_t *mtiles = calloc(MB_MAP_CELLS, sizeof *mtiles);
+        if (!mbuf || !mtiles) { free(mtiles); snprintf(msg, msgsz, "out of memory building map.bin"); free(t); goto done; }
+        if (parse_map((char *)t, mtiles, mbuf + (size_t)MB_MAP_CELLS * MB_TILE_BYTES, &rows, tmp, sizeof tmp) != 0) {
+            free(mtiles); snprintf(msg, msgsz, "%s", tmp); free(t); goto done;
+        }
+        for (int i = 0; i < MB_MAP_CELLS; i++) { mbuf[i * 2] = (uint8_t)mtiles[i]; mbuf[i * 2 + 1] = (uint8_t)(mtiles[i] >> 8); }
+        free(mtiles);
         free(t);
-        files[nf].name = mapname; files[nf].data = mbuf; files[nf].len = 2 * MB_MAP_CELLS; nf++;
+        files[nf].name = mapname; files[nf].data = mbuf; files[nf].len = MB_MAP_CELLS * (MB_TILE_BYTES + 1); nf++;
     }
     if (has_flags) {
         snprintf(path, sizeof path, "%s/flags.txt", dir);

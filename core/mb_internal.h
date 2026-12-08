@@ -57,10 +57,14 @@ struct mb {
     int sw, sh;                                   /* the active screen, in pixels */
     uint8_t *fb;                                  /* sw*sh colour ids; the left eye when 3D is on */
     uint8_t *fbr;                                 /* right eye, only allocated while the 3D mode is on */
-    uint8_t sheet[MB_SHEET_W * MB_SHEET_H];       /* 0 = transparent, 1..5 = shade */
-    uint8_t flags[MB_NUM_SPRITES];
-    uint8_t map[MB_MAP_CELLS];                    /* tile number, 0 = empty */
-    uint8_t mappal[MB_MAP_CELLS];                 /* palette of each map cell */
+    /* Pointers, not arrays, since the sheet grew to 256 KB and the map to 192 KB: on the device the
+     * sheet and the framebuffer want fast internal memory because every pixel drawn reads them,
+     * while the map is read about a thousand times a frame and is happy in PSRAM. mb_alloc_fast and
+     * mb_alloc_bulk are what decides, and a host that does not care leaves both as calloc. */
+    uint8_t  *sheet;                              /* MB_SHEET_W * MB_SHEET_H; 0 = transparent, 1..5 = shade */
+    uint8_t  *flags;                              /* MB_NUM_SPRITES */
+    uint16_t *map;                                /* MB_MAP_CELLS tile numbers, 0 = empty */
+    uint8_t  *mappal;                             /* MB_MAP_CELLS; palette of each map cell */
     int cam_x, cam_y;
     int clip_x0, clip_y0, clip_x1, clip_y1;   /* [x0,x1) [y0,y1) in screen space */
     int cur_pal;                              /* palette every drawing call uses (palette()) */

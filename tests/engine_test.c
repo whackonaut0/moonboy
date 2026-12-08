@@ -1112,9 +1112,11 @@ int main(void)
        bytes of the console's heap, for four bytes of information. They are packed bytes now, so this
        checks that what is drawn is what was packed: the right tile, in the right place, in the right
        palette. It also checks that a 16-pixel decoration draws whole; only its top left corner used
-       to reach the cart. */
+       to reach the cart. The second one carries tile 334 - 78 with a high byte of 1 - because a
+       tile number needs two bytes now that the sheet holds 4096 of them, and a reader that ignored
+       the high byte would draw tile 78 and look almost right. */
     luaL_dostring(L, "probe_reset(); probe_tp(2, 2)");
-    luaL_dostring(L, "probe_deco('\\3\\4\\77\\2' .. '\\5\\4\\78\\0')");
+    luaL_dostring(L, "probe_deco('\\3\\4\\77\\0\\2' .. '\\5\\4\\78\\1\\0')");
     frames(L, 2, 0);                                         /* let the camera catch up */
     g_spr_n = 0;
     lua_getglobal(L, "_draw");
@@ -1125,7 +1127,7 @@ int main(void)
         int found = 0, right = 0;
         for (int i = 0; i < g_spr_n && i < 64; i++) {
             if (g_spr[i][0] == 77) { found++; if (g_spr[i][1] == 24 && g_spr[i][2] == 32 && g_spr[i][3] == 2) right++; }
-            if (g_spr[i][0] == 78) { found++; if (g_spr[i][1] == 40 && g_spr[i][2] == 32 && g_spr[i][3] == 0) right++; }
+            if (g_spr[i][0] == 78 + 256) { found++; if (g_spr[i][1] == 40 && g_spr[i][2] == 32 && g_spr[i][3] == 0) right++; }
         }
         CHECK(found == 2, "two packed decorations drew %d sprites", found);
         CHECK(right == 2, "%d of them landed in the right place with the right palette", right);

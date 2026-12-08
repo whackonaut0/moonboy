@@ -45,7 +45,13 @@ def premul_resize(im, size):
     return res
 
 logo = Image.open(sys.argv[1]); icon = Image.open(sys.argv[2])
-sheet = Image.new('RGBA', (128, 128), (0, 0, 0, 0))
+# The sheet is 512 x 512 (4096 tiles). It was 128 x 128 and everything here is still placed in that
+# top-left corner, on purpose: the logo, the moon and the star sprites keep the exact pixel
+# positions they have always had, so the tile numbers the system cart works out from them do not
+# move. WARNING: this script writes the logo and the moon only. The star sprites at y = 112 were
+# added to system/sheet.png by hand and running this will wipe them - paste them back, or put them
+# in here, before trusting the result.
+sheet = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
 w = 128; h = round(logo.size[1] * w / logo.size[0])
 sheet.paste(quant(premul_resize(logo, (w, h))), (0, 0))
 iw = 40; ih = round(icon.size[1] * iw / icon.size[0])

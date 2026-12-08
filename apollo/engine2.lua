@@ -53,14 +53,17 @@ local frame_t = 0
 -- (There is no mapclear on the console.)
 local function load_ground(m)
   local t, p, w, h = m.g, m.gp, m.w, m.h
-  local i = 1
+  local i, j = 1, 1
   for y = 0, h - 1 do
     for x = 0, w - 1 do
-      -- The exporter already writes the console's own tile number, where 0 means an empty cell. Taking
-      -- one off it here drew every tile as the one before it, and made whichever tile was interned
-      -- first - the top-left corner of the first map - invisible in every cart ever exported.
-      mset(x, y, t:byte(i) or 0, p:byte(i) or 0)
-      i = i + 1
+      -- Two bytes of tile, low first: the sheet holds 4096 tiles and a tile number stopped fitting
+      -- in one byte. The exporter already writes the console's own tile number, where 0 means an
+      -- empty cell. Taking one off it here drew every tile as the one before it, and made whichever
+      -- tile was interned first - the top-left corner of the first map - invisible in every cart.
+      local lo, hi = t:byte(i), t:byte(i + 1)
+      mset(x, y, (lo or 0) + (hi or 0) * 256, p:byte(j) or 0)
+      i = i + 2
+      j = j + 1
     end
   end
 end
@@ -2645,16 +2648,16 @@ function _update()
   camera(cam.x // 1, cam.y // 1)
 end
 
--- The decoration layers: four bytes a decoration - x, y, tile, palette - rather than four boxed
--- numbers in an array, which cost about sixteen times as much of the console's heap.
+-- The decoration layers: five bytes a decoration - x, y, two bytes of tile, palette - rather than
+-- four boxed numbers in an array, which cost about thirteen times as much of the console's heap.
 local function draw_sparse(s)
   if not s or #s == 0 then return end
   local x0, y0, x1, y1 = cam.x - 8, cam.y - 8, cam.x + SW + 8, cam.y + SH + 8
-  for i = 1, #s - 3, 4 do
-    local bx, by, t, p = string.byte(s, i, i + 3)
+  for i = 1, #s - 4, 5 do
+    local bx, by, lo, hi, p = string.byte(s, i, i + 4)
     local px, py = bx * TILE, by * TILE
     if px >= x0 and px <= x1 and py >= y0 and py <= y1 then
-      spr(t, px, py, 1, 1, false, false, p)
+      spr(lo + hi * 256, px, py, 1, 1, false, false, p)
     end
   end
 end

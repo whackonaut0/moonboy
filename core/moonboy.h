@@ -80,6 +80,18 @@ size_t mb_lua_mem_peak(const mb_t *mb);
 void  mb_audio_render(mb_t *mb, int16_t *out, int n);
 
 /* The palette library. Colour id = palette * MB_PAL_COLORS + (shade - 1). Inside a palette the colours run dark to light. */
+/* Where the console's big buffers come from. The default for both is calloc, which is right for a
+ * desktop. A device with two kinds of memory sets them before calling mb_new: "fast" is for what is
+ * read or written for every pixel - the framebuffer and the tile sheet - and "bulk" is for what is
+ * not, chiefly the map. Both must return zeroed memory and must pair with the matching free. */
+typedef struct {
+    void *(*fast)(size_t n);     /* zeroed; NULL means calloc */
+    void  (*fast_free)(void *p);
+    void *(*bulk)(size_t n);     /* zeroed; NULL means calloc */
+    void  (*bulk_free)(void *p);
+} mb_allocators_t;
+void  mb_set_allocators(const mb_allocators_t *a);
+
 void  mb_library_rgb(uint8_t out[MB_NUM_COLORS][3]);
 /* The live palette's five colours as they stand this frame. A host that has already built its lookup table from
  * mb_library_rgb patches entries MB_LIVE_PALETTE * MB_PAL_COLORS onward with these, once a frame. */

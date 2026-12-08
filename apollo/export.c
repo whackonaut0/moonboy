@@ -9,6 +9,7 @@
  *   - a cart gets 256 distinct 8 x 8 tiles, shared between scenery and actors
  *   - the sheet is 128 x 128 pixels, which is exactly those 256 tiles
  */
+#include "moonboy.h"
 #include "gamedata.h"
 #include "world.h"
 #include "sheets.h"
@@ -27,16 +28,21 @@
 #endif
 int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
 
-#define CONSOLE_MAP   64          /* cells, of 8 pixels */
-#define CONSOLE_TILES 256
-#define SHEET_SIDE    128
-#define SHEET_COLS    16
+/* Taken from the console's own header rather than written down again. These four were separate
+   numbers that happened to agree, until the day the console's sheet grew and Apollo's did not. */
+#define CONSOLE_MAP   MB_MAP_W            /* cells, of 8 pixels */
+#define CONSOLE_TILES MB_NUM_SPRITES
+#define SHEET_SIDE    MB_SHEET_W
+#define SHEET_COLS    MB_SHEET_COLS
 
 extern const unsigned char apollo_engine2_lua[];
 extern const unsigned int  apollo_engine2_lua_len;
 
 typedef struct { unsigned char px[64]; int slot; } block_t;
 
+/* About 280 KB at 4096 tiles. The one instance of this is static (see apollo_export), which keeps
+   it out of a stack frame - it would not survive one on Windows, where the main thread gets 1 MB
+   rather than the 8 MB Linux hands out. */
 typedef struct {
     block_t blk[CONSOLE_TILES + 64];
     int n;
@@ -114,8 +120,9 @@ static void lua_str_bytes(FILE *f, const unsigned char *b, int n)
 
 static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cell : 16; }
 
-/* Layers lo..hi of one map, packed as four bytes a decoration. Written as a Lua string so the
-   console holds four bytes a decoration rather than four boxed numbers. */
+/* Layers lo..hi of one map, packed as five bytes a decoration: x, y, two bytes of tile, palette.
+   Written as a Lua string so the console holds five bytes a decoration rather than four boxed
+   numbers, which cost about sixty-four. */
 static void write_deco(pack_t *P, FILE *f, const map_t *m, int lo, int hi, int ts, int sub)
 {
     unsigned char *buf = NULL;
@@ -137,7 +144,7 @@ static void write_deco(pack_t *P, FILE *f, const map_t *m, int lo, int hi, int t
                                               (tile / cols) * ts + by * 8, blk);
                         int slot = intern(P, blk);
                         if (slot <= 0) continue;              /* an empty corner draws nothing */
-                        if (n + 4 > cap) {
+                        if (n + 5 > cap) {
                             cap = cap ? cap * 2 : 256;
                             unsigned char *g = realloc(buf, cap);
                             if (!g) { free(buf); return; }
@@ -145,7 +152,8 @@ static void write_deco(pack_t *P, FILE *f, const map_t *m, int lo, int hi, int t
                         }
                         buf[n++] = (unsigned char)(x * sub + bx);
                         buf[n++] = (unsigned char)(y * sub + by);
-                        buf[n++] = (unsigned char)slot;
+                        buf[n++] = (unsigned char)slot;            /* two bytes of tile, low first */
+                        buf[n++] = (unsigned char)(slot >> 8);
                         buf[n++] = (unsigned char)pal;
                     }
             }
@@ -372,7 +380,7 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
         }
         fputs("\"},\n", f);
 
-        unsigned char *gt = calloc((size_t)cw * ch, 1), *gp = calloc((size_t)cw * ch, 1);
+        unsigned char *gt = calloc((size_t)cw * ch, 2), *gp = calloc((size_t)cw * ch, 1);
         unsigned char *kf = calloc((size_t)cw * ch, 1);
         short *kv = calloc((size_t)cw * ch, sizeof *kv);
         if (!gt || !gp || !kf || !kv) { free(gt); free(gp); free(kf); free(kv); fclose(mf); fclose(f); return 0; }
@@ -410,13 +418,15 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
                         read_block(W.tileset, tx + bx * 8, ty + by * 8, blk);
                         int slot = intern(P, blk);
                         size_t o = (size_t)(y * sub + by) * cw + (x * sub + bx);
-                        gt[o] = (unsigned char)(slot > 255 ? 0 : slot);
+                        /* two bytes a tile, low first: the sheet holds 4096 of them */
+                        gt[o * 2] = (unsigned char)slot;
+                        gt[o * 2 + 1] = (unsigned char)(slot >> 8);
                         gp[o] = pal;
                     }
             }
 
         fprintf(mf, " w=%d, h=%d,\n   g=", cw, ch);
-        lua_str_bytes(mf, gt, cw * ch);
+        lua_str_bytes(mf, gt, cw * ch * 2);
         fputs(",\n   gp=", mf);
         lua_str_bytes(mf, gp, cw * ch);
         fputs(",\n   kf=", mf);
@@ -426,11 +436,11 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
         for (size_t o = 0; o < (size_t)cw * ch; o++)
             if (kv[o]) fprintf(mf, "[%zu]=%d,", o, kv[o]);
         fputc('}', mf);
-        /* The decoration layers, four bytes a decoration: x, y, tile, palette. These used to go out
-           as flat Lua arrays, where four numbers cost about sixty-four bytes of the console's heap
-           instead of four, which made a decorated map the most expensive thing a cart could carry.
-           Every one of the four fits a byte: the console's map is 512 pixels square, so a cell
-           number is under 64; the sheet holds 256 tiles; a palette is one of sixteen. */
+        /* The decoration layers, five bytes a decoration: x, y, two bytes of tile, palette. These
+           used to go out as flat Lua arrays, where four numbers cost about sixty-four bytes of the
+           console's heap instead of five, which made a decorated map the most expensive thing a
+           cart could carry. A cell number fits a byte because the console's map is 256 cells
+           square; a tile number needs two, because the sheet holds 4096 of them. */
         fputs(",\n   detail=", mf);
         write_deco(P, mf, m, 1, 2, ts, sub);
         fputs(",\n   over={", mf);

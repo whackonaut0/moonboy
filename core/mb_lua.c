@@ -190,7 +190,11 @@ static int f_mset(lua_State *L)        /* mset(x, y, tile [, palette]); without 
 {
     mb_t *mb = getmb(L);
     int x = ai(L, 1), y = ai(L, 2), t = ai(L, 3);
-    if (t < 0 || t >= MB_NUM_SPRITES) luaL_argerror(L, 3, "tile must be 0..255");
+    if (t < 0 || t >= MB_NUM_SPRITES) {
+        char m[40];
+        snprintf(m, sizeof m, "tile must be 0..%d", MB_NUM_SPRITES - 1);   /* built, not typed */
+        luaL_argerror(L, 3, m);
+    }
     int p = lua_isnoneornil(L, 4) ? -1 : pal_arg(L, 4);
     if (x >= 0 && x < MB_MAP_W && y >= 0 && y < MB_MAP_H) {
         mb->map[y * MB_MAP_W + x] = (uint8_t)t;
@@ -671,6 +675,11 @@ static const struct { const char *name; int v; } consts[] = {
     {"LEFT", MB_LEFT}, {"RIGHT", MB_RIGHT}, {"UP", MB_UP}, {"DOWN", MB_DOWN},
     {"A", MB_A}, {"B", MB_B}, {"X", MB_X}, {"Y", MB_Y}, {"START", MB_START},
     {"PALETTES", MB_NUM_PALETTES}, {"LIVE_PALETTE", MB_LIVE_PALETTE}, {"FONTS", MB_NUM_FONTS},
+    /* So a cart can work out a tile number from where the art sits in the sheet - tile = row *
+       SHEET_COLS + column - instead of writing the number down. Carts that wrote it down all broke
+       on the day the sheet went from 16 columns to 64. */
+    {"SHEET_COLS", MB_SHEET_COLS}, {"SPRITES", MB_NUM_SPRITES},
+    {"MAP_W", MB_MAP_W}, {"MAP_H", MB_MAP_H},
     {NULL, 0}
 };
 

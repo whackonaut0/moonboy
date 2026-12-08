@@ -120,13 +120,36 @@ static int px(mb_t *mb, int x, int y) { return mb_pixels(mb)[y * mb_screen_w(mb)
 static mb_t *load_art_cart(const char *src, const uint8_t *sheet, const uint8_t *map)
 {
     src = limits(src);
-    mb_pack_file_t f[3] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, MB_SHEET_W * MB_SHEET_H / 2}, {"map.bin", map, 2 * MB_MAP_CELLS}};
+    mb_pack_file_t f[3] = {{"main.lua", (const uint8_t *)src, strlen(src)},
+                           {"sheet.bin", sheet, MB_SHEET_W * MB_SHEET_H / 2},
+                           {"map.bin", map, MB_MAP_CELLS * (MB_TILE_BYTES + 1)}};
     char msg[160]; free(g_img); g_img = NULL;
     if (mb_pack_build(f, 3, &g_img, &g_imglen, msg, sizeof msg) != 0) { printf("pack failed: %s\n", msg); exit(2); }
     mb_t *mb = new_mb();
     if (mb_load_cart(mb, g_img, g_imglen, msg, sizeof msg) != 0) { printf("load failed: %s\n", msg); exit(2); }
     return mb;
 }
+/* The sheet is 128 KB and the map 192 KB now, which is far past what a stack frame will take, so
+ * tests borrow these two instead of declaring their own. A test clears what it uses. */
+static uint8_t *art_sheet(void)
+{
+    static uint8_t *p; if (!p) p = calloc(1, (size_t)MB_SHEET_W * MB_SHEET_H / 2);
+    return p;
+}
+static uint8_t *art_map(void)
+{
+    static uint8_t *p; if (!p) p = calloc(1, (size_t)MB_MAP_CELLS * (MB_TILE_BYTES + 1));
+    return p;
+}
+/* map.bin is two bytes of tile per cell, low byte first, then one palette byte per cell. */
+static void map_put(uint8_t *map, int cell, int tile, int pal)
+{
+    map[cell * 2] = (uint8_t)tile;
+    map[cell * 2 + 1] = (uint8_t)(tile >> 8);
+    map[(size_t)MB_MAP_CELLS * MB_TILE_BYTES + cell] = (uint8_t)pal;
+}
+static uint8_t *map_pal_at(uint8_t *map, int cell) { return map + (size_t)MB_MAP_CELLS * MB_TILE_BYTES + cell; }
+
 static void sheet_put(uint8_t *sheet, int x, int y, int v)
 {
     int idx = y * MB_SHEET_W + x;
@@ -137,11 +160,11 @@ static void test_gfx(void)
 {
     printf("gfx (%d palettes x %d shades)\n", MB_NUM_PALETTES, MB_PAL_COLORS);
     /* sprite sheet: sprite 1 (sheet x 8..15, y 0..7) = shade 3 everywhere except its top-left pixel = 0 (see-through) */
-    uint8_t sheet[MB_SHEET_W * MB_SHEET_H / 2]; memset(sheet, 0, sizeof sheet);
+    uint8_t *sheet = art_sheet(); memset(sheet, 0, (size_t)MB_SHEET_W * MB_SHEET_H / 2);
     for (int y = 0; y < 8; y++) for (int x = 8; x < 16; x++) sheet_put(sheet, x, y, (x == 8 && y == 0) ? 0 : 3);
-    /* map.bin = 4096 tile numbers, then 4096 palette numbers. Cells (0,0) and (1,0) are tile 1 in palettes 0 and 7. */
-    uint8_t map[2 * MB_MAP_CELLS]; memset(map, 0, sizeof map);
-    map[0] = 1; map[1] = 1; map[MB_MAP_CELLS + 0] = 0; map[MB_MAP_CELLS + 1] = 7;
+    /* Cells (0,0) and (1,0) are tile 1, in palettes 0 and 7. */
+    uint8_t *map = art_map(); memset(map, 0, (size_t)MB_MAP_CELLS * (MB_TILE_BYTES + 1));
+    map_put(map, 0, 1, 0); map_put(map, 1, 1, 7);
     const char *src =
         "function _draw()\n cls(2)\n pset(5,5,4)\n rectfill(10,10,19,19,3)\n rect(30,10,39,19,4)\n line(50,10,59,19,1)\n"
         " circfill(80,60,5,4)\n circ(100,60,5,1)\n camera(-20,-20)\n pset(0,0,4)\n camera()\n"
@@ -343,11 +366,15 @@ static void test_cart_art_rules(void)
 {
     printf("cart art rules\n");
     const char *src = "function _draw() end";
-    uint8_t sheet[MB_SHEET_W * MB_SHEET_H / 2]; memset(sheet, 0, sizeof sheet);
-    uint8_t map[2 * MB_MAP_CELLS]; memset(map, 0, sizeof map);
+    uint8_t *sheet = art_sheet(); memset(sheet, 0, (size_t)MB_SHEET_W * MB_SHEET_H / 2);
+    uint8_t *map = art_map(); memset(map, 0, (size_t)MB_MAP_CELLS * (MB_TILE_BYTES + 1));
     char err[160]; mb_t *mb;
 
-    mb_pack_file_t ok[3] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, sizeof sheet}, {"map.bin", map, sizeof map}};
+    /* Sizes, not sizeof: these are pointers now, and sizeof a pointer is eight. */
+    const size_t SHEET_BYTES = (size_t)MB_SHEET_W * MB_SHEET_H / 2;
+    const size_t MAP_BYTES   = (size_t)MB_MAP_CELLS * (MB_TILE_BYTES + 1);
+    mb_pack_file_t ok[3] = {{"main.lua", (const uint8_t *)src, strlen(src)},
+                            {"sheet.bin", sheet, (uint32_t)SHEET_BYTES}, {"map.bin", map, (uint32_t)MAP_BYTES}};
     mb = load_bad(ok, 3); CHECK(mb_state(mb) != MB_STATE_ERROR); mb_free(mb);
 
     /* a sprite pixel above shade 5 is refused (it was colour 5 of 16 in the old model) */
@@ -363,20 +390,25 @@ static void test_cart_art_rules(void)
     {
         char want[64];
         snprintf(want, sizeof want, "map.bin cell 7 uses palette %d", MB_NUM_PALETTES);
-        map[MB_MAP_CELLS + 7] = (uint8_t)MB_NUM_PALETTES;
+        *map_pal_at(map, 7) = (uint8_t)MB_NUM_PALETTES;
         mb = load_bad(ok, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), want); mb_free(mb);
-        map[MB_MAP_CELLS + 7] = (uint8_t)(MB_NUM_PALETTES - 1);
+        *map_pal_at(map, 7) = (uint8_t)(MB_NUM_PALETTES - 1);
         mb = load_bad(ok, 3); CHECK(mb_state(mb) != MB_STATE_ERROR); mb_free(mb);   /* the last palette is fine */
     }
-    map[MB_MAP_CELLS + 7] = 0;
-    mb_pack_file_t oldmap[3] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, sizeof sheet}, {"map.bin", map, MB_MAP_CELLS}};
-    mb = load_bad(oldmap, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "map.bin is 4096 bytes, expected 8192"); mb_free(mb);
-    mb_pack_file_t oldsheet[2] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, sizeof sheet - 1}};
+    *map_pal_at(map, 7) = 0;
+    {   /* a map.bin from before tiles needed two bytes is refused, and says what it expected */
+        char want[80];
+        snprintf(want, sizeof want, "map.bin is %d bytes, expected %d", 2 * MB_MAP_CELLS, (int)MAP_BYTES);
+        mb_pack_file_t oldmap[3] = {{"main.lua", (const uint8_t *)src, strlen(src)},
+                                    {"sheet.bin", sheet, (uint32_t)SHEET_BYTES}, {"map.bin", map, 2 * MB_MAP_CELLS}};
+        mb = load_bad(oldmap, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), want); mb_free(mb);
+    }
+    mb_pack_file_t oldsheet[2] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, (uint32_t)SHEET_BYTES - 1}};
     mb = load_bad(oldsheet, 2); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "sheet.bin is"); mb_free(mb);
 
     /* games cannot carry their own colour table */
     mb_pack_file_t pf[2] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"palette.bin", (const uint8_t *)"0123456789abcdef0123456789abcdef", 32}};
-    mb = load_bad(pf, 2); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "palette.bin"); CHECK_STR_HAS(mb_error(mb), "45 palettes"); mb_free(mb);
+    mb = load_bad(pf, 2); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "palette.bin"); CHECK_STR_HAS(mb_error(mb), "cannot define colours"); mb_free(mb);
 
     /* a cart built for the old 16-colour console is refused with a friendly message */
     uint8_t old[16] = {'M', 'B', 'C', '1', 0, 0, 0, 0};
@@ -413,8 +445,12 @@ static void test_cart_art_rules(void)
         write_text(dir, "map.csv", row);
         CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0); CHECK_STR_HAS(msg, want);
     }
-    write_text(dir, "map.csv", "1,300\n");
-    CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0);
+    {   /* a tile number past the sheet is refused; 300 used to be past it and is not any more */
+        char row[64];
+        snprintf(row, sizeof row, "1,%d\n", MB_NUM_SPRITES);
+        write_text(dir, "map.csv", row);
+        CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0);
+    }
     snprintf(path, sizeof path, "%s/map.csv", dir); remove(path);
     snprintf(path, sizeof path, "%s/main.lua", dir); remove(path);
     rmdir(dir);
