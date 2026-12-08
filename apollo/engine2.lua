@@ -28,22 +28,20 @@ local on_kill                      -- filled in with the quest bookkeeping, whic
 local fired_ever = {}              -- the "once ever" triggers, which a new map does not forget
 local over = {}            -- the layers drawn above the player, flattened
 local say                                -- the dialogue box, while one is open
-local msg, msg_t = nil, 0                -- a short note from the game itself: SAVED, picked up
 local fx = {}                            -- effects playing right now
-local acts_q, acts_wait = {}, 0          -- actions still to run, and the frames to wait before the next
-local shake_t, shake_amp = 0, 0
-local light_t, light_amt = 0, 0           -- an effect lighting the area up for a moment
+local acts_q = {}                        -- actions still to run
+
+-- The odds and ends of state, in one table rather than twenty-two locals: the main chunk is allowed
+-- two hundred of them and the engine reached the limit.
+local U = { shake_t = 0, shake_amp = 0, light_t = 0, light_amt = 0, wipe_mode = 0, wipe_t = 0,
+            noise_now = 0, noise_t = 0, craft_open = false, craft_sel = 1, game_over = false,
+            acts_wait = 0, msg_t = 0, known = {}, plants = {}, standing = {}, quest_t = {},
+            log_open = false }
 local waiting = {}                       -- triggers counting down their "Wait first"
-local shop_after_talk                    -- a shopkeeper opens their shop once their words are read
-local log_open = false                   -- the quest log, while it is up
 local talk_q = {}                        -- the boxes of a conversation still to be said
 local ask                                -- the question on screen, if the box is asking one
-local wipe_mode, wipe_t = 0, 0           -- the change between maps, while it is happening
 local cam_at, cam_hold = nil, 0          -- somewhere the camera has been told to look, and for how long
 local quests, kills = {}, {}             -- what has been taken on, and what has been killed since
-local quest_t = {}                       -- the clock on a quest that has a time limit
-local standing = {}                      -- how each faction feels about the player
-local game_over = false
 local shop                               -- the trader whose shop is open, if any
 local resume_save                        -- filled in with the loader, which is defined much further down
 local frame_t = 0
@@ -114,16 +112,15 @@ local function flag_value(tx, ty)
 end
 
 local actors = {}
-local drops  = {}       -- what dead things left behind, waiting to be picked up
+local drops  = {}       -- what dead things left behind, waiting to be U.picked up
 local inv    = {}       -- what the player is carrying: { item = which record, n = how many }
-local picked            -- the last thing picked up, so the HUD can name it for a moment
 
 -- How a faction feels about the player. Standing starts where the record says and moves when a
 -- quest pleases them; hostile factions attack on sight whatever their own Notice setting says.
 local function fac_mood(id)
   local f = D.factions and D.factions[id + 1]
   if not f then return 2 end                    -- Neutral when there is no faction at all
-  return (f.mood or 2) + ((standing[id] or 0) // 25)
+  return (f.mood or 2) + ((U.standing[id] or 0) // 25)
 end
 
 -- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
@@ -226,8 +223,8 @@ function fx_spawn(id, x, y)
   if not r then return end
   fx[#fx + 1] = { id = id, x = x, y = y, t = 0, hit = false }
   if r.sound then sfx(r.sound) end
-  if (r.shake or 0) > 0 then shake_amp, shake_t = r.shake, 20 end
-  if (r.light or 0) > 0 then light_t, light_amt = 20, r.light end
+  if (r.shake or 0) > 0 then U.shake_amp, U.shake_t = r.shake, 20 end
+  if (r.light or 0) > 0 then U.light_t, U.light_amt = 20, r.light end
 end
 
 -- ---- meters ------------------------------------------------------------------------------------------
@@ -371,11 +368,10 @@ end
 -- ---- being seen and being heard ------------------------------------------------------------------------
 -- The Stealth settings turned on "noise, cover tiles and line of sight" and turned on none of them:
 -- "Notices the player by" offered Sight, Sound and Smell and every enemy used a plain circle.
-local noise_now, noise_t = 0, 0            -- how far the last loud thing carried, and for how long
 
 -- Something made a sound. Tiles, and how long anything that hears it stays interested.
 local function make_noise(tiles)
-  if tiles > noise_now or noise_t <= 0 then noise_now, noise_t = tiles, 45 end
+  if tiles > U.noise_now or U.noise_t <= 0 then U.noise_now, U.noise_t = tiles, 45 end
 end
 
 -- Can a straight line be drawn from one point to the other without crossing something solid?
@@ -421,8 +417,8 @@ local function notices(a, e)
       return true
     end
   end
-  if by_sound and noise_t > 0 then
-    local heard = noise_now * TILE
+  if by_sound and U.noise_t > 0 then
+    local heard = U.noise_now * TILE
     if d2 < heard * heard then return true end
   end
   if by_smell and see > 0 and d2 < see * see then
@@ -459,7 +455,12 @@ end
 -- Defined further down with the rest of the combat, but used here: Lua only sees locals declared
 -- above the line that mentions them.
 local player_attack, inv_use, hurt_player, hit_actor, hurt_player_near, split_actor
-local npc_in_front, npc_talk, update_npcs   -- people; written far below, pressed long before     -- filled in further down; the player presses A and X long before
+local inv_add, inv_remove, inv_count, inv_weight   -- the pockets, reached from the buttons above them
+local npc_in_front, npc_talk, update_npcs, update_allies  -- people; written far below, used long before
+local ally_hire, carry_bonus
+local seed_crop, plant_at_player, plant_harvest, plant_here, craft_list, learn_from
+local mount_refuel, mount_armour, mount_lets_you_shoot
+local mount_in_front, mount_get_on, mount_get_off, update_riding, mount_blocked, mount_rec     -- filled in further down; the player presses A and X long before
                                  -- the code that answers them appears in this file
 
 local function update_player()
@@ -479,6 +480,17 @@ local function update_player()
                    and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
   local sp = player.running and g.run or g.walk
   if player.crouching then sp = sp * 0.5 end
+  if U.riding then
+    local m = mount_rec(U.riding)
+    if m then
+      local ms = m.speed or 1.5
+      -- a mount that tires out can be pushed harder while it has the wind for it
+      if player.running and ((m.stamina_on or 0) == 0 or (player.mstam or 0) > 0) then
+        ms = ms * 1.5
+      end
+      sp = ms * st_mul(player, "speed_pct")
+    end
+  end
   if ax ~= 0 and ay ~= 0 then sp = sp * 0.7071 end      -- no free speed on the diagonal
   sp = sp * st_mul(player, "speed_pct")
 
@@ -522,8 +534,16 @@ local function update_player()
   local nx = player.x + player.vx
   local ny = player.y + player.vy
   local w, h = D.psize, D.psize
-  if free_box(nx // 1, player.y // 1, w, h) then player.x = nx end
-  if free_box(player.x // 1, ny // 1, w, h) then player.y = ny end
+  -- what stops you: on foot the walls, on a mount whatever that mount cannot cross
+  local function may(px, py)
+    if U.riding then
+      local m = mount_rec(U.riding)
+      if m then return not mount_blocked(m, px + w / 2, py + h / 2) end
+    end
+    return free_box(px // 1, py // 1, w, h)
+  end
+  if may(nx, player.y) then player.x = nx end
+  if may(player.x, ny) then player.y = ny end
 
   -- The floor can hurt or heal, and it does it to the player's health rather than to the first meter.
   -- It used to call meter_add(1, ...), so in a game with no meters - which is most of them, since
@@ -558,13 +578,31 @@ local function update_player()
   if btnp(A) then
     local who, rec = npc_in_front()
     if who then npc_talk(who, rec) return end          -- A talks to whoever is in front of you
+    if U.riding then mount_get_off() return end
+    local m = mount_in_front()
+    if m and mount_get_on(m) then return end
   end
-  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 and not meter_blocks("blocks_attacking") then
+  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 and not meter_blocks("blocks_attacking")
+     and mount_lets_you_shoot() then
     meters_spend_attack()
     player_attack()
   end
   -- X uses what is in the chosen quick slot, Y moves along the quick slots
-  if btnp(X) then inv_use(player.slot or 1) end
+  if btnp(X) then
+    -- what X does depends on what you are standing on and holding: a plant to pull up, a seed to put
+    -- in the ground, a workbench to make something at, otherwise use what is in the quick slot
+    local p = plant_at_player()
+    local e = inv[player.slot or 1]
+    local seed_of = e and seed_crop(e.item)
+    if p and plant_harvest(p) then
+    elseif seed_of and plant_here(seed_of) then
+      inv_remove(e.item, 1)
+    elseif kind_at(player.x // TILE, player.y // TILE) == T_DOOR and #craft_list() > 0 then
+      U.craft_open, U.craft_sel = true, 1
+    else
+      inv_use(player.slot or 1)
+    end
+  end
   if btnp(Y) then
     local n = D.game.hotbar or 0
     if n > 0 then player.slot = ((player.slot or 1) % n) + 1 end
@@ -609,7 +647,19 @@ end
 -- one up, or use one. Inventory is a flat list of { item = which record, n = how many }, held to the
 -- slot count in the game settings, stacking as far as each item says it stacks.
 
-local function inv_weight()
+-- An ally whose job is carrying things doubles what you can take.
+function carry_bonus()
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.ally and not a.dead and not a.gone then
+      local r = arec(a)
+      if r and (r.ally_style or 0) == 5 then return 2 end
+    end
+  end
+  return 1
+end
+
+function inv_weight()
   local w = 0
   for i = 1, #inv do
     local it = D.items[inv[i].item + 1]
@@ -620,7 +670,7 @@ end
 
 -- Returns how many actually went in, which is not always how many you offered: slots run out and so
 -- does what you can carry.
-local function inv_add(id, n)
+function inv_add(id, n)
   local g, it = D.game, D.items and D.items[id + 1]
   if not it or n <= 0 then return 0 end
   if (g.slots or 0) <= 0 then return 0 end                 -- the inventory is switched off
@@ -631,7 +681,7 @@ local function inv_add(id, n)
     -- What you can carry is checked per item, not per slot: one pass can fill a whole stack, and a
     -- stack of bricks is heavy even when it is tidy.
     if (g.weight_on or 0) ~= 0 and (it.weight or 0) > 0 then
-      local spare = (g.weight_max or 999) - inv_weight()
+      local spare = (g.weight_max or 999) * carry_bonus() - inv_weight()
       local fits = math.floor(spare / it.weight)
       if fits <= 0 then break end
       if fits < n then n = fits end
@@ -654,13 +704,13 @@ local function inv_add(id, n)
   return put
 end
 
-local function inv_count(id)
+function inv_count(id)
   local c = 0
   for i = 1, #inv do if inv[i].item == id then c = c + inv[i].n end end
   return c
 end
 
-local function inv_remove(id, n)
+function inv_remove(id, n)
   local took = 0
   for i = #inv, 1, -1 do
     if inv[i].item == id and n > took then
@@ -678,8 +728,15 @@ end
 function inv_use(slot)           -- fills in the local declared above update_player
   local e = inv[slot]
   if not e then return false end
+  if mount_refuel(e.item) then inv_remove(e.item, 1) return true end
   local it = D.items[e.item + 1]
-  if not it or (it.use or 0) == 0 then return false end
+  if not it then return false end
+  local taught = learn_from(e.item)
+  if (it.use or 0) == 0 then
+    -- an item that teaches and does nothing else is still used up by being read
+    if taught and (it.consumed or 0) ~= 0 then inv_remove(e.item, 1) end
+    return taught
+  end
   local amt = it.amount or 0
   if it.use == 1 then                                       -- heals
     player.hp = player.hp + amt
@@ -712,7 +769,7 @@ local function update_drops()
     local dx, dy = (player.x + TILE / 2) - (d.x + TILE / 2), (player.y + TILE / 2) - (d.y + TILE / 2)
     if dx * dx + dy * dy < (TILE * 0.8) * (TILE * 0.8) and not player.dead then
       if inv_add(d.item, d.n or 1) > 0 then
-        picked = { item = d.item, t = 90 }                  -- so the HUD can say what you just got
+        U.picked = { item = d.item, t = 90 }                  -- so the HUD can say what you just got
         table.remove(drops, i)
       end
     end
@@ -883,6 +940,7 @@ end
 function hurt_player(dmg, fromx, fromy)
   if player.inv_t > 0 or player.dead or dmg <= 0 then return end
   dmg = dmg * st_mul(player, "defence_pct")
+  dmg = dmg - mount_armour()                     -- the mount takes some of it
   if dmg < 1 then dmg = 1 end
   player.hp = player.hp - dmg
   player.inv_t = D.game.iframes or 45
@@ -1082,6 +1140,8 @@ local function update_actors()
       end
 
       local chasing = a.awake and e and (e.chase_speed or 0) > 0 and w.act ~= 0
+                      and (w.k == 0 or (w.k == 1 and not a.ally
+                                        and ((e.mood or 0) == 2 or (e.role or 0) == 12)))
       if chasing or w.act == 4 then
         if a.awake and not player.dead then
           local dx, dy = player.x - a.x, player.y - a.y
@@ -1125,7 +1185,9 @@ local function update_actors()
           end
         end
       end
-      if e and (e.damage or 0) > 0 and a.awake and not player.dead then
+      local means_harm = w.k == 0 or
+          (w.k == 1 and e and not a.ally and ((e.mood or 0) == 2 or (e.role or 0) == 12))
+      if e and means_harm and (e.damage or 0) > 0 and a.awake and not player.dead then
         a.cool = a.cool - 1
         local dx, dy = player.x - a.x, player.y - a.y
         local d = math.sqrt(dx * dx + dy * dy)
@@ -1327,11 +1389,12 @@ function _init()
   player.st, player.slot = nil, 1
   player.crouching = false
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
-  quest_t, standing = {}, {}
-  fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
-  shop, game_over, say, ask, talk_q, shop_after_talk = nil, false, nil, nil, {}, nil
-  log_open = false
-  wipe_t, light_t = 0, 0
+  U.quest_t, U.standing = {}, {}
+  fx, acts_q, U.acts_wait, U.shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
+  shop, U.game_over, say, ask, talk_q, U.shop_after_talk = nil, false, nil, nil, {}, nil
+  U.craft_open, U.known, U.plants, U.riding = false, {}, {}, nil
+  U.log_open = false
+  U.wipe_t, U.light_t = 0, 0
   while #waiting > 0 do table.remove(waiting) end
   while #shots > 0 do table.remove(shots) end
   player.mag = 0
@@ -1459,9 +1522,9 @@ local function update_say()
       say.page, say.shown = say.page + 1, 0      -- again for the next page
     elseif ask then
       -- the question itself is read like any other page; the answers come next
-    elseif shop_after_talk then
-      shop = { who = shop_after_talk, sel = 1 }
-      shop_after_talk, say = nil, nil
+    elseif U.shop_after_talk then
+      shop = { who = U.shop_after_talk, sel = 1 }
+      U.shop_after_talk, say = nil, nil
       player.locked = true
     elseif #talk_q > 0 then
       local nxt = table.remove(talk_q, 1)        -- the next box of the same conversation
@@ -1558,7 +1621,7 @@ local function check_level()
     -- a level is worth something: two more health, filled up
     player.max_hp = (player.max_hp or 6) + 2
     player.hp = player.max_hp
-    msg, msg_t = "LEVEL " .. lv, 120
+    U.msg, U.msg_t = "LEVEL " .. lv, 120
   end
   player.level = lv
 end
@@ -1588,8 +1651,8 @@ local function quest_rec(id) return D.quests and D.quests[id + 1] end
 local function quest_start(id)
   local r = quest_rec(id)
   if not r or quests[id] then return end
-  if (r.kind or 0) == 4 then quest_t[id] = 0                 -- survive: count up
-  elseif (r.time_limit or 0) > 0 then quest_t[id] = r.time_limit * 60 end
+  if (r.kind or 0) == 4 then U.quest_t[id] = 0                 -- survive: count up
+  elseif (r.time_limit or 0) > 0 then U.quest_t[id] = r.time_limit * 60 end
   if r.needs and (quests[r.needs] or 0) < 2 then return end   -- its prerequisite is not done
   quests[id] = 1                                                          -- 1 taken on, 2 finished
   kills[id] = 0
@@ -1599,14 +1662,14 @@ local function quest_finish(id)
   local r = quest_rec(id)
   if not r or quests[id] == 2 then return end
   quests[id] = 2
-  quest_t[id] = nil
+  U.quest_t[id] = nil
   if r.faction and (r.standing or 0) ~= 0 then
-    standing[r.faction] = (standing[r.faction] or 0) + r.standing
+    U.standing[r.faction] = (U.standing[r.faction] or 0) + r.standing
   end
   if r.reward_item then inv_add(r.reward_item, r.reward_count or 1) end
   if (r.reward_xp or 0) > 0 then player.xp = (player.xp or 0) + r.reward_xp end
   if r.target_item and (r.count or 0) > 0 then inv_remove(r.target_item, r.count) end
-  msg, msg_t = (r.name or "Done") .. " - done", 120
+  U.msg, U.msg_t = (r.name or "Done") .. " - done", 120
 end
 
 -- A kill quest counts kills; a fetch quest counts what you are carrying. Both numbers were in the
@@ -1646,8 +1709,8 @@ local function quests_check(ev, arg)
           if r.target_npc == arg then quest_finish(id) end
         elseif k == 4 and ev == "tick" then
           -- survive: the clock counts up rather than running out
-          quest_t[id] = (quest_t[id] or 0) + 1
-          if quest_t[id] >= (r.time_limit or 60) * 60 then quest_finish(id) end
+          U.quest_t[id] = (U.quest_t[id] or 0) + 1
+          if U.quest_t[id] >= (r.time_limit or 60) * 60 then quest_finish(id) end
         elseif k == 5 and ev == "escort" then
           if r.target_npc == arg then quest_finish(id) end
         end
@@ -1659,16 +1722,16 @@ end
 local function quests_tick()
   quests_check("tick")
   quests_check("move")
-  for id, left in pairs(quest_t) do
+  for id, left in pairs(U.quest_t) do
     local r = quest_rec(id)
     if quests[id] == 1 and r and (r.kind or 0) ~= 4 then
       local n = left - 1
       if n <= 0 then
-        quest_t[id] = nil
+        U.quest_t[id] = nil
         quests[id] = nil                      -- failed: it can be taken on again
-        msg, msg_t = "OUT OF TIME", 120
+        U.msg, U.msg_t = "OUT OF TIME", 120
       else
-        quest_t[id] = n
+        U.quest_t[id] = n
       end
     end
   end
@@ -1718,6 +1781,15 @@ function npc_talk(a, r)
 
   local role = r.role or 0
   local shopkeeper = role == 1 or role == 2 or (r.trades or 0) ~= 0
+  -- a gun for hire, or somebody who simply comes along
+  if (role == 4 or role == 5) and not a.ally then
+    if ally_hire(a, r) then
+      say_open((r.greeting and r.greeting ~= "") and r.greeting or "Lead on.", a.w.id)
+    else
+      say_open("Not for that, no.", a.w.id)
+    end
+    return
+  end
   if role == 6 then                                     -- a healer puts you right
     player.hp = player.max_hp
     say_open(r.greeting ~= "" and r.greeting or "You will live.", a.w.id)
@@ -1725,7 +1797,7 @@ function npc_talk(a, r)
   end
   if r.greeting and r.greeting ~= "" then
     say_open(r.greeting, a.w.id)
-    if shopkeeper then shop_after_talk = a.w.id end     -- the shop opens once the words are read
+    if shopkeeper then U.shop_after_talk = a.w.id end     -- the shop opens once the words are read
   elseif shopkeeper then
     shop = { who = a.w.id, sel = 1 }
     player.locked = true
@@ -1758,7 +1830,7 @@ function update_npcs()
     local a = actors[i]
     if a.w.k == 1 and not a.dead and not a.gone then
       local r = arec(a)
-      if r then
+      if r and not a.ally then
         a.hidden = not npc_present(a, r)
         if not a.hidden and npc_at_home(a, r) then
           local sched = r.schedule or 0
@@ -1777,6 +1849,77 @@ function update_npcs()
           end
         else
           a.asleep = false
+        end
+      end
+    end
+  end
+end
+
+-- ---- people who come with you ---------------------------------------------------------------------
+-- Hiring, loyalty, how they fight and whether they can be U.picked back up were all in the editor and
+-- an NPC marked "Joins you as an ally" stood exactly where it was put.
+function ally_hire(a, r)
+  local cost = r.hire_cost or 0
+  local money = D.game.money_item
+  if r.hire_item then
+    if inv_count(r.hire_item) <= 0 then return false end
+    inv_remove(r.hire_item, 1)
+  elseif cost > 0 then
+    if not money or inv_count(money) < cost then return false end
+    inv_remove(money, cost)
+  end
+  a.ally = true
+  a.awake = true
+  return true
+end
+
+-- An ally walks with you and fights the way their record says.
+function update_allies()
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.ally and not a.dead and not a.gone then
+      local r = arec(a)
+      if r then
+        -- they leave if the faction they belong to thinks too little of you
+        if r.faction and (r.loyalty or 0) ~= 0 and fac_mood(r.faction) * 25 < r.loyalty then
+          a.ally = false
+        end
+        local style = r.ally_style or 0
+        local dx, dy = player.x - a.x, player.y - a.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        local keep = (style == 1) and TILE * 3 or TILE * 1.5
+        if style <= 1 and d > keep then                -- follows, close or hanging back
+          local sp = 0.9 * TILE / 8
+          local nx, ny = a.x + dx / d * sp, a.y + dy / d * sp
+          if free_box(nx // 1, a.y // 1, TILE, TILE) then a.x = nx end
+          if free_box(a.x // 1, ny // 1, TILE, TILE) then a.y = ny end
+          a.face = math.abs(dx) > math.abs(dy) and (dx > 0 and 1 or 3) or (dy > 0 and 2 or 0)
+          a.moving = true
+        else
+          a.moving = false
+        end
+
+        -- and they take a swing at whatever is near, if that is their style
+        if style ~= 2 and style ~= 5 then
+          a.cool = (a.cool or 0) - 1
+          if a.cool <= 0 then
+            local w = r.ally_weapon and D.weapons and D.weapons[r.ally_weapon + 1]
+            local reach = (w and w.range or 1.2) * TILE
+            local dmg = (w and w.damage or r.damage or 1)
+            for j = 1, #actors do
+              local b = actors[j]
+              if b.w.k == 0 and not b.dead and not b.gone then
+                local bx, by = b.x - a.x, b.y - a.y
+                if bx * bx + by * by <= reach * reach then
+                  a.cool = (w and w.rate or 40)
+                  a.swing = 10
+                  local u = math.sqrt(bx * bx + by * by)
+                  hit_actor(b, dmg, u > 0 and bx / u or 0, u > 0 and by / u or 0, w and w.knockback or 0)
+                  break
+                end
+              end
+            end
+          end
         end
       end
     end
@@ -1819,20 +1962,20 @@ local function do_action(a, t)
     -- How it changes. Fade, wipe and push were all offered and all came out as a hard cut.
     local tr = a.transition
     if tr == nil then tr = D.game.transition or 0 end
-    if tr > 0 then wipe_mode, wipe_t = tr, 20 end
+    if tr > 0 then U.wipe_mode, U.wipe_t = tr, 20 end
   elseif w == 17 then
     cam_at = { x = (a.cam_x or 0) * TILE, y = (a.cam_y or 0) * TILE }
     cam_hold = a.frames or 60
-  elseif w == 18 then shake_amp, shake_t = a.shake or 4, a.frames or 20
+  elseif w == 18 then U.shake_amp, U.shake_t = a.shake or 4, a.frames or 20
   elseif w == 19 then player.locked = true
   elseif w == 20 then player.locked = false
-  elseif w == 21 then acts_wait = a.frames or 60
+  elseif w == 21 then U.acts_wait = a.frames or 60
   elseif w == 22 then if a.quest then quest_start(a.quest) end
   elseif w == 23 then if a.quest then quest_finish(a.quest) end
   elseif w == 24 then
     if a.who then shop = { who = a.who, sel = 1 } player.locked = true end
   elseif w == 25 then if save_game then save_game() end
-  elseif w == 26 then game_over = true
+  elseif w == 26 then U.game_over = true
   elseif w == 27 then
     -- Every box of the conversation, one after another. One trigger slot, one thing to edit.
     local c = a.talk and D.talks and D.talks[a.talk + 1]
@@ -1862,15 +2005,15 @@ end
 
 local function pump_actions()
   if say then return end                                -- a conversation holds everything behind it
-  if acts_wait > 0 then
-    acts_wait = acts_wait - 1
-    if acts_wait > 0 then return end
+  if U.acts_wait > 0 then
+    U.acts_wait = U.acts_wait - 1
+    if U.acts_wait > 0 then return end
   end
   while #acts_q > 0 do
     local it = table.remove(acts_q, 1)
     local a = D.actions and D.actions[it.id + 1]
     if a then do_action(a, it.t) end
-    if say or acts_wait > 0 then return end             -- that one takes time; the rest can queue
+    if say or U.acts_wait > 0 then return end             -- that one takes time; the rest can queue
   end
 end
 
@@ -1964,6 +2107,266 @@ local function update_triggers()
   end
 end
 
+-- ---- making things and growing things ----------------------------------------------------------------
+-- The CRAFTING and FARMING tabs produced records nothing read: a recipe could not be made and a seed
+-- could not be planted.
+local function recipe_rec(i) return D.recipes and D.recipes[i + 1] end
+
+-- An item can teach a recipe, which the "Taught by item" field has always offered.
+function learn_from(item)
+  local any = false
+  for i = 0, #(D.recipes or {}) - 1 do
+    local r = recipe_rec(i)
+    if r and r.taught_by == item and not U.known[i] then
+      U.known[i], any = true, true
+      U.msg, U.msg_t = "LEARNED", 60
+    end
+  end
+  return any
+end
+
+-- Which crop this item is the seed for, if any.
+function seed_crop(item)
+  for i = 0, #(D.crops or {}) - 1 do
+    local c = D.crops[i + 1]
+    if c and c.seed == item then return i end
+  end
+end
+
+local function recipe_known(i, r)
+  return (r.known or 0) ~= 0 or U.known[i]
+end
+
+-- Everything you could make right now, at the station you are standing at.
+local function recipe_can(r)
+  for k = 1, 4 do
+    local it, n = r["in" .. k], r["n" .. k] or 1
+    if it and inv_count(it) < n then return false end
+  end
+  return true
+end
+
+local function recipe_make(i)
+  local r = recipe_rec(i)
+  if not r or not recipe_can(r) then return false end
+  for k = 1, 4 do
+    local it, n = r["in" .. k], r["n" .. k] or 1
+    if it then inv_remove(it, n) end
+  end
+  if r.out_item then inv_add(r.out_item, r.out_count or 1) end
+  -- a recipe has no sound field of its own; the item it makes can carry one
+  return true
+end
+
+function craft_list()
+  local l = {}
+  for i = 0, #(D.recipes or {}) - 1 do
+    local r = recipe_rec(i)
+    if r and recipe_known(i, r) then l[#l + 1] = { i = i, r = r } end
+  end
+  return l
+end
+
+local function update_craft()
+  local l = craft_list()
+  if #l == 0 or btnp(B) then U.craft_open = false return end
+  if U.craft_sel > #l then U.craft_sel = #l end
+  if btnp(UP)   then U.craft_sel = U.craft_sel > 1 and U.craft_sel - 1 or #l end
+  if btnp(DOWN) then U.craft_sel = U.craft_sel < #l and U.craft_sel + 1 or 1 end
+  if btnp(A) then recipe_make(l[U.craft_sel].i) end
+end
+
+local function draw_craft()
+  local l = craft_list()
+  palette(D.ui_pal)
+  draw_frame(2, 2, SW - 3, SH - 3)
+  text("MAKE", 8, 6, 5)
+  local y = 6 + fontline() + 4
+  for i = 1, #l do
+    if y < SH - 12 then
+      local r = l[i].r
+      local ok = recipe_can(r)
+      if i == U.craft_sel then text(">", 6, y, 4) end
+      text(r.name or "?", 14, y, ok and 5 or 2)
+      y = y + fontline() + 1
+    end
+  end
+  if #l == 0 then text("Nothing you know how to make.", 8, y, 4) end
+end
+
+-- Planting. A seed goes in the ground where you stand, and comes up over the days the record asks for.
+local function plant_key(tx, ty) return map_i * 100000 + ty * 256 + tx end
+
+function plant_here(crop_id)
+  local c = D.crops and D.crops[crop_id + 1]
+  if not c then return false end
+  local tx, ty = player.x // TILE, player.y // TILE
+  local k = plant_key(tx, ty)
+  if U.plants[k] then return false end
+  U.plants[k] = { crop = crop_id, stage = 0, t = 0, watered = 0, x = tx, y = ty }
+  return true
+end
+
+local function plants_tick()
+  local day = (D.game.day_len or 10) * 60 * 60
+  if day < 60 then day = 60 end
+  for _, p in pairs(U.plants) do
+    local c = D.crops[p.crop + 1]
+    if c then
+      local stages = c.stages or 1
+      if p.stage < stages then
+        -- a crop that needs watering only grows on a day it has been watered
+        if (c.water or 0) == 0 or p.watered > 0 then
+          p.t = p.t + 1
+          if p.t >= (c.days or 1) * day then
+            p.t, p.stage = 0, p.stage + 1
+            p.watered = 0
+          end
+        end
+      end
+    end
+  end
+end
+
+function plant_at_player()
+  local tx, ty = player.x // TILE, player.y // TILE
+  return U.plants[plant_key(tx, ty)]
+end
+
+function plant_harvest(p)
+  local c = D.crops[p.crop + 1]
+  if not c or p.stage < (c.stages or 1) then return false end
+  if c.yield then inv_add(c.yield, c.yield_n or 1) end
+  if (c.regrows or 0) ~= 0 then p.stage, p.t = math.max(0, (c.stages or 1) - 1), 0
+  else U.plants[plant_key(p.x, p.y)] = nil end
+  return true
+end
+
+local function draw_plants()
+  for _, p in pairs(U.plants) do
+    local c = D.crops[p.crop + 1]
+    if c and c.sprite then
+      draw_sprite(c.sprite, p.stage, p.x * TILE, p.y * TILE, c.pal or 0)
+    end
+  end
+end
+
+-- ---- U.riding ------------------------------------------------------------------------------------------
+-- A mount could be placed on a map and never ridden: speed, fuel, stamina, what it can cross and what
+-- it runs over were all authorable and none of it was read.
+function mount_rec(a) return D.mounts and D.mounts[a.w.id + 1] end
+
+function mount_get_on(a)
+  local m = mount_rec(a)
+  if not m then return false end
+  U.riding = a
+  a.hidden = true                              -- it is under you now
+  player.fuel = m.fuel_max or 0
+  player.mstam = m.stamina_max or 0
+  return true
+end
+
+function mount_get_off()
+  if U.riding then U.riding.hidden = false
+    U.riding.x, U.riding.y = player.x, player.y
+  end
+  U.riding = nil
+end
+
+-- What a mount refuses to cross. The Blocked by field names it; on foot you are stopped by walls
+-- alone, so a boat crossing water is the whole point of the thing.
+function mount_blocked(m, px, py)
+  local k = kind_at(px // TILE, py // TILE)
+  local by = m.blocked_by or 0
+  if k == T_SOLID then return true end                         -- a wall is a wall
+  if k == T_WATER or k == T_DEEP then
+    return (m.crosses_water or 0) == 0                         -- a boat is the whole point of this
+  end
+  if k == T_SLOW then
+    return (m.crosses_rubble or 0) == 0 and by >= 1
+  end
+  if k == T_DOOR then return by >= 3 end
+  return by >= 4 and k ~= T_FLOOR
+end
+
+function update_riding()
+  if not U.riding then return end
+  local m = mount_rec(U.riding)
+  if not m then mount_get_off() return end
+  U.riding.x, U.riding.y = player.x, player.y
+
+  -- fuel burns while you move, stamina goes while you run and comes back while you stand
+  if (m.fuel_on or 0) ~= 0 and player.moving and frame_t % 60 == 0 then
+    player.fuel = (player.fuel or 0) - (m.fuel_burn or 1)
+    if player.fuel <= 0 then
+      player.fuel = 0
+      U.msg, U.msg_t = "OUT OF FUEL", 90
+      mount_get_off()
+      return
+    end
+  end
+  if (m.stamina_on or 0) ~= 0 then
+    if player.running then
+      player.mstam = (player.mstam or 0) - 1 / 60
+      if player.mstam <= 0 then player.mstam = 0 end
+    elseif not player.moving then
+      player.mstam = math.min(m.stamina_max or 0, (player.mstam or 0) + (m.rest_rate or 1) / 60)
+    end
+  end
+
+  -- anything it runs over gets hurt, if that is what it does
+  if (m.run_over or 0) ~= 0 and player.moving then
+    for i = 1, #actors do
+      local a = actors[i]
+      if a.w.k == 0 and not a.dead and not a.gone and a ~= U.riding then
+        local dx, dy = a.x - player.x, a.y - player.y
+        if dx * dx + dy * dy < (TILE * 1.2) * (TILE * 1.2) then
+          hit_actor(a, m.run_over_damage or 1, 0, 0, 2)
+        end
+      end
+    end
+  end
+  -- and a loud engine is a dinner bell
+  if (D.game.stealth or 0) ~= 0 and player.moving and frame_t % 30 == 0 then
+    local loud = (m.noise or 0) * 4
+    if loud > 0 then make_noise(loud) end
+  end
+end
+
+-- Topping the tank up with whatever the mount runs on.
+function mount_refuel(item)
+  if not U.riding then return false end
+  local m = mount_rec(U.riding)
+  if not m or (m.fuel_on or 0) == 0 or m.fuel_item ~= item then return false end
+  player.fuel = m.fuel_max or 0
+  U.msg, U.msg_t = "FUELLED", 60
+  return true
+end
+
+-- What the mount takes off a hit, and whether you may fire from the saddle.
+function mount_armour()
+  if not U.riding then return 0 end
+  local m = mount_rec(U.riding)
+  return m and (m.armour or 0) or 0
+end
+
+function mount_lets_you_shoot()
+  if not U.riding then return true end
+  local m = mount_rec(U.riding)
+  return not m or (m.shoot_riding or 0) ~= 0
+end
+
+-- Whatever you are standing next to that can be ridden.
+function mount_in_front()
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.w.k == 2 and not a.gone and not a.hidden then
+      local dx, dy = a.x - player.x, a.y - player.y
+      if dx * dx + dy * dy < (TILE * 1.6) * (TILE * 1.6) then return a end
+    end
+  end
+end
+
 -- ---- the quest log ------------------------------------------------------------------------------------
 -- START opens it. A quest's Description has never been shown anywhere, so a player could be given
 -- three things to do and have no way to find out what they were.
@@ -1974,10 +2377,10 @@ local function quest_line(id, r)
   elseif k == 0 and r.target_item and (r.count or 0) > 0 then
     return inv_count(r.target_item) .. " of " .. r.count
   elseif k == 4 then
-    local left = ((r.time_limit or 60) * 60 - (quest_t[id] or 0)) // 60
+    local left = ((r.time_limit or 60) * 60 - (U.quest_t[id] or 0)) // 60
     return left .. "s left"
-  elseif quest_t[id] and (r.time_limit or 0) > 0 then
-    return (quest_t[id] // 60) .. "s left"
+  elseif U.quest_t[id] and (r.time_limit or 0) > 0 then
+    return (U.quest_t[id] // 60) .. "s left"
   end
   return ""
 end
@@ -2096,7 +2499,7 @@ function save_game()
   s = s .. "|"
   for k, v in pairs(vars) do s = s .. k .. "," .. (v // 1) .. ";" end
   if savedata then savedata(s) end
-  msg, msg_t = "SAVED", 60
+  U.msg, U.msg_t = "SAVED", 60
 end
 
 local function split(s, sep)
@@ -2162,13 +2565,14 @@ end
 function _update()
   frame_t = frame_t + 1
   -- The end of the game, and a shop, both stop the world: nothing else updates behind them.
-  if game_over then
-    if btnp(START) then game_over = false; _init() end
+  if U.game_over then
+    if btnp(START) then U.game_over = false; _init() end
     return
   end
   -- START opens the quest log and closes it again; the world waits while it is open
-  if btnp(START) and not say and not shop then log_open = not log_open end
-  if log_open then return end
+  if btnp(START) and not say and not shop and not U.craft_open then U.log_open = not U.log_open end
+  if U.log_open then return end
+  if U.craft_open then update_craft() return end
   if shop then update_shop() return end
   if say then update_say() end
   -- A box being read holds the world: without this, pressing A to read a line also pressed A at
@@ -2178,11 +2582,14 @@ function _update()
   update_actors()
   update_drops()
   quests_tick()
+  plants_tick()
   quests_check_items()
-  if picked and picked.t > 0 then picked.t = picked.t - 1 end
+  if U.picked and U.picked.t > 0 then U.picked.t = U.picked.t - 1 end
   meters_tick()
   st_tick_all()
   update_npcs()
+  update_allies()
+  update_riding()
   check_level()
   update_shots()
   update_fx()
@@ -2190,15 +2597,15 @@ function _update()
   update_triggers()
   update_waiting()
   pump_actions()
-  if shake_t > 0 then shake_t = shake_t - 1 end
-  if noise_t > 0 then noise_t = noise_t - 1 end
-  if light_t > 0 then light_t = light_t - 1 end
-  if wipe_t > 0 then wipe_t = wipe_t - 1 end
+  if U.shake_t > 0 then U.shake_t = U.shake_t - 1 end
+  if U.noise_t > 0 then U.noise_t = U.noise_t - 1 end
+  if U.light_t > 0 then U.light_t = U.light_t - 1 end
+  if U.wipe_t > 0 then U.wipe_t = U.wipe_t - 1 end
   if cam_hold > 0 then
     cam_hold = cam_hold - 1
     if cam_hold == 0 then cam_at = nil end
   end
-  if msg_t > 0 then msg_t = msg_t - 1 end
+  if U.msg_t > 0 then U.msg_t = U.msg_t - 1 end
 
   local g = D.game
   local m = cur()
@@ -2224,9 +2631,9 @@ function _update()
   if cam.y < 0 then cam.y = 0 end
   if maxx > 0 and cam.x > maxx then cam.x = maxx end
   if maxy > 0 and cam.y > maxy then cam.y = maxy end
-  if shake_t > 0 and shake_amp > 0 then
-    cam.x = cam.x + rnd(shake_amp * 2) - shake_amp
-    cam.y = cam.y + rnd(shake_amp * 2) - shake_amp
+  if U.shake_t > 0 and U.shake_amp > 0 then
+    cam.x = cam.x + rnd(U.shake_amp * 2) - U.shake_amp
+    cam.y = cam.y + rnd(U.shake_amp * 2) - U.shake_amp
   end
   camera(cam.x // 1, cam.y // 1)
 end
@@ -2269,6 +2676,7 @@ function _draw()
   map(0, 0, 0, 0, cur().w, cur().h)
   draw_sparse(cur().detail or {})
 
+  draw_plants()
   draw_drops()
   draw_fx(false)
   draw_actors()
@@ -2322,35 +2730,36 @@ function _draw()
     end
   end
   if say then draw_say()
-  elseif msg_t > 0 and msg then
-    local w = textw(msg) + 8
+  elseif U.msg_t > 0 and U.msg then
+    local w = textw(U.msg) + 8
     palette(D.ui_pal)
     rectfill(SW // 2 - w // 2, 2, SW // 2 + w // 2, fontline() + 6, 1)
-    text(msg, SW // 2 - w // 2 + 4, 4, 5)
+    text(U.msg, SW // 2 - w // 2 + 4, 4, 5)
   end
-  if light_t > 0 then
+  if U.light_t > 0 then
     -- a light is a wash over the picture for a few frames; the console has no real lighting
-    local n = (light_amt > 1) and 3 or 1
+    local n = (U.light_amt > 1) and 3 or 1
     for y = (frame_t % 2), SH, 2 do
       if (y // 2) % (5 - n) == 0 then line(0, y, SW, y, 5) end
     end
   end
   -- the change between maps, drawn over everything
-  if wipe_t > 0 then
-    local k = wipe_t / 20
-    if wipe_mode == 1 then                       -- fade to black
+  if U.wipe_t > 0 then
+    local k = U.wipe_t / 20
+    if U.wipe_mode == 1 then                       -- fade to black
       for y = 0, SH, 2 do
         if (y // 2) % 4 < (k * 4) then line(0, y, SW, y, 1) end
       end
-    elseif wipe_mode == 2 then                   -- wipe across
+    elseif U.wipe_mode == 2 then                   -- wipe across
       rectfill(0, 0, SW * k, SH, 1)
     else                                         -- push the screen
       rectfill(0, SH - SH * k, SW, SH, 1)
     end
   end
-  if log_open then draw_log() end
+  if U.craft_open then draw_craft() end
+  if U.log_open then draw_log() end
   if shop then draw_shop() end
-  if game_over then
+  if U.game_over then
     rectfill(0, SH // 2 - 12, SW, SH // 2 + 12, 1)
     text("THE END", SW // 2 - 28, SH // 2 - 8, 5)
     text("START", SW // 2 - 20, SH // 2 + 2, 4)

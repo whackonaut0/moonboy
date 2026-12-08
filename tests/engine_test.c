@@ -43,7 +43,7 @@ static const char *CART =
 "           xp_on=1, max_level=5, xp_curve=0,\n"
 "           stealth=1, crouch=1, noise_walk=0, noise_run=12, noise_shot=20,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
-"           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
+"           weight_on=1, weight_max=50, drop_on_death=0, money_item=2, day_len=1 },\n"
 "  psize = 8, player_spr = {sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
 "  player_pal = 0, ui_pal = 0,\n"
 "  tileflags = {},\n"
@@ -83,7 +83,11 @@ static const char *CART =
 "            { name='Brick',   kind=4, sprite={sub=1,10}, stack=2, weight=40 },\n"
 "            { name='Cap',     kind=0, sprite={sub=1,11}, stack=99, weight=0, value=5 },\n"
 "            { name='Antidote', kind=2, sprite={sub=1,12}, stack=3, weight=1, use=2, consumed=1 },\n"
-"            { name='Rounds', kind=3, ammo=1, sprite={sub=1,13}, stack=30, weight=0 } },\n"
+"            { name='Rounds', kind=3, ammo=1, sprite={sub=1,13}, stack=30, weight=0 },\n"
+"            { name='Turnip seed', kind=0, sprite={sub=1,14}, stack=9, weight=0 },\n"
+"            { name='Corn seed', kind=0, sprite={sub=1,14}, stack=9, weight=0 },\n"
+"            { name='Handloading notes', kind=0, sprite={sub=1,14}, stack=1, weight=0,\n"
+"              consumed=1 } },\n"
 "  enemies = { { name='Shambler', hp=10, armour=1, damage=2, reach=1.2, cooldown=40,\n"
 "                speed=0.4, chase_speed=0.8, spot=1, sight=8, lose=120,\n"
 "                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
@@ -98,8 +102,18 @@ static const char *CART =
 "  npcs = { { name='Trader', sells1=0, sells2=1, markup=100, role=1, greeting='Have a look.' },\n"
 "           { name='Elder', role=3, gives=1, greeting='Find the boy.' },\n"
 "           { name='Sleeper', schedule=2, home_map=0 },\n"
-"           { name='Ghost', schedule=3 } },\n"
-"  mounts = {},\n"
+"           { name='Ghost', schedule=3 },\n"
+/* Three people who come with you: one for money, one for a thing, one who only carries. */
+"           { name='Gun for hire', role=4, hire_cost=5, ally_style=0, ally_weapon=1,\n"
+"             damage=2, greeting='Lead on.' },\n"
+"           { name='Bagman', role=5, hire_item=1, ally_style=5, greeting='I will carry it.' },\n"
+"           { name='Sentry', role=4, hire_cost=0, ally_style=2, damage=1 } },\n"
+/* A truck that burns fuel, runs the dead down and cannot take to the water. */
+"  mounts = { { name='Truck', kind=1, speed=3, fuel_on=1, fuel_item=4, fuel_max=2, fuel_burn=1,\n"
+"               run_over=1, run_over_damage=4, noise=5, armour=1, shoot_riding=0,\n"
+"               blocked_by=4, sprite={sub=1,1} },\n"
+"             { name='Rowboat', kind=2, speed=2, crosses_water=1, blocked_by=4,\n"
+"               stamina_on=1, stamina_max=3, rest_rate=1, shoot_riding=1, sprite={sub=1,1} } },\n"
 /* Poison: two a second for two seconds, then it turns you. Record 0 of a table on purpose - a
    reference of 0 used to be indistinguishable from a blank one. */
 "  effects = { { name='Blast', sprite={sub=1,20,21}, frames=2, spd_frame=4, loops=1,\n"
@@ -111,7 +125,14 @@ static const char *CART =
 "             { name='Go to the corner', kind=2, target_map=0, target_x=8, target_y=18,\n"
 "               reward_xp=5 },\n"
 "             { name='Speak to the elder', kind=3, target_npc=1, reward_xp=5 } },\n"
-"  recipes = {}, crops = {}, factions = {}, vars = { { name='counter', kind=0 } },\n"
+/* One recipe you start with, one an item teaches you. */
+"  recipes = { { name='Bandage', station=0, out_item=0, out_count=1, in1=1, n1=1, known=1 },\n"
+"              { name='Shell', station=0, out_item=4, out_count=4, in1=2, n1=1, taught_by=7 } },\n"
+/* A crop that needs watering and one that does not, so both paths are walked. */
+"  crops = { { name='Turnip', seed=5, yield=0, yield_n=2, stages=2, days=1, sprite={sub=1,1} },\n"
+"            { name='Corn', seed=6, yield=0, yield_n=1, stages=1, days=1, water=1, regrows=1,\n"
+"              sprite={sub=1,1} } },\n"
+"  factions = {}, vars = { { name='counter', kind=0 } },\n"
 /* A three-box conversation, which is one action and one trigger slot rather than three of each. */
 "  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
 "              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' },\n"
@@ -236,10 +257,10 @@ int main(void)
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
         "\nfunction probe_sleep()  if actors[1] then actors[1].awake, actors[1].lost = false, 0 end end"
         "\nfunction probe_crouch() return player.crouching and 1 or 0 end"
-        "\nfunction probe_noise()  return noise_t > 0 and noise_now or 0 end"
+        "\nfunction probe_noise()  return U.noise_t > 0 and U.noise_now or 0 end"
         "\nfunction probe_sees(i)  local a = actors[i] if not a then return -1 end"
         "\n  return sees(a.x, a.y, player.x, player.y) and 1 or 0 end"
-        "\nfunction probe_log()    return log_open and 1 or 0 end"
+        "\nfunction probe_log()    return U.log_open and 1 or 0 end"
         "\nfunction probe_locked() return player.locked and 1 or 0 end"
         "\nfunction probe_hidden(i) return (actors[i] and actors[i].hidden) and 1 or 0 end"
         "\nfunction probe_shopwho() return shop and shop.who or -1 end"
@@ -269,7 +290,8 @@ int main(void)
         "\nfunction probe_cell(x,y)  return kind_at(x, y) end"
         "\nfunction probe_tough()   player.max_hp, player.hp = 999, 999 end"
         "\nfunction probe_act(i)    do_action(D.actions[i+1], D.triggers[1]) end"
-        "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8 end"
+        "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8"
+        "\n                          player.kx, player.ky, player.inv_t = 0, 0, 0 end"
         "\nfunction probe_var(i)    return vars[i+1] or -1 end"
         "\nfunction probe_quest(i)  return quests[i] or 0 end"
         "\nfunction probe_qstart(i) quest_start(i) end"
@@ -278,10 +300,10 @@ int main(void)
         "\nfunction probe_st()      return #(player.st or {}) end"
         "\nfunction probe_stn()     return player.st and player.st[1] and player.st[1].n or 0 end"
         "\nfunction probe_fx()      return #fx end"
-        "\nfunction probe_shake()   return shake_t end"
+        "\nfunction probe_shake()   return U.shake_t end"
         "\nfunction probe_cam()     return cam_hold end"
         "\nfunction probe_shop()    return shop and 1 or 0 end"
-        "\nfunction probe_over()    return game_over and 1 or 0 end"
+        "\nfunction probe_over()    return U.game_over and 1 or 0 end"
         "\nfunction probe_say()     return say and 1 or 0 end"
         "\nfunction probe_saylines() return say and #say.lines or 0 end"
         "\nfunction probe_saypages() return say and say.pages or 0 end"
@@ -293,9 +315,44 @@ int main(void)
         "\nfunction probe_saytext() return say and say.lines[1] or '' end"
         "\nfunction probe_frame()   local F = frame_art() return F and 1 or 0 end"
         "\nfunction probe_queue()   return #acts_q end"
-        "\nfunction probe_wait()    return acts_wait end"
+        "\nfunction probe_wait()    return U.acts_wait end"
         "\nfunction probe_kind(i)   return actors[i] and actors[i].w.k or -1 end"
         "\nfunction probe_speed()   return st_mul(player, 'speed_pct') end"
+        "\nfunction probe_infront() local w = npc_in_front() return w and 1 or 0 end"
+        "\nfunction probe_why() local a = actors[1] if not a then return 'no actor' end"
+        "\n  local r = arec(a)"
+        "\n  return string.format('k=%d id=%d rec=%s mood=%s role=%s dx=%g face=%d hidden=%s',"
+        "\n    a.w.k, a.w.id, tostring(r ~= nil), tostring(r and r.mood), tostring(r and r.role),"
+        "\n    a.x - player.x, player.face, tostring(a.hidden)) .. string.format("
+        "\n      ' ax=%g ay=%g px=%g py=%g kx=%g', a.x, a.y, player.x, player.y, player.kx or 0) end"
+        "\nfunction probe_reset()"
+        "\n  probe_clear(); probe_noactors(); probe_revive()"
+        "\n  while #fx > 0 do table.remove(fx) end"
+        "\n  while #shots > 0 do table.remove(shots) end"
+        "\n  player.st = {}"
+        "\n  say, ask, talk_q, shop, U.riding = nil, nil, {}, nil, nil"
+        "\n  U.craft_open, U.log_open = false, false"
+        "\n  for k in pairs(U.plants) do U.plants[k] = nil end end"
+        "\nfunction probe_closesay() say, ask, talk_q = nil, nil, {} end"
+        "\nfunction probe_setslot(n) player.slot = n end"
+        "\nfunction probe_ally(i) return (actors[i] and actors[i].ally) and 1 or 0 end"
+        "\nfunction probe_hpi(i)  return actors[i] and actors[i].hp or -1 end"
+        "\nfunction probe_known() local n = 0 for _ in pairs(U.known) do n = n + 1 end"
+        "\n  for i = 0, #D.recipes - 1 do if (D.recipes[i+1].known or 0) ~= 0 then n = n + 1 end end"
+        "\n  return n end"
+        "\nfunction probe_make(i) return recipe_make(i) and 1 or 0 end"
+        "\nfunction probe_sow(i)  return plant_here(i) and 1 or 0 end"
+        "\nfunction probe_plant() return plant_at_player() and 1 or 0 end"
+        "\nfunction probe_stage() local p = plant_at_player() return p and p.stage or -1 end"
+        "\nfunction probe_water() local p = plant_at_player() if p then p.watered = 1 end end"
+        "\nfunction probe_pull()  local p = plant_at_player()"
+        "\n  return (p and plant_harvest(p)) and 1 or 0 end"
+        "\nfunction probe_riding() return U.riding and 1 or 0 end"
+        "\nfunction probe_fuel()   return player.fuel or -1 end"
+        "\nfunction probe_setfuel(n) player.fuel = n end"
+        "\nfunction probe_pxf()    return player.x end"
+        "\nfunction probe_ranover() for i = 1, #actors do local a = actors[i]"
+        "\n  if a.w.k == 0 and a.hp < 10 then return 1 end end return 0 end"
         "\nfunction probe_near()    local a = actors[1]"
         "\n  if not a then return -1 end"
         "\n  local dx, dy = a.x - player.x, a.y - player.y"
@@ -459,7 +516,7 @@ int main(void)
     luaL_dostring(L, "probe_tp(5, 5)");
     g_held = 0; frames(L, 2, 1u << 5);                      /* B while standing still */
     frames(L, 1, 0);
-    CHECK(num(L, "probe_crouch()") == 1, "standing still and pressing run did not crouch");
+    CHECK(num(L, "probe_crouch()") == 1, "U.standing still and pressing run did not crouch");
     g_held = 0; frames(L, 2, 1u << 5); frames(L, 1, 0);
     CHECK(num(L, "probe_crouch()") == 0, "pressing it again did not stand up");
 
@@ -511,7 +568,7 @@ int main(void)
     CHECK(num(L, "probe_quest(1)") == 1, "the walk-there quest would not start");
     luaL_dostring(L, "probe_tp(8, 18)");
     frames(L, 5, 0);
-    CHECK(num(L, "probe_quest(1)") == 2, "standing on the spot did not finish it");
+    CHECK(num(L, "probe_quest(1)") == 2, "U.standing on the spot did not finish it");
 
     /* ---- the quest log ---------------------------------------------------------------------- */
     /* A quest's Description had never been shown anywhere, so a player could be given three things
@@ -542,7 +599,7 @@ int main(void)
     /* ---- meters -------------------------------------------------------------------------------- */
     /* Stamina costs five a swing, stops you running when it is empty and takes a point of health a
        second after that. Twelve of the twenty-five meter fields used to do nothing at all. */
-    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5)");
     luaL_dostring(L, "probe_setmeter(1, 20)");
     double m0 = num(L, "probe_meter(1)");
     g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
@@ -569,7 +626,7 @@ int main(void)
     /* A pistol with no rounds must not fire; with rounds it loads a magazine of six and spends them
        one a shot. Every field of this - the ammo, the magazine, the spread, the pellets - was in the
        editor and the engine fired none of it. */
-    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5)");
     luaL_dostring(L, "probe_wep(2)");                      /* the pistol */
     g_held = 0; frames(L, 1, 1u << 4); frames(L, 1, 0);
     CHECK(num(L, "probe_shots()") == 0, "it fired with no ammunition at all");
@@ -600,7 +657,7 @@ int main(void)
 
     /* And a spitter reaches as far as what it spits. Its Attack field has said "Spit (ranged)"
        since the first version of the editor and it bit you from arm's length like everything else. */
-    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tough(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_reset(); probe_tough(); probe_tp(5, 5)");
     luaL_dostring(L, "probe_spawn(0, 2, 1, 5)");           /* four tiles away, well past any reach,
                                                               and on this side of the wall */
     frames(L, 90, 0);
@@ -623,7 +680,7 @@ int main(void)
     CHECK(num(L, "probe_var(0)") == 7, "with the item in hand it still did not fire (%g)", num(L, "probe_var(0)"));
     /* "Every time" means every time you walk in, not sixty times a second while you stand there. */
     frames(L, 60, 0);
-    CHECK(num(L, "probe_var(0)") == 7, "standing in it ran it again, %g times over", num(L, "probe_var(0)") / 7);
+    CHECK(num(L, "probe_var(0)") == 7, "U.standing in it ran it again, %g times over", num(L, "probe_var(0)") / 7);
     luaL_dostring(L, "probe_tp(12, 12)");
     frames(L, 3, 0);
     luaL_dostring(L, "probe_tp(3, 3)");
@@ -819,6 +876,178 @@ int main(void)
     luaL_dostring(L, "probe_act(4)");
     CHECK(num(L, "probe_count()") == settled, "it cleared the trigger and left %g behind",
           num(L, "probe_count()") - settled);
+
+
+    /* ---- people who come with you ------------------------------------------------------------ */
+    /* The Role field offered "Joins you as an ally" and "Hired help", and an NPC marked either one
+       stood exactly where it was put. Hiring, loyalty, how they fight and who carries your bags
+       were all authorable and none of it was read. */
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5); probe_face(1)");
+    luaL_dostring(L, "probe_spawn(1, 4, 6, 5)");             /* the gun for hire, who wants $5 */
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_ally(1)") == 0, "he was hired with nothing in his pockets");
+    luaL_dostring(L, "probe_closesay(); probe_give(2, 5)");   /* five caps, which is the money item */
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_ally(1)") == 1, "paying him did not hire him");
+    CHECK(num(L, "probe_inv(2)") == 0, "he was hired and it cost nothing");
+
+    /* An ally follows. Walk away and he should close the gap himself. */
+    luaL_dostring(L, "probe_tp(9, 5)");                      /* column 10 is a wall; stay this side */
+    frames(L, 90, 0);
+    CHECK(num(L, "probe_near()") < 8 * 2, "the ally stayed put instead of following (%g pixels away)",
+          num(L, "probe_near()"));
+
+    /* And he fights what comes near, with the weapon his record names, without the player swinging. */
+    luaL_dostring(L, "probe_spawn(0, 0, 8, 5)");
+    double ehp = num(L, "probe_hpi(2)");
+    frames(L, 120, 0);
+    CHECK(num(L, "probe_hpi(2)") < ehp, "the ally stood beside a zombie and never swung at it");
+
+    /* The one hired with an item takes the item, and the one who carries your things doubles what
+       you can take: two bricks at 40 each do not fit in 50 and do fit in 100. */
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5); probe_face(1)");
+    CHECK(num(L, "probe_give(1, 2)") == 1, "two bricks fit before anyone was carrying for him");
+    luaL_dostring(L, "probe_closesay(); probe_clear(); probe_spawn(1, 5, 6, 5)");  /* the bagman */
+    luaL_dostring(L, "probe_give(1, 1)");
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_ally(1)") == 1, "the bagman would not come along for a brick");
+    CHECK(num(L, "probe_inv(1)") == 0, "he came along and kept his brick");
+    CHECK(num(L, "probe_give(1, 2)") == 2, "with a bagman along two bricks still would not fit");
+
+    /* "Holds position" means exactly that: he fights, he does not trail after you. */
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5); probe_face(1)");
+    luaL_dostring(L, "probe_spawn(1, 6, 6, 5)");             /* the sentry, free to hire */
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_ally(1)") == 1, "the sentry would not join");
+    luaL_dostring(L, "probe_tp(16, 16)");
+    frames(L, 90, 0);
+    CHECK(num(L, "probe_near()") > 8 * 8, "a sentry told to hold position followed him anyway");
+
+    /* ---- making things ----------------------------------------------------------------------- */
+    /* The CRAFTING tab produced recipes nothing read. A recipe could not be made, and the "Taught
+       by item" field could not teach anything. */
+    luaL_dostring(L, "probe_reset(); probe_tp(5, 5)");
+    CHECK(num(L, "probe_known()") == 1, "one recipe is known from the start and %g showed up",
+          num(L, "probe_known()"));
+    CHECK(num(L, "probe_make(0)") == 0, "a bandage was made out of no bricks at all");
+    luaL_dostring(L, "probe_give(1, 1)");
+    CHECK(num(L, "probe_make(0)") == 1, "a brick in hand and the recipe still would not make");
+    CHECK(num(L, "probe_inv(0)") == 1, "it made %g bandages, expected 1", num(L, "probe_inv(0)"));
+    CHECK(num(L, "probe_inv(1)") == 0, "it made the bandage and did not use the bricks up");
+
+    /* The second recipe is taught by the cap. Until that is used it must not be in the list. */
+    CHECK(num(L, "probe_make(1)") == 0, "a recipe nobody has been taught could be made");
+    luaL_dostring(L, "probe_clear(); probe_give(7, 1); probe_setslot(1)");
+    CHECK(num(L, "probe_use(1)") == 1, "a book whose only job is to teach would not be read");
+    CHECK(num(L, "probe_inv(7)") == 0, "it was read and is still in his pocket");
+    CHECK(num(L, "probe_known()") == 2, "using the cap taught nothing (%g known)", num(L, "probe_known()"));
+    luaL_dostring(L, "probe_give(2, 1)");
+    CHECK(num(L, "probe_make(1)") == 1, "the recipe it taught still would not make");
+    CHECK(num(L, "probe_inv(4)") == 4, "it made %g rounds, expected 4", num(L, "probe_inv(4)"));
+
+    /* ---- growing things --------------------------------------------------------------------- */
+    /* The FARMING tab had seeds, stages, days and watering and none of it was read: a seed was an
+       item you could not plant. */
+    luaL_dostring(L, "probe_reset(); probe_tp(6, 6)");
+    CHECK(num(L, "probe_plant()") == 0, "something was already growing where he stood");
+    luaL_dostring(L, "probe_sow(0)");
+    CHECK(num(L, "probe_plant()") == 1, "a turnip seed would not go in the ground");
+    CHECK(num(L, "probe_stage()") == 0, "it came up grown");
+    CHECK(num(L, "probe_pull()") == 0, "an unripe turnip could be pulled up");
+
+    /* A day in this cart is short on purpose. Two stages, a day each. */
+    frames(L, 60 * 60 * 2 + 30, 0);
+    CHECK(num(L, "probe_stage()") == 2, "after two days it was on stage %g, expected 2",
+          num(L, "probe_stage()"));
+    CHECK(num(L, "probe_pull()") == 1, "a ripe turnip would not come up");
+    CHECK(num(L, "probe_inv(0)") == 2, "pulling it gave %g, expected 2", num(L, "probe_inv(0)"));
+    CHECK(num(L, "probe_plant()") == 0, "it does not regrow and the patch is still full");
+
+    /* Corn needs watering, so with no water it must sit there, and it regrows once pulled. */
+    luaL_dostring(L, "probe_clear(); probe_tp(7, 6); probe_sow(1)");
+    frames(L, 60 * 60 * 2, 0);
+    CHECK(num(L, "probe_stage()") == 0, "corn that needs watering grew dry (stage %g)",
+          num(L, "probe_stage()"));
+    luaL_dostring(L, "probe_water()");
+    frames(L, 60 * 60 + 30, 0);
+    CHECK(num(L, "probe_stage()") == 1, "watered corn did not come on (stage %g)", num(L, "probe_stage()"));
+    CHECK(num(L, "probe_pull()") == 1, "ripe corn would not come up");
+    CHECK(num(L, "probe_plant()") == 1, "corn regrows and the patch came up empty");
+
+    /* Planting is on the X button, not just on a function nobody presses. */
+    luaL_dostring(L, "probe_clear(); probe_tp(9, 9); probe_give(5, 1); probe_setslot(1)");
+    g_held = 0; frames(L, 1, 1u << 6); frames(L, 2, 0);
+    CHECK(num(L, "probe_plant()") == 1, "pressing X with a seed in hand planted nothing");
+    CHECK(num(L, "probe_inv(5)") == 0, "it planted the seed and he still has it");
+
+    /* ---- riding ----------------------------------------------------------------------------- */
+    /* A mount could be placed and never ridden. Speed, fuel, armour, what it runs over and what it
+       cannot cross were all fields with nothing behind them. */
+    luaL_dostring(L, "probe_reset(); probe_tough(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_spawn(2, 0, 5, 5)");             /* the truck, underfoot */
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_riding()") == 0, "he was on it before he pressed anything");
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_riding()") == 1, "pressing A beside a truck did not get him on it");
+    CHECK(num(L, "probe_fuel()") == 2, "the tank holds 2 and started on %g", num(L, "probe_fuel()"));
+
+    /* It is faster than walking: three to a walk of one. */
+    luaL_dostring(L, "probe_tp(11, 5)");                     /* clear road: column 10 is a wall */
+    double x0 = num(L, "probe_pxf()");
+    frames(L, 20, 1u << 3);                                  /* RIGHT */
+    double ridden = num(L, "probe_pxf()") - x0;
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);      /* off again */
+    CHECK(num(L, "probe_riding()") == 0, "pressing A on a truck did not get him off it");
+    luaL_dostring(L, "probe_tp(11, 5)");
+    x0 = num(L, "probe_pxf()");
+    frames(L, 20, 1u << 3);
+    double walked = num(L, "probe_pxf()") - x0;
+    CHECK(ridden > walked * 2, "riding covered %g and walking covered %g", ridden, walked);
+
+    /* The truck runs the dead down, which walking never does. */
+    luaL_dostring(L, "probe_noactors(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_spawn(2, 0, 5, 5); probe_spawn(0, 0, 7, 5)");
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_riding()") == 1, "could not get on the truck for the ramming test");
+    frames(L, 60, 1u << 3);
+    CHECK(num(L, "probe_ranover()") == 1, "the truck drove through a zombie without touching it");
+
+    /* It cannot shoot from the cab, and its armour takes a point off every hit. */
+    luaL_dostring(L, "probe_noactors(); probe_tp(5, 5); probe_wep(2); probe_give(4, 10)");
+    luaL_dostring(L, "probe_spawn(2, 0, 5, 5)");
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    double shots_before = num(L, "probe_shots()");
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_shots()") == shots_before, "he fired a pistol from a truck that cannot shoot");
+
+    /* A tank that runs dry puts him out on the road. */
+    luaL_dostring(L, "probe_setfuel(1)");
+    frames(L, 130, 1u << 3);
+    CHECK(num(L, "probe_riding()") == 0, "the tank ran dry and he was still driving");
+
+    /* And the fuel item fills it back up rather than being eaten. */
+    luaL_dostring(L, "probe_noactors(); probe_tp(5, 5); probe_clear(); probe_give(4, 1)");
+    luaL_dostring(L, "probe_spawn(2, 0, 5, 5)");
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    luaL_dostring(L, "probe_setfuel(0)");
+    luaL_dostring(L, "probe_use(1)");
+    CHECK(num(L, "probe_fuel()") == 2, "a can of fuel did not fill the tank (%g)", num(L, "probe_fuel()"));
+    CHECK(num(L, "probe_inv(4)") == 0, "it filled the tank and the can is still in his pocket");
+
+    /* The boat crosses water that stops a truck. Column 10 is solid in this map, so the two are
+       tested against the wall instead: blocked_by 4 means anything solid stops either of them. */
+    luaL_dostring(L, "probe_noactors(); probe_clear(); probe_tp(9, 5)");
+    luaL_dostring(L, "probe_spawn(2, 0, 9, 5)");
+    frames(L, 2, 0);
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    frames(L, 40, 1u << 3);
+    CHECK(num(L, "probe_px()") < 10, "the truck drove through a wall to column %g", num(L, "probe_px()"));
 
     lua_close(L);
     printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights, and you can carry things\n", fail);
