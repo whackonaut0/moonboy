@@ -26,7 +26,6 @@
 #  include <sys/stat.h>
 #  define MKDIR(p) mkdir((p), 0777)
 #endif
-int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
 
 /* Taken from the console's own header rather than written down again. These four were separate
    numbers that happened to agree, until the day the console's sheet grew and Apollo's did not. */
@@ -86,6 +85,104 @@ static int intern(pack_t *P, const unsigned char *px)
     return P->blk[P->n++].slot;
 }
 
+
+/* ------------------------------------------------------------------ writing a PNG
+ *
+ * Apollo used stb_image_write for this. That encoder crashes on Windows in this project - it is
+ * why art_write_copy keeps a byte copy of the author's original file rather than re-encoding it -
+ * and the sheet is the one picture we have no original of, because we build it.
+ *
+ * So: a PNG writer of our own, about seventy lines, with no compression at all. Deflate's "stored"
+ * block type is a length and the bytes, which is legal zlib that every decoder reads. The sheet
+ * comes out around a megabyte instead of a few kilobytes, and that costs nothing worth having:
+ * sheet.png is an intermediate that the packer turns into sheet.bin, and never reaches a cart.
+ * What it buys is an encoder whose every branch is visible on this page. */
+static void png_be32(FILE *f, unsigned long v)
+{
+    fputc((int)(v >> 24) & 255, f); fputc((int)(v >> 16) & 255, f);
+    fputc((int)(v >> 8) & 255, f);  fputc((int)v & 255, f);
+}
+
+static unsigned long png_crc_tab[256];
+static int png_crc_ready;
+
+static unsigned long png_crc(unsigned long c, const unsigned char *b, size_t n)
+{
+    if (!png_crc_ready) {
+        for (unsigned long i = 0; i < 256; i++) {
+            unsigned long v = i;
+            for (int k = 0; k < 8; k++) v = (v & 1) ? 0xedb88320UL ^ (v >> 1) : (v >> 1);
+            png_crc_tab[i] = v;
+        }
+        png_crc_ready = 1;
+    }
+    for (size_t i = 0; i < n; i++) c = png_crc_tab[(c ^ b[i]) & 255] ^ (c >> 8);
+    return c;
+}
+
+static void png_chunk(FILE *f, const char *type, const unsigned char *data, size_t n)
+{
+    png_be32(f, (unsigned long)n);
+    unsigned long c = png_crc(0xffffffffUL, (const unsigned char *)type, 4);
+    fwrite(type, 1, 4, f);
+    if (n) { c = png_crc(c, data, n); fwrite(data, 1, n, f); }
+    png_be32(f, c ^ 0xffffffffUL);
+}
+
+/* w x h RGBA, top row first. Returns 1 on success. */
+static int png_write_rgba(const char *path, int w, int h, const unsigned char *rgba)
+{
+    if (w <= 0 || h <= 0) return 0;
+    size_t rowbytes = (size_t)w * 4, rawlen = (size_t)h * (rowbytes + 1);
+    unsigned char *raw = malloc(rawlen);
+    if (!raw) return 0;
+    for (int y = 0; y < h; y++) {                       /* filter 0 (none) on every row */
+        raw[(size_t)y * (rowbytes + 1)] = 0;
+        memcpy(raw + (size_t)y * (rowbytes + 1) + 1, rgba + (size_t)y * rowbytes, rowbytes);
+    }
+    /* adler32 of the raw stream, which zlib puts at the end */
+    unsigned long a = 1, b = 0;
+    for (size_t i = 0; i < rawlen; i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
+
+    size_t nblocks = (rawlen + 65534) / 65535;
+    size_t zlen = 2 + nblocks * 5 + rawlen + 4;
+    unsigned char *z = malloc(zlen);
+    if (!z) { free(raw); return 0; }
+    size_t o = 0;
+    z[o++] = 0x78; z[o++] = 0x01;                       /* zlib header, no preset dictionary */
+    for (size_t i = 0, left = rawlen; i < nblocks; i++) {
+        size_t n = left > 65535 ? 65535 : left;
+        z[o++] = (i + 1 == nblocks) ? 1 : 0;            /* BFINAL, BTYPE 00 = stored */
+        z[o++] = (unsigned char)(n & 255);  z[o++] = (unsigned char)(n >> 8);
+        z[o++] = (unsigned char)(~n & 255); z[o++] = (unsigned char)((~n >> 8) & 255);
+        memcpy(z + o, raw + (rawlen - left), n);
+        o += n; left -= n;
+    }
+    z[o++] = (unsigned char)(b >> 8); z[o++] = (unsigned char)b;
+    z[o++] = (unsigned char)(a >> 8); z[o++] = (unsigned char)a;
+    free(raw);
+
+    FILE *f = fopen(path, "wb");
+    if (!f) { free(z); return 0; }
+    static const unsigned char SIG[8] = { 137, 'P', 'N', 'G', 13, 10, 26, 10 };
+    fwrite(SIG, 1, 8, f);
+    unsigned char ihdr[13];
+    ihdr[0] = (unsigned char)(w >> 24); ihdr[1] = (unsigned char)(w >> 16);
+    ihdr[2] = (unsigned char)(w >> 8);  ihdr[3] = (unsigned char)w;
+    ihdr[4] = (unsigned char)(h >> 24); ihdr[5] = (unsigned char)(h >> 16);
+    ihdr[6] = (unsigned char)(h >> 8);  ihdr[7] = (unsigned char)h;
+    ihdr[8] = 8;        /* 8 bits a channel */
+    ihdr[9] = 6;        /* truecolour with alpha */
+    ihdr[10] = ihdr[11] = ihdr[12] = 0;
+    png_chunk(f, "IHDR", ihdr, sizeof ihdr);
+    png_chunk(f, "IDAT", z, o);
+    png_chunk(f, "IEND", NULL, 0);
+    int ok = (ferror(f) == 0);
+    if (fclose(f) != 0) ok = 0;
+    free(z);
+    return ok;
+}
+
 /* ------------------------------------------------------------------ the sheet */
 
 static int write_sheet_png(pack_t *P, const char *path)
@@ -114,7 +211,7 @@ static int write_sheet_png(pack_t *P, const char *path)
                 q[0] = q[1] = q[2] = GREY[sh]; q[3] = 255;
             }
     }
-    int ok = stbi_write_png(path, SHEET_SIDE, SHEET_SIDE, 4, rgba, SHEET_SIDE * 4);
+    int ok = png_write_rgba(path, SHEET_SIDE, SHEET_SIDE, rgba);
     free(rgba);
     return ok;
 }
