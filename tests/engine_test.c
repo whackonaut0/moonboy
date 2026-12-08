@@ -67,7 +67,8 @@ static const char *CART =
 "              { what=17, cam_x=10, cam_y=10, frames=30 },\n"
 "              { what=24, who=0 },\n"
 "              { what=25 }, { what=26 },\n"
-"              { what=27, talk=0 } },\n"
+"              { what=27, talk=0 },\n"
+"              { what=27, talk=1 } },\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 },\n"
 "              { name='Pistol', kind=1, damage=3, range=8, rate=12, proj=0, ammo=1, mag=6, reload=40 },\n"
 "              { name='Shotgun', kind=2, damage=2, range=6, rate=30, proj=0, pellets=5, spread=20 } },\n"
@@ -100,7 +101,9 @@ static const char *CART =
 "  recipes = {}, crops = {}, factions = {}, vars = { { name='flag' } },\n"
 /* A three-box conversation, which is one action and one trigger slot rather than three of each. */
 "  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
-"              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' } },\n"
+"              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' },\n"
+"            { name='Will you help', who1=0, line1='Will you go and look for him?',\n"
+"              ask=1, question='Well?', ans1='I will go', act1=2, ans2='Not a chance', act2=8 } },\n"
 "  frame = { 40,41,42,43,44,45,46,47,48 }, frame_pal = 0,\n"
 "  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
 /* kf is what a cell does to whoever stands on it, one byte each: 1 is solid. A wall down column 10,
@@ -252,6 +255,8 @@ int main(void)
         "\nfunction probe_saypages() return say and say.pages or 0 end"
         "\nfunction probe_fired(i) return fired[i] and 1 or 0 end"
         "\nfunction probe_setvar(v) vars[1] = v end"
+        "\nfunction probe_ask()     return ask and #ask.list or 0 end"
+        "\nfunction probe_asksel()  return ask and ask.sel or 0 end"
         "\nfunction probe_talkq()   return #talk_q end"
         "\nfunction probe_saytext() return say and say.lines[1] or '' end"
         "\nfunction probe_frame()   local F = frame_art() return F and 1 or 0 end"
@@ -472,6 +477,22 @@ int main(void)
         CHECK(num(L, "probe_say()") == 0, "the conversation would not read to the end");
         CHECK(num(L, "probe_talkq()") == 0, "%g boxes were never said", num(L, "probe_talkq()"));
     }
+
+    /* ---- a question at the end of a conversation ------------------------------------------------ */
+    /* One line, then "Well?" with two answers. Picking the second must run the action beside it,
+       which here starts a quest - so an NPC can be asked something rather than only talked at. */
+    luaL_dostring(L, "probe_qclear(); probe_setvar(0)");
+    luaL_dostring(L, "probe_act(16)");
+    for (int i = 0; i < 30 && num(L, "probe_ask()") == 0; i++) {
+        g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    }
+    CHECK(num(L, "probe_ask()") == 2, "the question offered %g answers, expected 2", num(L, "probe_ask()"));
+    frames(L, 20, 0);                                       /* let the question finish arriving */
+    g_held = 0; frames(L, 1, 1u << 1); frames(L, 1, 0);     /* DOWN to the second answer */
+    CHECK(num(L, "probe_asksel()") == 2, "DOWN did not move to the second answer");
+    frames(L, 1, 1u << 4); frames(L, 3, 0);                 /* A to pick it */
+    CHECK(num(L, "probe_ask()") == 0, "picking an answer did not close the question");
+    CHECK(num(L, "probe_quest(0)") == 1, "the action beside the answer never ran");
 
     /* The box is drawn with the author's own nine cells when they have chosen some. */
     CHECK(num(L, "probe_frame()") == 1, "a frame was given and the box is still drawing the plain one");

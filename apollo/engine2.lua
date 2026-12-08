@@ -1028,7 +1028,7 @@ function _init()
   player.st, player.slot = nil, 1
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
-  shop, game_over, say, talk_q = nil, false, nil, {}
+  shop, game_over, say, ask, talk_q = nil, false, nil, nil, {}
   while #shots > 0 do table.remove(shots) end
   player.mag = 0
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
@@ -1102,6 +1102,8 @@ end
 
 local talk_q = {}                              -- the boxes of a conversation still to be said
 
+local ask                                      -- the question on screen, if the box is asking one
+
 local function say_open(s, who)
   if not s or s == "" then return end
   local box = SW - 12
@@ -1119,7 +1121,34 @@ local function say_page_len()
   return n
 end
 
+-- A question is the last page of a conversation: the words stay up, the answers are listed under
+-- them, and whichever one is chosen runs its action. Without this an NPC can only ever be a signpost.
+local function ask_open(c)
+  local list = {}
+  for i = 1, 3 do
+    local t = c["ans" .. i]
+    if t and t ~= "" then list[#list + 1] = { text = t, act = c["act" .. i] } end
+  end
+  if #list == 0 then return false end
+  say_open(c.question ~= "" and c.question or " ", nil)
+  ask = { list = list, sel = 1 }
+  return true
+end
+
+local function update_ask()
+  local n = #ask.list
+  if btnp(UP)   then ask.sel = ask.sel > 1 and ask.sel - 1 or n end
+  if btnp(DOWN) then ask.sel = ask.sel < n and ask.sel + 1 or 1 end
+  if btnp(A) then
+    local pick = ask.list[ask.sel]
+    ask, say = nil, nil
+    if pick and pick.act then acts_q[#acts_q + 1] = { id = pick.act, t = nil } end
+  end
+end
+
 local function update_say()
+  -- the words first, then the answers once they have all arrived
+  if ask and say and say.shown >= say_page_len() then return update_ask() end
   local all = say_page_len()
   say.shown = say.shown + (SPEED[D.game.text_speed or 1] or 0.5)
   if say.shown > all then say.shown = all end
@@ -1128,9 +1157,11 @@ local function update_say()
       say.shown = all                            -- A once to skip the typing
     elseif say.page + 1 < say.pages then
       say.page, say.shown = say.page + 1, 0      -- again for the next page
+    elseif ask then
+      -- the question itself is read like any other page; the answers come next
     elseif #talk_q > 0 then
       local nxt = table.remove(talk_q, 1)        -- the next box of the same conversation
-      say_open(nxt.text, nxt.who)
+      if nxt.ask then ask_open(nxt.ask) else say_open(nxt.text, nxt.who) end
     else
       say = nil                                  -- and again to close it, letting the queue move on
     end
@@ -1170,6 +1201,27 @@ local function draw_say()
     local part = #l <= left and l or string.sub(l, 1, left)
     text(part, tx, y0 + 4 + i * line_h, 5)
     left = left - #l - 1
+  end
+  -- the answers, once the question has finished arriving
+  if ask and say.shown >= say_page_len() then
+    local n = #ask.list
+    local ah = n * line_h + 6
+    local ay = y0 - ah - 2
+    local aw = 0
+    for i = 1, n do
+      local w = textw(ask.list[i].text)
+      if w > aw then aw = w end
+    end
+    aw = aw + 20
+    if aw > SW - 8 then aw = SW - 8 end
+    local axx = SW - aw - 4
+    draw_frame(axx, ay, axx + aw, ay + ah)
+    for i = 1, n do
+      local ly = ay + 3 + (i - 1) * line_h
+      if i == ask.sel then text(">", axx + 4, ly, 4) end
+      text(ask.list[i].text, axx + 12, ly, 5)
+    end
+    return
   end
   -- the little nudge that says there is more, once the page has finished arriving
   if say.shown >= say_page_len() and (frame_t // 20) % 2 == 0 then
@@ -1313,7 +1365,12 @@ local function do_action(a, t)
           else first = { text = line, who = c["who" .. i] } end
         end
       end
-      if first then say_open(first.text, first.who) end
+      if first then
+        say_open(first.text, first.who)
+        if (c.ask or 0) ~= 0 then talk_q[#talk_q + 1] = { ask = c } end
+      elseif (c.ask or 0) ~= 0 then
+        ask_open(c)
+      end
     end
   end
 end

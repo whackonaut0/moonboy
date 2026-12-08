@@ -282,6 +282,10 @@ typedef struct {
     int  who4; char line4[NOTE];
     int  who5; char line5[NOTE];
     int  who6; char line6[NOTE];
+    int  ask;  char question[NOTE];
+    char ans1[NM]; int act1;
+    char ans2[NM]; int act2;
+    char ans3[NM]; int act3;
     char notes[NOTE];
 } talk_t;
 
