@@ -6,6 +6,55 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.11.0 - 2026-12-07
+
+**Fixed — Moonboy is not an 8 x 8 console**
+- **A 16 x 16 character did not work anywhere.** Sprites went into a cart as one tile number and one
+  8 x 8 block a frame, so every enemy drew its top-left quarter and nothing else, and the player came
+  out scrambled. A sprite is now written as the list of tiles it is made of and the engine assembles
+  it, which also keeps the sharing: a 16 x 16 sprite with empty corners pays for the empty tile once.
+- **A walk cycle needs all four directions.** Four frames means sixteen cells; only the first quarter
+  was written, so an enemy vanished the moment it turned.
+- **Every ground tile drew as the one before it**, and whichever tile was interned first was invisible
+  in every cart ever exported.
+- The player's start was the only place not converted from editor tiles to console tiles, so a game
+  placed at tile 20 started at tile 10.
+- A hurting floor damaged the first meter instead of the player, so standing in acid did nothing in
+  any game without meters.
+- The health hearts and the first meter both drew in the top-left corner, on top of each other.
+
+**Fixed — things the editor offered and the runtime ignored**
+- A trigger's **"Only if"** was never read: a locked door that wanted a key opened for anybody.
+- **"Set off by"** was never read, so only the player could trip anything.
+- **"Every time" and "While inside" were the same thing** - both fired on every frame you stood in
+  the box. The four repeat modes now mean four different things, and "once ever" survives a reload.
+- **A kill quest counted nothing.** Kills and fetched items are counted now, and a quest pays out
+  when it is met.
+- The exporter hand-wrote the game settings and the actions, and carried 8 of the 69 settings and 10
+  of the 23 action fields. Both are generated from the schema now, and a test fails if a field the
+  editor offers does not reach the cart.
+- A blank reference and the first record looked identical to the exporter, so record 0 of every table
+  was unpickable: your first item could never be a drop or a reward.
+
+**Added**
+- **Statuses, effects, quests, shops and saving** all work. Poison that slows you and turns you,
+  explosions that shake the screen, a trader who charges in whichever item you call money, and a
+  game that comes back where it left off.
+- **Conversations.** A new TALK tab: one record holds up to six boxes with their speakers, and one
+  action plays the lot. Dialogue wraps, pages, types at the speed you choose, and names the speaker.
+- **A dialogue box frame you can draw.** Point the new setting at a 24 x 24 patch of your own art and
+  the box is drawn with its nine pieces. The shop window uses the same frame.
+- **A saved project keeps its artwork.** It records where its sheets came from and keeps a copy
+  beside itself, so handing somebody the folder is enough. Before this, reopening a saved project
+  gave you a map of tile numbers with no art behind them.
+- **Moon of the Dead** ships in `carts/` as a playable slice, and `tools/make_demo.py` rebuilds it.
+
+**Fixed — memory**
+- The engine's own code took 112 KB of the console's 192 KB before a game put anything in it. Line
+  numbers are dropped from carts too big to afford them (small carts keep them; `--lua-lines` brings
+  them back), and the collector, which on this heap never ran at all, now does. Engine code is 71 KB
+  and a sample game holds 133 KB of the 192.
+
 ## 0.10.1 - 2026-12-07
 
 **Fixed**

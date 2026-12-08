@@ -38,6 +38,18 @@ for c in "$ROOT"/sdk/examples/*/; do
   n=$(basename "$c")
   "$EMU" --pack "$D/carts/example-$n.mbc" "$c" > /dev/null
 done
+
+# Moon of the Dead, built from its project the same way anyone else would build theirs, so the slice
+# in the package is always what the current editor and engine actually produce.
+if [ -x "$ROOT/build-linux/apollo/apollo2" ]; then
+  DEMO="$TMP/demo"
+  python3 "$ROOT/tools/make_demo.py" "$DEMO" > /dev/null
+  ( cd "$DEMO" && "$ROOT/build-linux/apollo/apollo2" --export cart moon-of-the-dead.moon > /dev/null )
+  [ -f "$DEMO/cart.mbc" ] && cp "$DEMO/cart.mbc" "$D/carts/moon-of-the-dead.mbc"
+  mkdir -p "$D/projects"
+  cp -r "$DEMO/moon-of-the-dead.moon" "$DEMO/moon-of-the-dead.moon.world" \
+        "$DEMO/art" "$DEMO/moon-of-the-dead-art" "$D/projects/" 2>/dev/null || true
+fi
 n=$(ls "$D/carts" | wc -l)
 [ "$n" -ge 3 ] || { echo "only $n carts packed - something is wrong" >&2; exit 1; }
 
