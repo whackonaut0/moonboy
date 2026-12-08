@@ -6,6 +6,47 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.14.0 - 2026-12-08
+
+The last four top-down systems that were tabs in Apollo with nothing behind them.
+
+**People who come with you.** An NPC whose role is "Gun for hire" or "Joins you as an
+ally" can now be hired, for money or for a particular item, and will come along. The
+five ally styles all do what they say: follows and fights, follows and hangs back,
+holds position, guards a place, carries your things. One who carries your things
+doubles what you can take. An ally fights with the weapon their record names, and
+leaves if the faction they belong to thinks too little of you.
+
+**Making things.** A recipe can be made: its station, its four ingredients and counts,
+and its output. Recipes marked "Known from the start" are available at once; the rest
+are learned by using the item that teaches them. The making list opens with X at a
+workbench tile.
+
+**Growing things.** A seed planted where you stand comes up over the stages and days
+its crop asks for. Crops that need watering do not grow until they are watered. Crops
+that regrow come back when harvested; the rest clear the patch. X plants, X harvests.
+
+**Riding.** A mount beside you is ridden with A and left with A. Its speed, its fuel
+and what it runs on, its stamina and how fast it rests, its armour, whether you may
+shoot from the saddle, what it runs down and what it cannot cross are all live. A boat
+crosses water a truck cannot. A truck that runs dry puts you out on the road, and the
+fuel item fills the tank rather than being eaten.
+
+### Fixed
+
+- Any NPC with a Damage value attacked the player on sight. That field is what they hit
+  with as an ally; because the actor loop runs over everything alike it was read as an
+  enemy's attack, so a gun for hire punched you across the room before you could hire
+  him. Attacking and chasing now require actually meaning harm, which also makes NPC
+  mood "Hostile" and role "Enemy in disguise" work for the first time.
+- An item whose only job was to teach a recipe could never be used.
+
+### Known limit
+
+A packed cart now peaks at about 93% of the Lua memory a 160x120 cart is allowed. The
+engine ships inside every cart, so that ceiling is shared between the runtime and your
+game's data. A large game will reach it. Reducing it is the next piece of work.
+
 ## 0.13.0 - 2026-12-08
 
 **Added**
