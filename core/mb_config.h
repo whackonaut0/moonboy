@@ -69,10 +69,11 @@
    map's ground rather than every map's at once, and Apollo allows 64 maps. A file entry is a name,
    a pointer and a length - 40 bytes - so this ceiling costs under 4 KB of the device's memory. */
 #define MB_CART_MAX_FILES   80
-/* A cart was capped at 512 KB because the ESP32-C6 board has 4 MB of flash and the app had to fit
-   beside it. This board has 16 MB, with 12 MB of it given to carts, so a cart may be 8 MB - which
+/* A cart was capped at 512 KB when carts were expected to live in RAM alongside the engine. They
+   do not any more: maps load one at a time, and flash is 16 MB with 12 MB of it given to carts, so
+   a cart may be 8 MB - which
    is exactly the ceiling of a Game Boy Color cartridge, and a good deal more than the 1 to 2 MB a
-   large one actually was. Nothing has to fit in RAM: maps load one at a time. */
+   large one actually was. */
 #define MB_CART_MAX_BYTES   (8 * 1024 * 1024)
 #define MB_SAVE_MAX_BYTES   4096
 

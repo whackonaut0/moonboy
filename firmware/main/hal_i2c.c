@@ -80,6 +80,27 @@ esp_err_t hal_i2c_tp_read_reg16(uint8_t addr, uint16_t reg, uint8_t *data, size_
     return i2c_master_transmit_receive(h, r, 2, data, n, 100);
 }
 
+/* The CST3530 on a V2 board uses four-byte register addresses, not two. */
+esp_err_t hal_i2c_tp_read_reg32(uint8_t addr, uint32_t reg, uint8_t *data, size_t n)
+{
+    i2c_master_dev_handle_t h = dev_on(&s_tp, addr);
+    if (!h) return ESP_ERR_NOT_FOUND;
+    const uint8_t r[4] = { (uint8_t)(reg >> 24), (uint8_t)(reg >> 16), (uint8_t)(reg >> 8), (uint8_t)reg };
+    return i2c_master_transmit_receive(h, r, 4, data, n, 100);
+}
+
+esp_err_t hal_i2c_tp_write_reg32(uint8_t addr, uint32_t reg, const uint8_t *data, size_t n)
+{
+    if (n > 27) return ESP_ERR_INVALID_ARG;
+    i2c_master_dev_handle_t h = dev_on(&s_tp, addr);
+    if (!h) return ESP_ERR_NOT_FOUND;
+    uint8_t buf[32];
+    buf[0] = (uint8_t)(reg >> 24); buf[1] = (uint8_t)(reg >> 16);
+    buf[2] = (uint8_t)(reg >> 8);  buf[3] = (uint8_t)reg;
+    if (n) memcpy(buf + 4, data, n);
+    return i2c_master_transmit(h, buf, n + 4, 100);
+}
+
 esp_err_t hal_i2c_tp_write_reg16(uint8_t addr, uint16_t reg, const uint8_t *data, size_t n)
 {
     if (n > 29) return ESP_ERR_INVALID_ARG;

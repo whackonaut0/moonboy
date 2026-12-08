@@ -56,7 +56,12 @@ extern "C" {
 #define I2C_ADDR_MCP23017   0x20      /* [PROP] button expander, A2:A0 = 000 */
 #define I2C_ADDR_QMI8658    0x6B      /* [WS] IMU */
 #define I2C_ADDR_PCF85063   0x51      /* [WS] real time clock */
-#define I2C_ADDR_CST328     0x1A      /* [WS] touch controller, on the touch bus */
+/* Two touch controllers, because this board has two revisions. V1 has a CST328 at 0x1A with
+ * two-byte register addresses; V2, which is what has shipped since 5 June 2026, has a CST3530 at
+ * 0x58 with four-byte ones. Which one is in your hands is written on a label on the back. The
+ * firmware probes both and uses whichever answers, so it does not have to be told. */
+#define I2C_ADDR_CST328     0x1A      /* [WS] V1 boards */
+#define I2C_ADDR_CST3530    0x58      /* [WS] V2 boards, June 2026 onward */
 
 /* ---- i2c ---------------------------------------------------------------------------------------------------- */
 esp_err_t hal_i2c_init(void);
@@ -69,6 +74,8 @@ esp_err_t hal_i2c_write_reg32(uint8_t addr, uint32_t reg, const uint8_t *data, s
 esp_err_t hal_i2c_tp_probe(uint8_t addr);
 esp_err_t hal_i2c_tp_read_reg16(uint8_t addr, uint16_t reg, uint8_t *data, size_t n);
 esp_err_t hal_i2c_tp_write_reg16(uint8_t addr, uint16_t reg, const uint8_t *data, size_t n);
+esp_err_t hal_i2c_tp_read_reg32(uint8_t addr, uint32_t reg, uint8_t *data, size_t n);
+esp_err_t hal_i2c_tp_write_reg32(uint8_t addr, uint32_t reg, const uint8_t *data, size_t n);
 
 /* ---- panel power: backlight and the reset lines ------------------------------------------------------------
  * The C6 board put these behind a CH32V003 helper chip on I2C. This board brings them out as plain pins, so
