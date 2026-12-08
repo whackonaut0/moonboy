@@ -20,31 +20,43 @@
 extern "C" {
 #endif
 
-/* ---- pin map ---------------------------------------------------------------------------------------------- */
-#define PIN_I2C_SDA     GPIO_NUM_6    /* [SCH][WS] shared by CH32V003, ES8311, touch, RTC, IMU, SHTC3 (and the button expander) */
-#define PIN_I2C_SCL     GPIO_NUM_7
-#define PIN_SPI_SCLK    GPIO_NUM_0    /* [SCH][WS] shared by LCD and microSD */
-#define PIN_SPI_MOSI    GPIO_NUM_1
-#define PIN_SPI_MISO    GPIO_NUM_8
-#define PIN_LCD_DC      GPIO_NUM_10
-#define PIN_LCD_CS      GPIO_NUM_11
-#define PIN_SD_CS       GPIO_NUM_23
-#define PIN_I2S_BCLK    GPIO_NUM_15   /* [SCH][WS] */
-#define PIN_I2S_LRCK    GPIO_NUM_3
-#define PIN_I2S_GPIO2   GPIO_NUM_2    /* schematic net I2S_ASDOUT; Waveshare's code drives this pin as the MCU data OUTPUT */
-#define PIN_I2S_GPIO20  GPIO_NUM_20   /* schematic net I2S_DSDIN;  Waveshare's code uses this pin as the MCU data INPUT   */
-#define PIN_BOOT        GPIO_NUM_9    /* [SCH][WS] strapping pin, readable as a button after boot */
-#define PIN_LED_DATA    GPIO_NUM_4    /* [PROP] header J4 pin 7, WS2812B-V6 chain */
+/* ---- pin map: Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690) -------------------------------------------------
+ *
+ * [WS] = from Waveshare's wiki page for this board. Nothing here has been checked against hardware yet;
+ * docs/BRINGUP.md is the checklist. The board has two I2C buses on purpose: the touch panel sits alone on
+ * its own, and everything else shares the other, which is where our button expander goes.
+ *
+ * This board replaced the ESP32-C6-Touch-LCD-2.8 because that one has 512 KB of SRAM and no PSRAM, which
+ * forced the screen down to 160 x 120 - fewer pixels than a Game Boy Color - and left about 96 KB for a
+ * game. This one has 8 MB of PSRAM, so the screen is 320 x 240 and a game is not squeezed at all. */
+#define PIN_I2C_SDA     GPIO_NUM_11   /* [WS] IMU, RTC, and our MCP23017 */
+#define PIN_I2C_SCL     GPIO_NUM_10
+#define PIN_TP_SDA      GPIO_NUM_1    /* [WS] the touch panel has a bus to itself */
+#define PIN_TP_SCL      GPIO_NUM_3
+#define PIN_TP_INT      GPIO_NUM_4
+#define PIN_TP_RST      GPIO_NUM_2
+#define PIN_SPI_SCLK    GPIO_NUM_40   /* [WS] LCD */
+#define PIN_SPI_MOSI    GPIO_NUM_45
+#define PIN_SPI_MISO    GPIO_NUM_NC   /* the panel is write-only; the SD card is on its own SD-mode pins */
+#define PIN_LCD_DC      GPIO_NUM_41
+#define PIN_LCD_CS      GPIO_NUM_42
+#define PIN_LCD_RST     GPIO_NUM_39   /* [WS] a real pin on this board, not a port expander bit */
+#define PIN_LCD_BL      GPIO_NUM_5    /* [WS] backlight, driven by LEDC rather than a helper chip */
+#define PIN_SD_CLK      GPIO_NUM_14   /* [WS] SD mode, not SPI */
+#define PIN_SD_CMD      GPIO_NUM_17
+#define PIN_SD_D0       GPIO_NUM_16
+#define PIN_SD_D1       GPIO_NUM_21
+#define PIN_I2S_LRCK    GPIO_NUM_38   /* [WS] PCM5101 DAC: output only, no codec to configure */
+#define PIN_I2S_DOUT    GPIO_NUM_47
+#define PIN_I2S_BCLK    GPIO_NUM_48
+#define PIN_BOOT        GPIO_NUM_0    /* strapping pin, readable as a button after boot */
+#define PIN_LED_DATA    GPIO_NUM_18   /* [PROP] spare IO on the 12-pin header, WS2812B-V6 chain */
+#define PIN_SPARE_IO    GPIO_NUM_15   /* [PROP] the other spare on the header, unassigned */
 
-#define I2C_ADDR_CH32V003   0x24      /* [WS] */
-#define I2C_ADDR_ES8311     0x18      /* [SCH] */
 #define I2C_ADDR_MCP23017   0x20      /* [PROP] button expander, A2:A0 = 000 */
-#define I2C_ADDR_CST3530    0x58      /* [WS] touch controller (INT = GPIO18 [WS], reset = CH32V003 EXIO0 [WS]) */
-
-/* CH32V003 output bit numbers (EXIOn = bit n) [WS] */
-#define EXIO_TOUCH_RST  0
-#define EXIO_LCD_RST    1
-#define EXIO_PA_CTRL    3
+#define I2C_ADDR_QMI8658    0x6B      /* [WS] IMU */
+#define I2C_ADDR_PCF85063   0x51      /* [WS] real time clock */
+#define I2C_ADDR_CST328     0x1A      /* [WS] touch controller, on the touch bus */
 
 /* ---- i2c ---------------------------------------------------------------------------------------------------- */
 esp_err_t hal_i2c_init(void);
@@ -53,13 +65,22 @@ esp_err_t hal_i2c_write_reg(uint8_t addr, uint8_t reg, const uint8_t *data, size
 esp_err_t hal_i2c_read_reg(uint8_t addr, uint8_t reg, uint8_t *data, size_t n);
 esp_err_t hal_i2c_read_reg32(uint8_t addr, uint32_t reg, uint8_t *data, size_t n);   /* 4-byte register address */
 esp_err_t hal_i2c_write_reg32(uint8_t addr, uint32_t reg, const uint8_t *data, size_t n);
+/* The touch panel is on a second bus of its own on this board, with 2-byte register addresses. */
+esp_err_t hal_i2c_tp_probe(uint8_t addr);
+esp_err_t hal_i2c_tp_read_reg16(uint8_t addr, uint16_t reg, uint8_t *data, size_t n);
+esp_err_t hal_i2c_tp_write_reg16(uint8_t addr, uint16_t reg, const uint8_t *data, size_t n);
 
-/* ---- CH32V003 I/O chip: backlight, reset lines, amplifier enable, battery ADC ------------------------------------ */
-esp_err_t hal_ch32_init(void);                                /* releases the reset lines, amplifier off */
-esp_err_t hal_ch32_set(int exio, bool level);                 /* drive one EXIO output */
-esp_err_t hal_ch32_backlight(int percent);                    /* 0..100 */
-esp_err_t hal_ch32_battery_raw(uint32_t *raw);                /* average of 8 samples, 0..1023. Blocks about 40 ms. */
-esp_err_t hal_ch32_read_u8(uint8_t reg, uint8_t *v);          /* diagnostics */
+/* ---- panel power: backlight and the reset lines ------------------------------------------------------------
+ * The C6 board put these behind a CH32V003 helper chip on I2C. This board brings them out as plain pins, so
+ * the whole shim is gone: the backlight is an LEDC channel and the resets are GPIOs.
+ *
+ * Battery voltage is the open question. Waveshare's page lists a charging manager but names no ADC divider,
+ * so hal_battery_mv returns ESP_ERR_NOT_SUPPORTED until the board is in hand and the schematic says
+ * otherwise. The launcher treats that as "no battery reading" rather than "empty". */
+esp_err_t hal_panel_init(void);                               /* backlight off, reset lines released */
+esp_err_t hal_backlight(int percent);                         /* 0..100, LEDC on PIN_LCD_BL */
+esp_err_t hal_panel_reset(int pin);                           /* 10 ms low, 10 ms high */
+esp_err_t hal_battery_mv(int *mv);                            /* ESP_ERR_NOT_SUPPORTED until bring-up says otherwise */
 
 /* ---- shared SPI bus --------------------------------------------------------------------------------------------- */
 esp_err_t hal_spi_init(void);

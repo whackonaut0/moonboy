@@ -55,6 +55,9 @@ int mbfw_chord_update(mbfw_chord_t *c, uint32_t buttons, uint32_t chord, uint32_
  * mbfw_cst3530_parse: `buf` holds the first 9 bytes read from register 0xD0070000 (layout as in Waveshare's example code).
  * Returns the number of touch points (0 = finger up, or the report is not valid) and the first point in *x, *y. */
 int mbfw_cst3530_parse(const uint8_t *buf, int *x, int *y);
+/* mbfw_cst328_parse: `buf` holds the 7 bytes read from register 0xD000 on the CST328 (the controller
+ * on the ESP32-S3 board). Returns the number of fingers, 0 if the report is not a real touch. */
+int mbfw_cst328_parse(const uint8_t *buf, int *x, int *y);
 
 /* Map a native portrait touch point to game pixels (160 x 120). The landscape picture is the portrait panel turned
  * by 90 degrees (landscape x = native y, landscape y = native x); mirror_x / mirror_y then flip the 320 x 240 landscape

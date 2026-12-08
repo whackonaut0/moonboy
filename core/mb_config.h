@@ -69,30 +69,42 @@
    map's ground rather than every map's at once, and Apollo allows 64 maps. A file entry is a name,
    a pointer and a length - 40 bytes - so this ceiling costs under 4 KB of the device's memory. */
 #define MB_CART_MAX_FILES   80
-#define MB_CART_MAX_BYTES   (512 * 1024)
+/* A cart was capped at 512 KB because the ESP32-C6 board has 4 MB of flash and the app had to fit
+   beside it. This board has 16 MB, with 12 MB of it given to carts, so a cart may be 8 MB - which
+   is exactly the ceiling of a Game Boy Color cartridge, and a good deal more than the 1 to 2 MB a
+   large one actually was. Nothing has to fit in RAM: maps load one at a time. */
+#define MB_CART_MAX_BYTES   (8 * 1024 * 1024)
 #define MB_SAVE_MAX_BYTES   4096
 
 /* ---- Lua sandbox limits (PROPOSED, to be measured on real hardware) -- */
 #ifndef MB_LUA_MEM_LIMIT
-/* What a cart may use, worked out from what its screen costs rather than guessed.
+/* These numbers used to be an exercise in rationing. The ESP32-C6 board has 512 KB of SRAM and no
+ * PSRAM, so the framebuffer and the game's Lua heap came out of the same pot:
  *
- * A framebuffer is one byte a pixel: 320 x 240 is 75 KB and 160 x 120 is 18.75 KB, doubled when a
- * cart asks for the 3D mode. The largest total the design already accepts is a 320 x 240 cart in 3D:
- * 150 KB of framebuffers and 128 KB of Lua, about 278 KB. Every limit below is set so the total
- * stays at or under that, which means none of them asks the board for more than it was already going
- * to be asked for.
+ *   320 x 240 flat :  75 + 200 = 275 KB      <- the engine alone needs about 200 KB to compile,
+ *   320 x 240 3D   : 150 + 128 = 278 KB         which left nothing for a game
+ *   160 x 120 flat :  19 + 256 = 275 KB      <- so this became the default, and 160 x 120 is
+ *   160 x 120 3D   :  38 + 240 = 278 KB         FEWER PIXELS THAN A GAME BOY COLOR (160 x 144)
  *
- *   320 x 240 flat :  75 + 200 = 275 KB
- *   320 x 240 3D   : 150 + 128 = 278 KB
- *   160 x 120 flat :  19 + 256 = 275 KB
- *   160 x 120 3D   :  38 + 240 = 278 KB
+ * The ESP32-S3-Touch-LCD-2.8 has 8 MB of PSRAM, and the rationing is over. The framebuffer stays in
+ * internal SRAM, where it belongs - it is written every frame, and PSRAM is slower per access - and
+ * costs 75 KB of 512 KB at full 320 x 240, or 150 KB in 3D. The Lua heap goes to PSRAM.
  *
- * 160 x 120 is the console logical screen and what a cart should use; the engine alone needs about
- * 200 KB to compile, so there is not much room left for a game at 320 x 240. */
-#define MB_LUA_MEM_LIMIT          (200 * 1024)
-#define MB_LUA_MEM_LIMIT_3D       (128 * 1024)
-#define MB_LUA_MEM_LIMIT_SMALL    (256 * 1024)
-#define MB_LUA_MEM_LIMIT_SMALL_3D (240 * 1024)
+ * So the screen is 320 x 240 again and the heap is no longer set by what the screen costs. 4 MB is
+ * a deliberate stop well short of the 8 MB available: it leaves room for the framebuffers, the
+ * audio DMA, the cart image and the firmware's own allocations, and it is about forty times what
+ * the engine plus a large game was measured to use. A cart that reaches 4 MB has something wrong
+ * with it, and a limit that catches a runaway is worth more than the last few megabytes.
+ *
+ * MEASURE ON HARDWARE (docs/BRINGUP.md): Lua running out of PSRAM takes a cache-miss cost that no
+ * amount of arithmetic here will predict. Two cores at 240 MHz against the C6's one at 160 should
+ * more than cover it, but that is a claim, not a measurement. If it does not hold, the move is to
+ * put the Lua heap in internal SRAM - roughly 300 KB is available once the framebuffer is taken -
+ * and spill only cart data to PSRAM. */
+#define MB_LUA_MEM_LIMIT          (4 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_3D       (4 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL    (4 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL_3D (4 * 1024 * 1024)
 #endif
 #ifndef MB_LUA_STRIP_ABOVE
 #define MB_LUA_STRIP_ABOVE  25                 /* per cent of the heap a cart's code may take before

@@ -107,6 +107,32 @@ int mbfw_chord_update(mbfw_chord_t *c, uint32_t buttons, uint32_t chord, uint32_
     return 0;
 }
 
+/* The CST328 on the ESP32-S3 board. Seven bytes read from register 0xD000, two-byte register
+ * address, high byte first. The layout is the Hynitron CST3xx one, as used by Waveshare's own
+ * esp_lcd_touch_cst328 component, ESPHome's cst328 and the mainline Linux hynitron_cstxxx driver:
+ *
+ *   0  high nibble: finger id      low nibble: status, 0x06 means pressed
+ *   1  X >> 4
+ *   2  Y >> 4
+ *   3  high nibble: X & 0x0F       low nibble: Y & 0x0F
+ *   4  pressure
+ *   5  number of fingers
+ *   6  a fixed 0xAB, which is the cheap check that the report is real
+ *
+ * UNVERIFIED on hardware: no Moonboy has been built. If the dot in the DIAGNOSTICS cart is not
+ * under your finger, that is what the two mirror flags are for; if there is no dot at all, this
+ * parse is the first thing to doubt. */
+int mbfw_cst328_parse(const uint8_t *buf, int *x, int *y)
+{
+    int cnt = buf[5] & 0x0F;
+    if (cnt == 0 || cnt > 5) return 0;
+    if (buf[6] != 0xAB) return 0;                 /* the controller's own check byte */
+    if ((buf[0] & 0x0F) != 0x06) return 0;        /* finger 1 is not down */
+    *x = ((int)buf[1] << 4) | ((buf[3] & 0xF0) >> 4);
+    *y = ((int)buf[2] << 4) | (buf[3] & 0x0F);
+    return cnt;
+}
+
 int mbfw_cst3530_parse(const uint8_t *buf, int *x, int *y)
 {
     /* Same validity tests as Waveshare's reader: the low nibble of byte 3 is the point count; the high nibble of
@@ -127,5 +153,7 @@ void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int *g
     int lx = raw_y, ly = raw_x;
     if (mirror_x) lx = MBFW_PANEL_W - 1 - lx;
     if (mirror_y) ly = MBFW_PANEL_H - 1 - ly;
-    *gx = lx / 2; *gy = ly / 2;
+    /* The panel is 320 x 240 and so is the game screen, so this is one to one. It used to halve
+       both, because the C6 board could only afford a 160 x 120 framebuffer. */
+    *gx = lx; *gy = ly;
 }

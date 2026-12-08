@@ -10,7 +10,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
-DATE = "1 December 2026"
+DATE = "8 December 2026"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "Moonboy_prototype_parts.pdf"
 
 INK, MUTED, RULE, BAND = colors.HexColor('#1b1d26'), colors.HexColor('#5a5f72'), colors.HexColor('#c9ccd8'), colors.HexColor('#eceef4')
@@ -27,10 +27,17 @@ def P(t, s=CELL): return Paragraph(t, s)
 
 # name, buy?, qty, unit, what for, where, note
 ROWS = [
-    ("ESP32-C6-Touch-LCD-2.8 <b>(with battery)</b>", 1, 2, 24.99, "The console itself. The second one is a spare.", "Waveshare",
-     "Two versions are sold, with and without the battery. Pick the one that says the battery is included. The box also has the 8 ohm speaker and the ribbon cables."),
+    ("ESP32-S3-Touch-LCD-2.8 <b>(SKU 27690, the touch version)</b>", 1, 1, 25.99, "The console itself.", "Waveshare",
+     "<b>The S3, not the C6.</b> Same 2.8 inch 240 x 320 screen and the same peripherals, but 8 MB of PSRAM and 16 MB of flash "
+     "instead of 512 KB and 4 MB - which is the whole reason the screen can be 320 x 240 and a game can be bigger than a Game Boy "
+     "Color cart. The box has the 2030 speaker and the SH1.0 cables in it. The battery is not included; it is the next line."),
+    ("3.7 V lithium battery, <b>MX1.25 2-pin</b>", 1, 1, 8.99, "Runs it off the mains.", "Amazon",
+     "The board has an MX1.25 2-pin header and charges over USB-C. 1000-2000 mAh in a flat pack fits the shell. "
+     "<b>Check the plug is MX1.25</b>, not JST-PH: they look alike and the pitch is different. Nothing is reverse-protected, "
+     "so check the polarity against the silkscreen before plugging it in."),
     ("MCP23017 I/O expander board", 1, 1, 5.99, "Runs the nine buttons.", "Waveshare",
-     "Adafruit sell one for $6.95. Sits at address 0x20, which does not clash with the audio codec (0x18) or the board's helper chip (0x24)."),
+     "Adafruit sell one for $6.95. Goes on the GPIO10/11 I2C bus at address 0x20, which is clear of the IMU (0x6B) and the clock "
+     "(0x51). The touch panel is on a bus of its own, so it cannot clash."),
     ("Tactile buttons, 6 mm, pack of ~50", 1, 1, 8.00, "D-pad, A, B, X, Y, START.", "Amazon",
      "Only nine are needed. Buy a pack; you will break some."),
     ("LED stick, 8 x <b>WS2812B-V6</b>", 1, 1, 5.95, "The mood strip under the screen.", "Waveshare",
@@ -46,7 +53,7 @@ ROWS = [
     ("Filament for the shell", 0, 1, 0.00, "The printed front and back.", "On hand",
      "About 90 g of PLA for both halves. PETG if it is going in a pocket. Costed at nothing because you have filament."),
     ("Soldering iron", 0, 1, 25.00, "The LED stick and the expander both need it.", "Amazon",
-     "Only if you do not already have one. If you need it, drop the spare board."),
+     "Only if you do not already have one."),
     ("USB-C cable", 0, 1, 8.00, "Power and flashing.", "Anywhere", "You almost certainly have one already."),
 ]
 
@@ -61,7 +68,7 @@ for name, buy, qty, unit, forwhat, where, note in ROWS:
                  P(forwhat), P(where), P(note, CELLM)])
 data.append([P("<b>Selected total</b>"), P(""), P(""), P(""), P("<b>$%.2f</b>" % total),
              P("<b>%s $%.2f</b>" % ("under by" if total <= 100 else "over by", abs(100 - total)), CELLB), P(""),
-             P("Of $100. Drop the 3D glasses and it comes in at $94.92.", CELLM)])
+             P("Of $100.", CELLM)])
 
 doc = SimpleDocTemplate(OUT, pagesize=letter, leftMargin=0.5*inch, rightMargin=0.5*inch,
                         topMargin=0.5*inch, bottomMargin=0.5*inch, title="Moonboy prototype parts")
@@ -94,14 +101,13 @@ story += [
     Paragraph("Almost every open question in the project is answered by the first board, with nothing soldered: whether 60 fps holds on "
               "real hardware (on paper the screen transfer eats about 15 ms of a 16.7 ms frame, and I cannot tell you from here whether "
               "it makes it); whether the screen is the right way up and whether red and blue come out swapped; which audio pin actually "
-              "makes sound, GPIO2 or GPIO20; how the 45 palettes look on a real IPS panel; touch; the home screen, the splash and the "
+              "makes sound; how the 45 palettes look on a real IPS panel; touch; whether Lua running out of PSRAM is fast enough; the home screen, the splash and the "
               "credits starfield; the instrument bank through a real speaker; loading carts off the SD card; battery life. The BOOT "
               "button on the board stands in for A, so you can get through the menus before a single button is wired. "
               "<b>docs/BRINGUP.md</b> is the checklist for that first power-on. Print it and write on it.", BODY),
 
     Paragraph("Three things to check before ordering", H2),
-    Paragraph("<b>1. Do you have a soldering iron?</b> The LED stick and the expander both need wires soldered. If you do not have one, "
-              "buy it instead of the second board.", BODY),
+    Paragraph("<b>1. Do you have a soldering iron?</b> The LED stick and the expander both need wires soldered.", BODY),
     Paragraph("<b>2. The LED stick must say V6.</b> This was the one open hardware question and it is now settled, so read this "
               "before you click buy. The original WS2812B wants 3.7-5.3 V and needs its data line above 2.7 V, which a 3.3 V board "
               "cannot reliably give it - that is the part that needs 5 V and a level shifter. The <b>WS2812B-V6</b> is a different "

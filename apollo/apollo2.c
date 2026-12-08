@@ -106,7 +106,9 @@ static void seed_gameplay(void)
     g->walk = 0.9f; g->run = 1.6f; g->accel = 4; g->friction = 5;
     g->gravity_on = 0; g->gravity = 0.35f; g->jump = 3.0f; g->fall_max = 8.0f;
     g->jumps = 1; g->coyote = 6; g->var_jump = 1;
-    g->screen = 1;                      /* 160 x 120: the console logical screen */
+    g->screen = 0;                      /* 320 x 240, the panel's own resolution. It was 160 x 120 while
+                                         * the ESP32-C6 board had to share 512 KB between the
+                                         * framebuffer and the game; the S3 board has 8 MB of PSRAM. */
     g->camera = 1; g->deadzone = 24; g->shake = 1;
     g->hearts = 1; g->max_hp = 6; g->iframes = 60; g->knockback = 1;
     g->respawn = 1; g->permadeath = 0;

@@ -1,13 +1,16 @@
-/* Audio: I2S (22050 Hz, 16 bit, mono) -> ES8311 codec -> NS4150B amplifier -> speaker.
+/* Audio: I2S (22050 Hz, 16 bit, mono) -> PCM5101 DAC -> speaker.
  *
- * - I2S set-up matches Waveshare's BSP [WS]: master, Philips mono 16 bit, 6 DMA descriptors of 240 frames, no MCLK pin.
- * - The ES8311 takes its clock from BCLK (MCLK is not connected on the board [SCH]), as Waveshare's BSP also does
- *   (use_mclk = false) [WS]. Espressif's ES8311 driver supports that mode and has a coefficient entry for 22050 Hz
- *   with MCLK = 22050 * 16 * 2 = 705600 Hz. Note: Waveshare's BSP uses the esp_codec_dev driver; this firmware uses
- *   Espressif's standalone es8311 driver, which has not been run on this board.
- * - Amplifier enable is CH32V003 EXIO3 [WS].
- * - OPEN: which of GPIO2 / GPIO20 is the MCU's data output. Waveshare's code drives GPIO2 and reads GPIO20; the schematic
- *   net names say the opposite. CONFIG_MB_I2S_DATA_PINS selects one; the default follows Waveshare's working code. */
+ * The C6 board had an ES8311 codec on I2C with an amplifier enable line, which brought two open
+ * questions with it: which of two pins actually carried the data, and whether the codec came up in
+ * the right clock mode. This board has a PCM5101, which is a plain I2S DAC with no register
+ * interface at all - you clock data at it and it plays. There is nothing to configure, nothing to
+ * get wrong and nothing to go and find out at bring-up.
+ *
+ * What that costs: no hardware volume control and no amplifier mute, so both are done in software
+ * in audio_task. At 16-bit output, scaling in software loses a little at low volumes; it is not
+ * audible against a 2 W speaker in a plastic shell.
+ *
+ * I2S set-up is master, Philips mono 16 bit, 6 DMA descriptors of 240 frames, no MCLK pin. */
 #include <string.h>
 #include "hal.h"
 #include "sdkconfig.h"
@@ -15,27 +18,29 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
-#include "es8311.h"
 
 static const char *TAG = "hal_audio";
 #define FRAMES 240
 
 static i2s_chan_handle_t s_tx;
-static es8311_handle_t s_codec;
 static hal_audio_source_t s_src;
 static bool s_amp;
+static int s_volume = 100;
 
-#if CONFIG_MB_I2S_PINS_WAVESHARE_CODE
-#define I2S_DATA_OUT PIN_I2S_GPIO2
-#else
-#define I2S_DATA_OUT PIN_I2S_GPIO20
-#endif
+/* This board drives a PCM5101 straight off I2S. There is no codec on the I2C bus to configure and
+   no amplifier enable line: the part has neither. That removes the C6 board's two open questions -
+   which of two pins actually carried audio, and whether the codec came up in the right mode - and
+   it moves volume into software, since there is no codec gain to set. */
+#define I2S_DATA_OUT PIN_I2S_DOUT
 
 static void audio_task(void *arg)
 {
     static int16_t buf[FRAMES];
     for (;;) {
-        if (s_src.render) s_src.render(buf, FRAMES, s_src.user); else memset(buf, 0, sizeof buf);
+        if (s_src.render && s_amp) s_src.render(buf, FRAMES, s_src.user); else memset(buf, 0, sizeof buf);
+        /* volume in software: there is no codec gain to turn down */
+        if (s_volume < 100)
+            for (int i = 0; i < FRAMES; i++) buf[i] = (int16_t)((int32_t)buf[i] * s_volume / 100);
         size_t w = 0;
         i2s_channel_write(s_tx, buf, sizeof buf, &w, portMAX_DELAY);   /* blocks until the DMA has room: paces the task */
     }
@@ -43,14 +48,17 @@ static void audio_task(void *arg)
 
 esp_err_t hal_audio_set_volume(int percent)
 {
-    if (!s_codec) return ESP_ERR_INVALID_STATE;
-    return es8311_voice_volume_set(s_codec, percent, NULL);
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+    s_volume = percent;
+    return ESP_OK;
 }
 
+/* No amplifier enable pin on this board. Muting is what "amplifier off" has to mean here. */
 esp_err_t hal_audio_set_amp(bool on)
 {
     s_amp = on;
-    return hal_ch32_set(EXIO_PA_CTRL, on);
+    return ESP_OK;
 }
 
 esp_err_t hal_audio_init(const hal_audio_source_t *src)
@@ -73,20 +81,15 @@ esp_err_t hal_audio_init(const hal_audio_source_t *src)
         },
     };
     if ((e = i2s_channel_init_std_mode(s_tx, &sc)) != ESP_OK) return e;
-    /* Clocks must be running before the codec is configured (it derives its internal clock from BCLK). */
     if ((e = i2s_channel_enable(s_tx)) != ESP_OK) return e;
 
-    s_codec = es8311_create(0, I2C_ADDR_ES8311);
-    if (!s_codec) return ESP_ERR_NO_MEM;
-    const es8311_clock_config_t clk = {
-        .mclk_inverted = false, .sclk_inverted = false, .mclk_from_mclk_pin = false,
-        .mclk_frequency = 0, .sample_frequency = MB_AUDIO_RATE,
-    };
-    if ((e = es8311_init(s_codec, &clk, ES8311_RESOLUTION_16, ES8311_RESOLUTION_16)) != ESP_OK) { ESP_LOGE(TAG, "ES8311 init failed"); return e; }
-    if ((e = es8311_voice_volume_set(s_codec, CONFIG_MB_AUDIO_VOLUME, NULL)) != ESP_OK) return e;
-    if ((e = es8311_microphone_config(s_codec, false)) != ESP_OK) return e;
+    s_volume = CONFIG_MB_AUDIO_VOLUME;
+    s_amp = true;
 
-    if (xTaskCreate(audio_task, "audio", 3072, NULL, 10, NULL) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "I2S + ES8311 running at %d Hz, data out on GPIO%d, volume %d", MB_AUDIO_RATE, (int)I2S_DATA_OUT, CONFIG_MB_AUDIO_VOLUME);
+    /* Audio runs on the second core. The C6 had one core to share between the game and the mixer;
+       this board has two, so a long frame cannot starve the sound. */
+    if (xTaskCreatePinnedToCore(audio_task, "audio", 3072, NULL, 10, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    ESP_LOGI(TAG, "I2S -> PCM5101 at %d Hz, data out on GPIO%d, volume %d",
+             MB_AUDIO_RATE, (int)I2S_DATA_OUT, s_volume);
     return ESP_OK;
 }

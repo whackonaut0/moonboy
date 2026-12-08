@@ -39,16 +39,16 @@ static int s_cur;
 esp_err_t hal_spi_init(void)
 {
     if (s_spi_ready) return ESP_OK;
-    /* Both chip selects high before the bus starts, as in Waveshare's BSP [WS]. */
+    /* Chip select high before the bus starts. On this board the SD card is on its own SD-mode pins
+       rather than sharing this bus, so the panel is the only thing on it. */
     const gpio_config_t cs = {
-        .pin_bit_mask = (1ULL << PIN_LCD_CS) | (1ULL << PIN_SD_CS), .mode = GPIO_MODE_OUTPUT,
+        .pin_bit_mask = (1ULL << PIN_LCD_CS), .mode = GPIO_MODE_OUTPUT,
     };
     esp_err_t e = gpio_config(&cs);
     if (e != ESP_OK) return e;
     gpio_set_level(PIN_LCD_CS, 1);
-    gpio_set_level(PIN_SD_CS, 1);
     const spi_bus_config_t bus = {
-        .mosi_io_num = PIN_SPI_MOSI, .miso_io_num = PIN_SPI_MISO, .sclk_io_num = PIN_SPI_SCLK,
+        .mosi_io_num = PIN_SPI_MOSI, .miso_io_num = -1, .sclk_io_num = PIN_SPI_SCLK,
         .quadwp_io_num = -1, .quadhd_io_num = -1,
         .max_transfer_sz = STRIP_PIXELS * 2,
     };
@@ -67,13 +67,13 @@ static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_d
 esp_err_t hal_display_init(void)
 {
     esp_err_t e;
-    hal_ch32_backlight(0);                              /* dark until the first frame is on the glass */
+    hal_backlight(0);                                   /* dark until the first frame is on the glass */
     if ((e = hal_spi_init()) != ESP_OK) return e;
 
-    /* LCD reset through the I/O chip (active low) [WS] */
-    if ((e = hal_ch32_set(EXIO_LCD_RST, false)) != ESP_OK) return e;
+    /* LCD reset: a real pin on this board (active low), not a bit in a helper chip. */
+    gpio_set_level(PIN_LCD_RST, 0);
     vTaskDelay(pdMS_TO_TICKS(200));
-    if ((e = hal_ch32_set(EXIO_LCD_RST, true)) != ESP_OK) return e;
+    gpio_set_level(PIN_LCD_RST, 1);
     vTaskDelay(pdMS_TO_TICKS(200));
 
     {   /* the colour tables come from the console's fixed palette library */

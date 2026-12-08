@@ -7,7 +7,7 @@
 #include "nvs.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
-#include "driver/sdspi_host.h"
+#include "driver/sdmmc_host.h"
 #include "esp_log.h"
 
 static const char *TAG = "hal_storage";
@@ -27,16 +27,22 @@ esp_err_t hal_storage_init(void)
 bool hal_sd_mount(void)
 {
     if (s_sd) return true;
-    if (hal_spi_init() != ESP_OK) return false;
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = SPI2_HOST;
-    host.max_freq_khz = 20000;
-    sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot.host_id = SPI2_HOST;
-    slot.gpio_cs = PIN_SD_CS;
+    /* This board wires the card to the SD peripheral's own pins rather than sharing the display's
+       SPI bus, so it is mounted in 1-bit SD mode. That is both faster than SPI and keeps card reads
+       off the bus the screen is using, which matters when a map is loaded mid-game. */
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;
+    host.flags = SDMMC_HOST_FLAG_1BIT;
+    host.slot = SDMMC_HOST_SLOT_1;
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.clk = PIN_SD_CLK;
+    slot.cmd = PIN_SD_CMD;
+    slot.d0  = PIN_SD_D0;
+    slot.width = 1;
+    slot.flags = SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
     const esp_vfs_fat_sdmmc_mount_config_t mc = { .format_if_mount_failed = false, .max_files = 4, .allocation_unit_size = 16 * 1024 };
     sdmmc_card_t *card = NULL;
-    esp_err_t e = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot, &mc, &card);
+    esp_err_t e = esp_vfs_fat_sdmmc_mount("/sdcard", &host, &slot, &mc, &card);
     if (e != ESP_OK) { ESP_LOGW(TAG, "no usable SD card (%s)", esp_err_to_name(e)); return false; }
     s_sd = true;
     ESP_LOGI(TAG, "SD card mounted: %s", card->cid.name);

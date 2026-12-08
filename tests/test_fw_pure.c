@@ -179,13 +179,28 @@ int main(void)
         r[8] = 0x80; r[3] = 0x06; CHECK(mbfw_cst3530_parse(r, &x, &y) == 0);   /* more than 5 points = invalid */
         r[3] = 0x02; CHECK(mbfw_cst3530_parse(r, &x, &y) == 2);
         int gx, gy;
+        /* The CST328 on the ESP32-S3 board: seven bytes at 0xD000, two-byte register address.
+           Byte 0 low nibble 0x06 means finger 1 is down, byte 5 is the count, byte 6 is a fixed
+           0xAB, and X and Y are twelve bits split across bytes 1/2 and the nibbles of byte 3. */
+        unsigned char c[7] = {0};
+        CHECK(mbfw_cst328_parse(c, &x, &y) == 0);                        /* all zero = no touch */
+        c[0] = 0x16; c[1] = 0x12; c[2] = 0x0A; c[3] = 0x34; c[5] = 1; c[6] = 0xAB;
+        CHECK(mbfw_cst328_parse(c, &x, &y) == 1 && x == 0x123 && y == 0x0A4);
+        c[6] = 0x00; CHECK(mbfw_cst328_parse(c, &x, &y) == 0);           /* check byte wrong */
+        c[6] = 0xAB; c[0] = 0x10; CHECK(mbfw_cst328_parse(c, &x, &y) == 0);  /* finger not down */
+        c[0] = 0x16; c[5] = 6;  CHECK(mbfw_cst328_parse(c, &x, &y) == 0);    /* six fingers */
+        c[5] = 5;  CHECK(mbfw_cst328_parse(c, &x, &y) == 5);
+        c[5] = 0;  CHECK(mbfw_cst328_parse(c, &x, &y) == 0);             /* no fingers */
+
+        /* The game screen is 320 x 240, the same as the panel, so touch maps one to one. It used
+           to halve both, because the C6 board could only afford a 160 x 120 framebuffer. */
         mbfw_touch_to_game(0, 0, 0, 0, &gx, &gy);       CHECK(gx == 0 && gy == 0);
-        mbfw_touch_to_game(239, 319, 0, 0, &gx, &gy);   CHECK(gx == 159 && gy == 119);
-        mbfw_touch_to_game(0, 319, 0, 0, &gx, &gy);     CHECK(gx == 159 && gy == 0);     /* native y -> landscape x */
-        mbfw_touch_to_game(0, 0, 1, 0, &gx, &gy);       CHECK(gx == 159 && gy == 0);     /* mirror X */
-        mbfw_touch_to_game(0, 0, 0, 1, &gx, &gy);       CHECK(gx == 0 && gy == 119);     /* mirror Y */
-        mbfw_touch_to_game(120, 160, 0, 0, &gx, &gy);   CHECK(gx == 80 && gy == 60);
-        mbfw_touch_to_game(-5, 9999, 0, 0, &gx, &gy);   CHECK(gx == 159 && gy == 0);     /* clamped */
+        mbfw_touch_to_game(239, 319, 0, 0, &gx, &gy);   CHECK(gx == 319 && gy == 239);
+        mbfw_touch_to_game(0, 319, 0, 0, &gx, &gy);     CHECK(gx == 319 && gy == 0);     /* native y -> landscape x */
+        mbfw_touch_to_game(0, 0, 1, 0, &gx, &gy);       CHECK(gx == 319 && gy == 0);     /* mirror X */
+        mbfw_touch_to_game(0, 0, 0, 1, &gx, &gy);       CHECK(gx == 0 && gy == 239);     /* mirror Y */
+        mbfw_touch_to_game(120, 160, 0, 0, &gx, &gy);   CHECK(gx == 160 && gy == 120);
+        mbfw_touch_to_game(-5, 9999, 0, 0, &gx, &gy);   CHECK(gx == 319 && gy == 0);     /* clamped */
     }
 
     printf("firmware helpers: %d checks, %d failed\n", g_checks, g_fail);
