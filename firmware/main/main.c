@@ -73,32 +73,35 @@ static void hardware_report(void)
         if (hal_i2c_probe((uint8_t)a) == ESP_OK) {
             const char *what = "";
             switch (a) {
-            case 0x18: what = "  (ES8311 audio codec, expected)"; break;
-            case 0x20: what = "  (MCP23017 button expander, proposed)"; break;
-            case 0x24: what = "  (CH32V003 I/O chip, expected)"; break;
-            case 0x51: what = "  (PCF85063 RTC, expected, unconfirmed)"; break;
-            case 0x58: what = "  (CST3530 touch, expected)"; break;
+            case 0x20: what = "  (MCP23017 button expander, ours)"; break;
+            case 0x51: what = "  (PCF85063 RTC, expected)"; break;
             case 0x6A: case 0x6B: what = "  (QMI8658 IMU, expected)"; break;
-            case 0x70: what = "  (SHTC3, expected)"; break;
-            default: what = "  (not in the working document's address table)"; break;
+            default: what = "  (not in the address table for this board)"; break;
             }
             ESP_LOGI(TAG, "I2C device at 0x%02x%s", a, what);
             found++;
         }
     }
-    ESP_LOGI(TAG, "I2C scan: %d device(s)", found);
-    uint8_t v;
-    if (hal_ch32_read_u8(0x02, &v) == ESP_OK) ESP_LOGI(TAG, "CH32V003 reg 0x02 (direction) = 0x%02x", v);
-    if (hal_ch32_read_u8(0x03, &v) == ESP_OK) ESP_LOGI(TAG, "CH32V003 reg 0x03 (output)    = 0x%02x", v);
-    uint32_t raw;
-    if (hal_ch32_battery_raw(&raw) == ESP_OK) {
-        g_batt_mv = mbfw_battery_mv(raw);
-        ESP_LOGI(TAG, "battery ADC raw %u -> %u mV (Waveshare formula)", (unsigned)raw, (unsigned)g_batt_mv);
+    ESP_LOGI(TAG, "I2C scan (shared bus): %d device(s)", found);
+    /* The touch panel is on a bus of its own on this board, so it is not in the scan above. Report
+       which revision answered, since the two revisions carry different controllers. */
+    if (hal_i2c_tp_probe(I2C_ADDR_CST328) == ESP_OK)       ESP_LOGI(TAG, "touch bus: CST328 at 0x1A (V1 board)");
+    else if (hal_i2c_tp_probe(I2C_ADDR_CST3530) == ESP_OK) ESP_LOGI(TAG, "touch bus: CST3530 at 0x58 (V2 board)");
+    else                                                   ESP_LOGW(TAG, "touch bus: nothing answered");
+
+    int mv;
+    if (hal_battery_mv(&mv) == ESP_OK) {
+        g_batt_mv = (uint32_t)mv;
+        ESP_LOGI(TAG, "battery %u mV", (unsigned)g_batt_mv);
     } else {
-        ESP_LOGW(TAG, "battery ADC could not be read");
+        ESP_LOGI(TAG, "no battery reading on this board (see hal_panel.c)");
     }
     ESP_LOGI(TAG, "free heap %u bytes, largest block %u bytes", (unsigned)esp_get_free_heap_size(),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    ESP_LOGI(TAG, "PSRAM %u bytes free of %u, internal %u free",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+             (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     ESP_LOGI(TAG, "-------------------------");
 }
 
@@ -107,9 +110,9 @@ static void battery_task(void *arg)
 {
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(5000));
-        uint32_t raw;
-        if (hal_ch32_battery_raw(&raw) != ESP_OK) continue;
-        uint32_t mv = mbfw_battery_mv(raw);
+        int raw_mv;
+        if (hal_battery_mv(&raw_mv) != ESP_OK) continue;   /* no divider on this board yet */
+        uint32_t mv = (uint32_t)raw_mv;
         g_batt_mv = mv;
         /* [PROP] LED cut-off with 100 mV hysteresis, so the strip never flickers around the threshold. */
         if (g_batt_leds_ok && mv < (uint32_t)CONFIG_MB_LED_MIN_BATT_MV) { g_batt_leds_ok = false; leds_apply(); ESP_LOGW(TAG, "battery %u mV: LEDs off", (unsigned)mv); }
@@ -150,7 +153,7 @@ static int sys_get(void *u, int k)
 static void sys_set(void *u, int k, int v)
 {
     if (k == MB_SET_VOLUME) g_set_volume = v;
-    else if (k == MB_SET_BRIGHTNESS) { g_set_brightness = v; if (g_backlight_ready) hal_ch32_backlight(backlight_percent()); }
+    else if (k == MB_SET_BRIGHTNESS) { g_set_brightness = v; if (g_backlight_ready) hal_backlight(backlight_percent()); }
     else if (k == MB_SET_LEDS) { g_set_leds = v ? 1 : 0; leds_apply(); static const uint8_t off[MB_NUM_LEDS][3] = {{0}}; if (!g_set_leds) hal_leds_write(off); }
     else if (k == MB_SET_3D) g_set_3d = v ? 1 : 0;
     else if (k == MB_SET_THEME) g_set_theme = v;
@@ -346,7 +349,7 @@ static void game_task(void *arg)
         }
         if (!backlight_on) {            /* first frame has been queued: wait for it to finish, then light the panel */
             hal_display_wait_idle();
-            hal_ch32_backlight(backlight_percent());
+            hal_backlight(backlight_percent());
             backlight_on = true; g_backlight_ready = true;
         }
         if (g_settings_dirty_us && esp_timer_get_time() - g_settings_dirty_us > 1000000) {   /* settings settle for 1 s, then are saved */
@@ -364,7 +367,7 @@ void app_main(void)
     ESP_ERROR_CHECK(hal_storage_init());
     { int v, b, l, s3, th, fo; if (hal_settings_load(&v, &b, &l, &s3, &th, &fo)) { g_set_volume = v; g_set_brightness = b; g_set_leds = l; g_set_3d = s3; g_set_theme = th; g_set_font = fo; } }
     ESP_ERROR_CHECK(hal_i2c_init());
-    if (hal_ch32_init() != ESP_OK) ESP_LOGE(TAG, "I/O chip not answering: backlight and LCD reset will not work");
+    if (hal_panel_init() != ESP_OK) ESP_LOGE(TAG, "backlight and reset pins would not configure");
     hardware_report();
     ESP_ERROR_CHECK(hal_buttons_init());
     hal_touch_init();
