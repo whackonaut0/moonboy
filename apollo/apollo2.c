@@ -206,7 +206,6 @@ static int g_art_tileset = -1;
  * project, unopenable, with no error to say why. The project now records which files its sheets came
  * from, and keeps a copy of each beside itself so the project still opens if the original is moved or
  * the art was handed over without it. */
-int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
 
 static void art_dir_for(const char *proj, char *out, size_t n)
 {
@@ -215,35 +214,36 @@ static void art_dir_for(const char *proj, char *out, size_t n)
     snprintf(out, n, "%.*s-art", (int)(dot - proj), proj);
 }
 
-int g_art_loud;
+/* The copy kept beside the project is the author's own file, byte for byte. Re-encoding the pixels
+ * into a new PNG was the first attempt and it crashed inside the encoder on Windows - and a copy of
+ * the real file is the better thing to keep anyway: it is exactly what they drew, in whatever their
+ * paint program wrote, rather than our idea of it. */
 static int art_write_copy(int sh, const char *path)
 {
-    static const unsigned char GREY[6] = { 0, 0x00, 0x40, 0x80, 0xBF, 0xFF };
     sheet_t *s = &SHEET[sh];
-    if (!s->shade || s->w <= 0 || s->h <= 0) return 0;
-    if (g_art_loud) { printf("       copy: allocating %dx%d\n", s->w, s->h); fflush(stdout); }
-    unsigned char *rgba = calloc((size_t)s->w * s->h * 4, 1);
-    if (!rgba) return 0;
-    for (long k = 0; k < (long)s->w * s->h; k++) {
-        unsigned char v = s->shade[k];
-        if (!v) continue;                                 /* see-through stays see-through */
-        rgba[k * 4 + 0] = rgba[k * 4 + 1] = rgba[k * 4 + 2] = GREY[v > 5 ? 5 : v];
-        rgba[k * 4 + 3] = 255;
+    if (!s->path[0]) return 0;
+    FILE *in = fopen(s->path, "rb");
+    if (!in) return 0;
+    FILE *out = fopen(path, "wb");
+    if (!out) { fclose(in); return 0; }
+    char buf[8192];
+    size_t n, total = 0;
+    int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+        total += n;
     }
-    if (g_art_loud) { printf("       copy: pixels done, writing png\n"); fflush(stdout); }
-    int ok = stbi_write_png(path, s->w, s->h, 4, rgba, s->w * 4);
-    if (g_art_loud) { printf("       copy: png returned %d\n", ok); fflush(stdout); }
-    free(rgba);
-    return ok;
+    fclose(in);
+    if (fclose(out) != 0) ok = 0;
+    if (!ok || total == 0) { remove(path); return 0; }
+    return 1;
 }
-
 
 static void art_save(FILE *f, const char *proj)
 {
     char dir[600];
     art_dir_for(proj, dir, sizeof dir);
     int made = 0;
-    if (g_art_loud) { printf("     art_save: %d sheet(s), dir %s\n", NSHEET, dir); fflush(stdout); }
     fputs("\n[art]\n", f);
     fprintf(f, "tileset = %d\n", W.tileset);
     for (int i = 0; i < NSHEET; i++) {
@@ -251,9 +251,7 @@ static void art_save(FILE *f, const char *proj)
         if (!made) { MKDIR(dir); made = 1; }
         char copy[700];
         snprintf(copy, sizeof copy, "%s/%d.png", dir, i);
-        if (g_art_loud) { printf("     art_save: sheet %d %dx%d -> %s\n", i, SHEET[i].w, SHEET[i].h, copy); fflush(stdout); }
         int kept = art_write_copy(i, copy);
-        if (g_art_loud) { printf("     art_save: copy %s\n", kept ? "written" : "refused"); fflush(stdout); }
         /* cell size, palette, the file it came from, and the copy - in that order, one line a sheet */
         fprintf(f, "sheet %d = %d %d %s\n", i, SHEET[i].cell, SHEET[i].pal, SHEET[i].path);
         if (kept) fprintf(f, "copy %d = %s/%d.png\n", i, dir, i);
@@ -1209,12 +1207,10 @@ static int check_art_saved(const char *png)
     char proj[] = "art-saved-tmp.moon";
     char wp[] = "art-saved-tmp.moon.world";
     STEP("imported %dx%d, saving", w, h);
-    g_art_loud = 1;
     if (!save_all(proj) || !world_save(wp)) { puts("FAIL: could not save the project"); return 1; }
 
     /* everything forgotten, the way a fresh Apollo starts */
     sheets_init(); sound_init(); tables_init(); world_init();
-    g_art_loud = 0;
     STEP("saved, clearing");
     sheets_clear();
     STEP("cleared");
