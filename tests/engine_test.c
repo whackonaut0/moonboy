@@ -25,10 +25,39 @@ static int l_btn(lua_State *L)  { int b = (int)luaL_checkinteger(L, 1); lua_push
 static int l_btnp(lua_State *L) { int b = (int)luaL_checkinteger(L, 1);
                                   lua_pushboolean(L, ((g_held >> b) & 1) && !((g_last >> b) & 1)); return 1; }
 static int l_nop(lua_State *L)  { (void)L; return 0; }
+/* Every sprite the engine drew this frame, so a test can check that something was actually put on
+   the screen rather than only that the code ran without throwing. */
+static int g_spr_n;
+static int g_spr[64][4];        /* tile, x, y, palette */
+static int l_spr(lua_State *L)
+{
+    if (g_spr_n < 64) {
+        g_spr[g_spr_n][0] = (int)luaL_optinteger(L, 1, -1);
+        g_spr[g_spr_n][1] = (int)luaL_optinteger(L, 2, -1);
+        g_spr[g_spr_n][2] = (int)luaL_optinteger(L, 3, -1);
+        g_spr[g_spr_n][3] = (int)luaL_optinteger(L, 8, -1);
+    }
+    g_spr_n++;
+    return 0;
+}
 static int l_zero(lua_State *L) { lua_pushinteger(L, 0); return 1; }
 static int l_rnd(lua_State *L)  { double n = luaL_optnumber(L, 1, 1.0); lua_pushnumber(L, n * 0.5); return 1; }
-/* The cart loads its data with include("data.lua"); the test built that table itself, so hand it back. */
-static int l_include(lua_State *L) { (void)L; lua_getglobal(L, "D"); return 1; }
+/* The cart loads its data with include("data.lua") and each map with include("mapN", false). The
+   test builds D itself, so hand back D for the data file and the matching entry of D.maps for a
+   map file. */
+static int l_include(lua_State *L)
+{
+    const char *name = luaL_optstring(L, 1, "");
+    if (!strncmp(name, "map", 3) && name[3]) {
+        int n = atoi(name + 3);
+        lua_getglobal(L, "D");
+        lua_getfield(L, -1, "maps");
+        lua_rawgeti(L, -1, n + 1);
+        return 1;
+    }
+    lua_getglobal(L, "D");
+    return 1;
+}
 
 static void stub(lua_State *L, const char *name, lua_CFunction fn)
 {
@@ -139,7 +168,7 @@ static const char *CART =
 "            { name='Will you help', who1=0, line1='Will you go and look for him?',\n"
 "              ask=1, question='Well?', ans1='I will go', act1=2, ans2='Not a chance', act2=8 } },\n"
 "  frame = { 40,41,42,43,44,45,46,47,48 }, frame_pal = 0,\n"
-"  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, over={{},{}},\n"
+"  maps = { { w=20, h=20, g=string.rep('\\1', 400), gp=string.rep('\\0', 400), mid={}, detail='', over={'',''},\n"
 /* kf is what a cell does to whoever stands on it, one byte each: 1 is solid. A wall down column 10,
    because a room with no walls was exactly the bug this is here to catch. */
 "            kf = (function() local t = {} for i = 0, 399 do t[i+1] = (i % 20 == 10) and '\\1' or '\\0' end\n"
@@ -202,6 +231,16 @@ static void frames(lua_State *L, int n, uint32_t held)
             printf("stopping: nothing after this would mean anything\n");
             exit(1);
         }
+        /* Draw every frame too. The console does, and for a long time no test did: the whole
+           drawing path - the layers, the actors, the HUD, the boxes - ran for the first time only
+           when something else happened to call _draw. */
+        lua_getglobal(L, "_draw");
+        if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+            printf("  FAIL drawing threw on frame %d: %s\n", i, lua_tostring(L, -1));
+            lua_pop(L, 1);
+            printf("stopping: nothing after this would mean anything\n");
+            exit(1);
+        }
     }
 }
 
@@ -210,7 +249,7 @@ int main(void)
     lua_State *L = luaL_newstate();
     luaL_openlibs(L);
     stub(L, "btn", l_btn); stub(L, "btnp", l_btnp);
-    stub(L, "spr", l_nop); stub(L, "cls", l_nop); stub(L, "map", l_nop);
+    stub(L, "spr", l_spr); stub(L, "cls", l_nop); stub(L, "map", l_nop);
     stub(L, "mset", l_nop); stub(L, "mget", l_zero); stub(L, "sfx", l_nop);
     stub(L, "savedata", l_savedata); stub(L, "loaddata", l_loaddata);
     stub(L, "textw", l_textw); stub(L, "fontline", l_fontline);
@@ -218,7 +257,29 @@ int main(void)
     stub(L, "camera", l_nop); stub(L, "text", l_nop); stub(L, "rnd", l_rnd);
     stub(L, "include", l_include);   /* the cart pulls in data.lua; the test supplies D itself */
     stub(L, "setfps", l_nop); stub(L, "pal", l_nop); stub(L, "palt", l_nop);
-    stub(L, "depth", l_nop); stub(L, "clip", l_nop); stub(L, "line", l_nop);
+    /* Everything else the console provides, taken from the table in core/mb_lua.c so this list
+       cannot drift from it. The engine called palette() on the first line of _draw and nothing
+       stubbed it, so the strict-globals guard threw there and no test had ever drawn a frame. */
+    {
+        static const char *const CONSOLE[] = {
+            "count", "info", "icon", "launch", "get", "set",
+            "battery", "version", "palette_name", "tint", "cls", "color",
+            "pset", "pget", "ppal", "line", "rect", "rectfill",
+            "circ", "circfill", "text", "font", "font_name", "sprrow",
+            "map", "mpal", "mset", "sget", "sset", "fget",
+            "fset", "camera", "clip", "palette", "depth", "stereo",
+            "touch", "touchp", "touchr", "silence", "inote", "instrument_name",
+            "instrument_keys", "sfx", "music", "music_playing", "sfx_playing", "led",
+            "ledall", "time", "frames", "setfps", "irnd", "srand",
+            "mem",
+        };
+        for (size_t i = 0; i < sizeof CONSOLE / sizeof *CONSOLE; i++) {
+            lua_getglobal(L, CONSOLE[i]);
+            int have = !lua_isnil(L, -1);
+            lua_pop(L, 1);
+            if (!have) stub(L, CONSOLE[i], l_zero);   /* returns 0, which reads as false or as a number */
+        }
+    }
     lua_pushinteger(L, 320); lua_setglobal(L, "SCREEN_W");
     lua_pushinteger(L, 240); lua_setglobal(L, "SCREEN_H");
     lua_pushinteger(L, 0); lua_setglobal(L, "UP");
@@ -319,12 +380,7 @@ int main(void)
         "\nfunction probe_kind(i)   return actors[i] and actors[i].w.k or -1 end"
         "\nfunction probe_speed()   return st_mul(player, 'speed_pct') end"
         "\nfunction probe_infront() local w = npc_in_front() return w and 1 or 0 end"
-        "\nfunction probe_why() local a = actors[1] if not a then return 'no actor' end"
-        "\n  local r = arec(a)"
-        "\n  return string.format('k=%d id=%d rec=%s mood=%s role=%s dx=%g face=%d hidden=%s',"
-        "\n    a.w.k, a.w.id, tostring(r ~= nil), tostring(r and r.mood), tostring(r and r.role),"
-        "\n    a.x - player.x, player.face, tostring(a.hidden)) .. string.format("
-        "\n      ' ax=%g ay=%g px=%g py=%g kx=%g', a.x, a.y, player.x, player.y, player.kx or 0) end"
+
         "\nfunction probe_reset()"
         "\n  probe_clear(); probe_noactors(); probe_revive()"
         "\n  while #fx > 0 do table.remove(fx) end"
@@ -333,6 +389,8 @@ int main(void)
         "\n  say, ask, talk_q, shop, U.riding = nil, nil, {}, nil, nil"
         "\n  U.craft_open, U.log_open = false, false"
         "\n  for k in pairs(U.plants) do U.plants[k] = nil end end"
+        "\nfunction probe_deco(s) cur().detail = s over = '' end"
+
         "\nfunction probe_closesay() say, ask, talk_q = nil, nil, {} end"
         "\nfunction probe_setslot(n) player.slot = n end"
         "\nfunction probe_ally(i) return (actors[i] and actors[i].ally) and 1 or 0 end"
@@ -1048,6 +1106,36 @@ int main(void)
     g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
     frames(L, 40, 1u << 3);
     CHECK(num(L, "probe_px()") < 10, "the truck drove through a wall to column %g", num(L, "probe_px()"));
+
+    /* ---- the decoration layers ----------------------------------------------------------- */
+    /* These used to be flat Lua arrays of x, y, tile, palette - four boxed numbers, about sixty-four
+       bytes of the console's heap, for four bytes of information. They are packed bytes now, so this
+       checks that what is drawn is what was packed: the right tile, in the right place, in the right
+       palette. It also checks that a 16-pixel decoration draws whole; only its top left corner used
+       to reach the cart. */
+    luaL_dostring(L, "probe_reset(); probe_tp(2, 2)");
+    luaL_dostring(L, "probe_deco('\\3\\4\\77\\2' .. '\\5\\4\\78\\0')");
+    frames(L, 2, 0);                                         /* let the camera catch up */
+    g_spr_n = 0;
+    lua_getglobal(L, "_draw");
+    if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+        printf("  FAIL drawing threw: %s\n", lua_tostring(L, -1)); fail++; lua_pop(L, 1);
+    }
+    {
+        int found = 0, right = 0;
+        for (int i = 0; i < g_spr_n && i < 64; i++) {
+            if (g_spr[i][0] == 77) { found++; if (g_spr[i][1] == 24 && g_spr[i][2] == 32 && g_spr[i][3] == 2) right++; }
+            if (g_spr[i][0] == 78) { found++; if (g_spr[i][1] == 40 && g_spr[i][2] == 32 && g_spr[i][3] == 0) right++; }
+        }
+        CHECK(found == 2, "two packed decorations drew %d sprites", found);
+        CHECK(right == 2, "%d of them landed in the right place with the right palette", right);
+    }
+    /* and an empty layer must draw nothing rather than throwing */
+    luaL_dostring(L, "probe_deco('')");
+    frames(L, 1, 0);
+    g_spr_n = 0;
+    lua_getglobal(L, "_draw");
+    CHECK(lua_pcall(L, 0, 0, 0) == LUA_OK, "an empty decoration layer threw");
 
     lua_close(L);
     printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights, and you can carry things\n", fail);

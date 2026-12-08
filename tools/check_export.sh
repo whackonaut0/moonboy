@@ -131,7 +131,8 @@ if [ -n "$EMU" ]; then
   out=$("$EMU" "$T/cart.mbc" --headless --frames 300 2>&1 || true)
   out=$(printf '%s' "$out" | tr -d '\015')
   echo "$out" | grep -q "state=running" || { echo "FAIL: the exported cart did not run: $out" >&2; exit 1; }
-  n=$(grep -o "who={[^}]" "$T/cart/data.lua" | wc -l)
+  # the actors live in the map files now, one map to a file, not in data.lua
+  n=$(cat "$T/cart"/map*.lua 2>/dev/null | grep -o "who={[^}]" | wc -l)
   [ "$n" -ge 1 ] || { echo "FAIL: nothing was placed, so the actor path was never exercised" >&2; exit 1; }
   echo "ok   the .mbc Apollo packed plays, with actors on the map"
 fi

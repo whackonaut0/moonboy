@@ -26,7 +26,7 @@ local player = { x = 0, y = 0, dx = 0, dy = 1, face = 2, moving = false,
 local meters, vars, fired = {}, {}, {}
 local on_kill                      -- filled in with the quest bookkeeping, which is defined later
 local fired_ever = {}              -- the "once ever" triggers, which a new map does not forget
-local over = {}            -- the layers drawn above the player, flattened
+local over = ""            -- the layers drawn above the player, packed four bytes a decoration
 local say                                -- the dialogue box, while one is open
 local fx = {}                            -- effects playing right now
 local acts_q = {}                        -- actions still to run
@@ -95,7 +95,17 @@ local function each_sparse(list, fn)
   for i = 1, #list, 4 do fn(list[i], list[i + 1], list[i + 2], list[i + 3]) end
 end
 
-local function cur() return D.maps[map_i] end
+-- The map we are standing on. Maps are loaded one at a time: D.maps holds only each map's size and
+-- name, and the map itself comes out of its own file when you walk into it. Holding every map at
+-- once is what filled the heap - a 32 x 32 map is about 12 KB of ground, palette and flags - and it
+-- is what cartridges always did: you only ever bank in the room you are in.
+local curmap
+local function cur() return curmap end
+
+local function map_load(i)
+  curmap = include("map" .. (i - 1), false)   -- false: do not remember it, so the last one is freed
+  return curmap
+end
 
 local function kind_at(tx, ty)
   local m = cur()
@@ -1359,13 +1369,10 @@ local function draw_fx(above)
 end
 
 function load_map()
-  local m = cur()
+  local m = map_load(map_i)
+  if not m then return end
   load_ground(m)
-  over = {}
-  for li = 1, 2 do
-    local l = m.over[li]
-    if l then for i = 1, #l do over[#over + 1] = l[i] end end
-  end
+  over = (m.over[1] or "") .. (m.over[2] or "")
   spawn_actors(m)
   fired = {}
 end
@@ -2638,12 +2645,16 @@ function _update()
   camera(cam.x // 1, cam.y // 1)
 end
 
-local function draw_sparse(list)
+-- The decoration layers: four bytes a decoration - x, y, tile, palette - rather than four boxed
+-- numbers in an array, which cost about sixteen times as much of the console's heap.
+local function draw_sparse(s)
+  if not s or #s == 0 then return end
   local x0, y0, x1, y1 = cam.x - 8, cam.y - 8, cam.x + SW + 8, cam.y + SH + 8
-  for i = 1, #list, 4 do
-    local px, py = list[i] * TILE, list[i + 1] * TILE
+  for i = 1, #s - 3, 4 do
+    local bx, by, t, p = string.byte(s, i, i + 3)
+    local px, py = bx * TILE, by * TILE
     if px >= x0 and px <= x1 and py >= y0 and py <= y1 then
-      spr(list[i + 2], px, py, 1, 1, false, false, list[i + 3])
+      spr(t, px, py, 1, 1, false, false, p)
     end
   end
 end
@@ -2674,7 +2685,7 @@ function _draw()
   palette(D.ui_pal)
   cls(1)
   map(0, 0, 0, 0, cur().w, cur().h)
-  draw_sparse(cur().detail or {})
+  draw_sparse(cur().detail)
 
   draw_plants()
   draw_drops()

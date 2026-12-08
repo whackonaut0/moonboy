@@ -114,6 +114,45 @@ static void lua_str_bytes(FILE *f, const unsigned char *b, int n)
 
 static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cell : 16; }
 
+/* Layers lo..hi of one map, packed as four bytes a decoration. Written as a Lua string so the
+   console holds four bytes a decoration rather than four boxed numbers. */
+static void write_deco(pack_t *P, FILE *f, const map_t *m, int lo, int hi, int ts, int sub)
+{
+    unsigned char *buf = NULL;
+    size_t n = 0, cap = 0;
+    for (int l = lo; l <= hi; l++)
+        for (int y = 0; y < m->h; y++)
+            for (int x = 0; x < m->w; x++) {
+                unsigned short v = m->cell[l][(size_t)y * m->w + x];
+                if (!v) continue;
+                int tile = v - 1, cols = world_has_sheet() ? SHEET[W.tileset].cols : 1;
+                int pal = m->pal[l][(size_t)y * m->w + x];
+                /* Every 8 x 8 block of the editor's cell, each interned on its own. A 16-pixel
+                   decoration is four of the console's tiles; only its top left corner used to be
+                   written, so three quarters of every large decoration was missing from the cart. */
+                for (int by = 0; by < sub; by++)
+                    for (int bx = 0; bx < sub; bx++) {
+                        unsigned char blk[64];
+                        read_block(W.tileset, (tile % cols) * ts + bx * 8,
+                                              (tile / cols) * ts + by * 8, blk);
+                        int slot = intern(P, blk);
+                        if (slot <= 0) continue;              /* an empty corner draws nothing */
+                        if (n + 4 > cap) {
+                            cap = cap ? cap * 2 : 256;
+                            unsigned char *g = realloc(buf, cap);
+                            if (!g) { free(buf); return; }
+                            buf = g;
+                        }
+                        buf[n++] = (unsigned char)(x * sub + bx);
+                        buf[n++] = (unsigned char)(y * sub + by);
+                        buf[n++] = (unsigned char)slot;
+                        buf[n++] = (unsigned char)pal;
+                    }
+            }
+    lua_str_bytes(f, buf ? buf : (const unsigned char *)"", (int)n);
+    free(buf);
+}
+
 /* An editor cell of 16 pixels is FOUR of the console's 8 x 8 map cells, so a map is expanded on the way
  * out. That is also why a 16-pixel map can only be 32 x 32: the console's map is 512 pixels square. */
 /* A run of animation frames, interned in a row so the engine can walk them by adding to the first.
@@ -279,7 +318,7 @@ static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
     fputs("}\n", f);
 }
 
-static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
+static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[], gameplay_t *g)
 {
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
@@ -297,9 +336,15 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
        floor are one tile in the cart - so a flag hung on a tile number would belong to both. 257
        empty pairs also cost 26 KB of the console's heap, which is a lot to pay for nothing. */
 
+    /* One map per file, and data.lua carries only what the game can know without loading one.
+       Every map used to live in data.lua, so the console held all of them at once: a 32 x 32 map is
+       about 12 KB of ground, palette and flags, and a cart with eight of them had nothing left for
+       the game. The console loads a map with include("mapN", false) - the false means do not
+       remember it - so the one you walked out of is collected. */
     fputs("D.maps = {\n", f);
     for (int mi = 0; mi < W.nmaps; mi++) {
         map_t *m = &W.map[mi];
+        FILE *mf = NULL;
         int cw = m->w * sub, ch = m->h * sub;
         if (cw > CONSOLE_MAP || ch > CONSOLE_MAP) {
             sayf(P, "Map \"%s\" is %d x %d tiles of %dpx = %d x %d pixels. The console's map is "
@@ -309,10 +354,28 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             P->fail = 1;
             continue;
         }
+        {
+            char mp[1100];
+            snprintf(mp, sizeof mp, "%s/map%d.lua", dir, mi);
+            mf = fopen(mp, "wb");
+            if (!mf) { sayf(P, "Could not write map%d.lua\n", mi); P->fail = 1; continue; }
+        }
+        fputs("-- One map, written by Apollo. Loaded on its own so the console holds one at a time.\n",
+              mf);
+        fputs("return {\n", mf);
+        /* and in data.lua, the little the game needs before it has loaded this map */
+        fprintf(f, "   {w=%d,h=%d,name=\"", cw, ch);
+        for (const char *c = m->name; *c; c++) {
+            if (*c == '"' || *c == '\\') fputc('\\', f);
+            if (*c == '\n' || *c == '\r') continue;
+            fputc(*c, f);
+        }
+        fputs("\"},\n", f);
+
         unsigned char *gt = calloc((size_t)cw * ch, 1), *gp = calloc((size_t)cw * ch, 1);
         unsigned char *kf = calloc((size_t)cw * ch, 1);
         short *kv = calloc((size_t)cw * ch, sizeof *kv);
-        if (!gt || !gp || !kf || !kv) { free(gt); free(gp); free(kf); free(kv); fclose(f); return 0; }
+        if (!gt || !gp || !kf || !kv) { free(gt); free(gp); free(kf); free(kv); fclose(mf); fclose(f); return 0; }
 
         /* Every layer the player walks through can carry a flag, not just the ground: a wall painted
            on the middle layer is still a wall. Solid wins over everything; otherwise the highest
@@ -352,53 +415,36 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
                     }
             }
 
-        fprintf(f, " { name=%s, w=%d, h=%d,\n   g=", "\"\"", cw, ch);
-        lua_str_bytes(f, gt, cw * ch);
-        fputs(",\n   gp=", f);
-        lua_str_bytes(f, gp, cw * ch);
-        fputs(",\n   kf=", f);
-        lua_str_bytes(f, kf, cw * ch);
+        fprintf(mf, " w=%d, h=%d,\n   g=", cw, ch);
+        lua_str_bytes(mf, gt, cw * ch);
+        fputs(",\n   gp=", mf);
+        lua_str_bytes(mf, gp, cw * ch);
+        fputs(",\n   kf=", mf);
+        lua_str_bytes(mf, kf, cw * ch);
         /* A value - damage a second, a door's target - is rare, so it goes in sparsely by cell. */
-        fputs(",\n   kv={", f);
+        fputs(",\n   kv={", mf);
         for (size_t o = 0; o < (size_t)cw * ch; o++)
-            if (kv[o]) fprintf(f, "[%zu]=%d,", o, kv[o]);
-        fputc('}', f);
-        fputs(",\n   detail={", f);
-        /* the three layers below the player that are not the ground, flattened to x,y,tile,pal */
-        for (int l = 1; l <= 2; l++)
-            for (int y = 0; y < m->h; y++)
-                for (int x = 0; x < m->w; x++) {
-                    unsigned short v = m->cell[l][(size_t)y * m->w + x];
-                    if (!v) continue;
-                    int tile = v - 1, cols = world_has_sheet() ? SHEET[W.tileset].cols : 1;
-                    unsigned char blk[64];
-                    read_block(W.tileset, (tile % cols) * ts, (tile / cols) * ts, blk);
-                    int slot = intern(P, blk);
-                    fprintf(f, "%d,%d,%d,%d,", x * sub, y * sub, slot,
-                            m->pal[l][(size_t)y * m->w + x]);
-                }
-        fputs("},\n   over={{", f);
+            if (kv[o]) fprintf(mf, "[%zu]=%d,", o, kv[o]);
+        fputc('}', mf);
+        /* The decoration layers, four bytes a decoration: x, y, tile, palette. These used to go out
+           as flat Lua arrays, where four numbers cost about sixty-four bytes of the console's heap
+           instead of four, which made a decorated map the most expensive thing a cart could carry.
+           Every one of the four fits a byte: the console's map is 512 pixels square, so a cell
+           number is under 64; the sheet holds 256 tiles; a palette is one of sixteen. */
+        fputs(",\n   detail=", mf);
+        write_deco(P, mf, m, 1, 2, ts, sub);
+        fputs(",\n   over={", mf);
         for (int l = 3; l < NLAYER; l++) {
-            for (int y = 0; y < m->h; y++)
-                for (int x = 0; x < m->w; x++) {
-                    unsigned short v = m->cell[l][(size_t)y * m->w + x];
-                    if (!v) continue;
-                    int tile = v - 1, cols = world_has_sheet() ? SHEET[W.tileset].cols : 1;
-                    unsigned char blk[64];
-                    read_block(W.tileset, (tile % cols) * ts, (tile / cols) * ts, blk);
-                    int slot = intern(P, blk);
-                    fprintf(f, "%d,%d,%d,%d,", x * sub, y * sub, slot,
-                            m->pal[l][(size_t)y * m->w + x]);
-                }
-            fputs(l == NLAYER - 1 ? "}" : "},{", f);
+            write_deco(P, mf, m, l, l, ts, sub);
+            fputs(l == NLAYER - 1 ? "}" : ",", mf);
         }
-        fputs("},\n", f);
+        fputs(",\n", mf);
 
         /* Who stands on this map. The record says what it is; this says where it is and how this one
          * behaves, so one enemy record can be a sleeper in a doorway and a patroller on a rooftop.
          * Its sprite is interned like any other art, so a placed actor costs no extra budget beyond
          * the frames it uses. */
-        fputs("   who={", f);
+        fputs("   who={", mf);
         for (int ai = 0; ai < m->nact; ai++) {
             const actor_t *a = &m->act[ai];
             static const char *const KINDKEY[ACT_KINDS] = { "enemy", "npc", "mount" };
@@ -407,13 +453,14 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             void *rec = tbl_at(t, a->id);
             int spr = tbl_field_int(t->s, rec, "sprite", SPR_NONE);
             int pal = a->pal >= 0 ? a->pal : tbl_field_int(t->s, rec, "pal", 0);
-            fprintf(f, "{k=%d,id=%d,x=%d,y=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s,",
+            fprintf(mf, "{k=%d,id=%d,x=%d,y=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s,",
                     a->kind, a->id, a->x * sub, a->y * sub, pal, a->facing, a->behave, a->range,
                     a->tag[0] ? "\"" : "", a->tag[0] ? a->tag : "nil", a->tag[0] ? "\"" : "");
-            write_sprite(P, f, NULL, "spr", spr, 1);
-            fputs("},", f);
+            write_sprite(P, mf, NULL, "spr", spr, 1);
+            fputs("},", mf);
         }
-        fputs("},\n   },\n", f);
+        fputs("},\n}\n", mf);
+        fclose(mf);
         free(gt); free(gp); free(kf); free(kv);
     }
     fputs("}\n", f);
@@ -539,7 +586,7 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
     MKDIR(dir);
 
     snprintf(path, sizeof path, "%s/data.lua", dir);
-    if (!write_data(&P, path, T, g)) { snprintf(report, (size_t)rcap, "Could not write into %s", dir); return 0; }
+    if (!write_data(&P, dir, path, T, g)) { snprintf(report, (size_t)rcap, "Could not write into %s", dir); return 0; }
 
     if (P.n > CONSOLE_TILES) {
         sayf(&P, "This game needs %d different 8x8 tiles. A cart holds %d, shared between scenery and "

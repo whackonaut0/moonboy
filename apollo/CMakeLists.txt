@@ -15,6 +15,21 @@ add_library(microui STATIC ${CMAKE_SOURCE_DIR}/third_party/microui/microui.c)
 target_include_directories(microui PUBLIC ${CMAKE_SOURCE_DIR}/third_party/microui
   ${CMAKE_SOURCE_DIR}/host)
 
+# engine2_data.c is engine2.lua turned into a C array. It is checked in so a build needs no Python,
+# but it went stale once and cost an afternoon: the tests embed the same array, so they passed while
+# every cart Apollo exported carried the previous engine. If Python is here, regenerate it whenever
+# engine2.lua is newer, and fail the build if that cannot be done.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_custom_command(
+    OUTPUT  ${CMAKE_SOURCE_DIR}/apollo/engine2_data.c
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_engine2.py
+    DEPENDS ${CMAKE_SOURCE_DIR}/apollo/engine2.lua ${CMAKE_SOURCE_DIR}/tools/gen_engine2.py
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    COMMENT "engine2.lua -> engine2_data.c"
+    VERBATIM)
+endif()
+
 add_library(apollo_ui STATIC ui.c schema.c sfxshape.c gamedata.c sheets.c world.c mapedit.c brand.c icon_data.c undo.c sound.c theme.c icon_tabs.c export.c engine2_data.c stbwrite.c)
 target_include_directories(apollo_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/host ${CMAKE_SOURCE_DIR}/third_party/stb)

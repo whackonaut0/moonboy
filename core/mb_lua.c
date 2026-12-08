@@ -514,15 +514,22 @@ static int f_include(lua_State *L)
 {
     mb_t *mb = getmb(L);
     const char *name = luaL_checkstring(L, 1);
+    /* include(name) remembers what the file returned, which is what you want for a file read once.
+       include(name, false) does not, so a cart can load one map at a time and let the last one go.
+       Holding every map at once is what fills the heap: a 32 x 32 map is about 12 KB of ground,
+       and a cart with eight of them had no room left for the game. */
+    int keep = lua_isnoneornil(L, 2) ? 1 : lua_toboolean(L, 2);
     char fname[40];
     size_t nl = strlen(name);
     if (nl > 31 || strchr(name, '/') || strchr(name, '\\')) return luaL_error(L, "include: bad file name '%s'", name);
     if (nl > 4 && strcmp(name + nl - 4, ".lua") == 0) snprintf(fname, sizeof fname, "%s", name);
     else snprintf(fname, sizeof fname, "%s.lua", name);
     lua_getfield(L, LUA_REGISTRYINDEX, "mb_included");
-    lua_getfield(L, -1, fname);
-    if (!lua_isnil(L, -1)) return 1;                       /* cached */
-    lua_pop(L, 1);
+    if (keep) {
+        lua_getfield(L, -1, fname);
+        if (!lua_isnil(L, -1)) return 1;                   /* read once already */
+        lua_pop(L, 1);
+    }
     const mb_file_t *f = mb_cart_find(mb, fname);
     if (!f) return luaL_error(L, "include: no file '%s' in the cart", fname);
     char chunk[48]; snprintf(chunk, sizeof chunk, "=%s", fname);
@@ -534,8 +541,10 @@ static int f_include(lua_State *L)
        and leaving it for the collector to notice later is how the high-water mark gets near the roof. */
     lua_call(L, 0, 1);
     if (lua_isnil(L, -1)) { lua_pop(L, 1); lua_pushboolean(L, 1); }
-    lua_pushvalue(L, -1);
-    lua_setfield(L, -3, fname);                              /* mb_included[fname] = result */
+    if (keep) {
+        lua_pushvalue(L, -1);
+        lua_setfield(L, -3, fname);                          /* mb_included[fname] = result */
+    }
     return 1;
 }
 

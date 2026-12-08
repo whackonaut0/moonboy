@@ -65,7 +65,10 @@
 #define MB_FPS_DEFAULT      60
 
 /* ---- cart / save ---------------------------------------------------- */
-#define MB_CART_MAX_FILES   64
+/* Six files make a cart, plus one per map: maps are loaded one at a time so the console holds one
+   map's ground rather than every map's at once, and Apollo allows 64 maps. A file entry is a name,
+   a pointer and a length - 40 bytes - so this ceiling costs under 4 KB of the device's memory. */
+#define MB_CART_MAX_FILES   80
 #define MB_CART_MAX_BYTES   (512 * 1024)
 #define MB_SAVE_MAX_BYTES   4096
 
