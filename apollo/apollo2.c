@@ -1183,8 +1183,11 @@ static int covers_check(const ui_schema *sc, void *rec, const char *lua, const c
 /* Import a sheet, save, throw everything away, open it again, and check the art came back. Without
  * this, a project could be saved and reopened as a map full of tile numbers with no sheet behind them,
  * and nothing in the build would have noticed. */
+#define STEP(...) do { printf("     "); printf(__VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
+
 static int check_art_saved(const char *png)
 {
+    STEP("start, art is %s", png);
     sheets_init(); sound_init(); tables_init(); world_init();
     int sh = sheet_import(png, NULL);
     if (sh < 0) { printf("FAIL: could not import %s\n", png); return 1; }
@@ -1197,14 +1200,19 @@ static int check_art_saved(const char *png)
 
     char proj[] = "art-saved-tmp.moon";
     char wp[] = "art-saved-tmp.moon.world";
+    STEP("imported %dx%d, saving", w, h);
     if (!save_all(proj) || !world_save(wp)) { puts("FAIL: could not save the project"); return 1; }
 
     /* everything forgotten, the way a fresh Apollo starts */
     sheets_init(); sound_init(); tables_init(); world_init();
+    STEP("saved, clearing");
     sheets_clear();
+    STEP("cleared");
     if (NSHEET != 0) { printf("FAIL: %d sheet(s) survived the reset, so this proves nothing\n", NSHEET); return 1; }
     if (!load_all(proj)) { puts("FAIL: cannot reopen the project"); return 1; }
+    STEP("reopened, %d sheet(s)", NSHEET);
     world_load(wp);
+    STEP("world back");
 
     int bad = 0;
     if (NSHEET < 1) { puts("FAIL: the art did not come back with the project"); return 1; }
@@ -1227,10 +1235,17 @@ static int check_art_saved(const char *png)
     sheets_init(); sound_init(); tables_init(); world_init();
     char moved[700];
     snprintf(moved, sizeof moved, "%s.moved", png);
-    rename(png, moved);
-    int ok2 = load_all(proj) && NSHEET >= 1 && SHEET[0].shade != NULL;
-    rename(moved, png);
-    if (!ok2) { puts("FAIL: with the original art moved away, the copy beside the project did not load"); bad = 1; }
+    STEP("checked the pixels; hiding the original");
+    if (rename(png, moved) != 0) {
+        /* Windows will not rename over an existing file, and a leftover from a previous run is
+           enough to stop it. Nothing is proved either way, so say so rather than fail. */
+        STEP("could not move it aside, skipping the missing-original check");
+    } else {
+        int ok2 = load_all(proj) && NSHEET >= 1 && SHEET[0].shade != NULL;
+        rename(moved, png);
+        if (!ok2) { puts("FAIL: with the original art moved away, the copy beside the project did not load"); bad = 1; }
+        STEP("opened it again without the original");
+    }
 
     remove(proj); remove(wp);
     char art[600];
