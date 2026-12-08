@@ -32,8 +32,13 @@ local msg, msg_t = nil, 0                -- a short note from the game itself: S
 local fx = {}                            -- effects playing right now
 local acts_q, acts_wait = {}, 0          -- actions still to run, and the frames to wait before the next
 local shake_t, shake_amp = 0, 0
+local light_t, light_amt = 0, 0           -- an effect lighting the area up for a moment
+local waiting = {}                       -- triggers counting down their "Wait first"
+local wipe_mode, wipe_t = 0, 0           -- the change between maps, while it is happening
 local cam_at, cam_hold = nil, 0          -- somewhere the camera has been told to look, and for how long
 local quests, kills = {}, {}             -- what has been taken on, and what has been killed since
+local quest_t = {}                       -- the clock on a quest that has a time limit
+local standing = {}                      -- how each faction feels about the player
 local game_over = false
 local shop                               -- the trader whose shop is open, if any
 local resume_save                        -- filled in with the loader, which is defined much further down
@@ -102,6 +107,27 @@ local function flag_value(tx, ty)
   local m = cur()
   if not m.kv or tx < 0 or ty < 0 or tx >= m.w or ty >= m.h then return 0 end
   return m.kv[ty * m.w + tx] or 0
+end
+
+local actors = {}
+local drops  = {}       -- what dead things left behind, waiting to be picked up
+local inv    = {}       -- what the player is carrying: { item = which record, n = how many }
+local picked            -- the last thing picked up, so the HUD can name it for a moment
+
+-- How a faction feels about the player. Standing starts where the record says and moves when a
+-- quest pleases them; hostile factions attack on sight whatever their own Notice setting says.
+local function fac_mood(id)
+  local f = D.factions and D.factions[id + 1]
+  if not f then return 2 end                    -- Neutral when there is no faction at all
+  return (f.mood or 2) + ((standing[id] or 0) // 25)
+end
+
+-- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
+-- them in three tables and the cart carries all three.
+local KIND_TABLE = { [0] = "enemies", [1] = "npcs", [2] = "mounts" }
+local function arec(a)
+  local t = D[KIND_TABLE[a.w.k] or "enemies"]
+  return t and t[a.w.id + 1]
 end
 
 -- ---- statuses and effects -----------------------------------------------------------------------------
@@ -197,6 +223,7 @@ function fx_spawn(id, x, y)
   fx[#fx + 1] = { id = id, x = x, y = y, t = 0, hit = false }
   if r.sound then sfx(r.sound) end
   if (r.shake or 0) > 0 then shake_amp, shake_t = r.shake, 20 end
+  if (r.light or 0) > 0 then light_t, light_amt = 20, r.light end
 end
 
 -- ---- meters ------------------------------------------------------------------------------------------
@@ -311,8 +338,48 @@ local function meters_tick()
   end
 end
 
+-- A variable can be a flag, a number or a timer that counts down, and can be told to survive a save.
+-- All three were in the editor and every variable was a plain number that forgot itself.
+local function vars_tick()
+  for i, v in ipairs(D.vars or {}) do
+    if (v.kind or 0) == 2 then
+      local n = vars[i] or 0
+      if n > 0 and frame_t % 60 == 0 then vars[i] = n - 1 end
+    end
+  end
+end
+
+local function var_set(i, n)
+  local v = D.vars and D.vars[i]
+  if v then
+    if (v.kind or 0) == 1 then n = (n ~= 0) and 1 or 0     -- a flag is 0 or 1
+    else
+      local lo, hi = v.minimum or 0, v.maximum or 0
+      if hi > lo then
+        if n < lo then n = lo end
+        if n > hi then n = hi end
+      end
+    end
+  end
+  vars[i] = n
+end
+
 -- ---- the player --------------------------------------------------------------------------------------
+local function corpse_blocking(px, py)
+  for i = 1, #actors do
+    local a = actors[i]
+    if a.dead and not a.gone then
+      local e = arec(a)
+      if e and (e.corpse_blocks or 0) ~= 0 then
+        if px >= a.x and px < a.x + TILE and py >= a.y and py < a.y + TILE then return true end
+      end
+    end
+  end
+  return false
+end
+
 local function solid_px(px, py)
+  if corpse_blocking(px, py) then return true end
   local k = kind_at(px // TILE, py // TILE)
   return k == T_SOLID or k == T_DEEP
 end
@@ -324,7 +391,7 @@ end
 
 -- Defined further down with the rest of the combat, but used here: Lua only sees locals declared
 -- above the line that mentions them.
-local player_attack, inv_use, hurt_player, hit_actor     -- filled in further down; the player presses A and X long before
+local player_attack, inv_use, hurt_player, hit_actor, hurt_player_near, split_actor     -- filled in further down; the player presses A and X long before
                                  -- the code that answers them appears in this file
 
 local function update_player()
@@ -405,18 +472,6 @@ end
 -- one behaves. So one enemy record can be a sleeper in a doorway and a patroller on a rooftop without
 -- being two records. Each placed actor is a small table of its own: there are tens of them, not
 -- sixteen thousand, so unlike map cells they can afford to be tables.
-local actors = {}
-local drops  = {}       -- what dead things left behind, waiting to be picked up
-local inv    = {}       -- what the player is carrying: { item = which record, n = how many }
-local picked            -- the last thing picked up, so the HUD can name it for a moment
-
--- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
--- them in three tables and the cart carries all three.
-local KIND_TABLE = { [0] = "enemies", [1] = "npcs", [2] = "mounts" }
-local function arec(a)
-  local t = D[KIND_TABLE[a.w.k] or "enemies"]
-  return t and t[a.w.id + 1]
-end
 
 local function spawn_actors(m)
   actors = {}
@@ -733,6 +788,32 @@ function hurt_player(dmg, fromx, fromy)
   end
 end
 
+-- Death styles. "Explode" and "Split into two" have been offered since the first version of the
+-- editor and both behaved as "vanish".
+function hurt_player_near(x, y, dmg, tiles)
+  local dx, dy = player.x - x, player.y - y
+  local r = tiles * TILE
+  if dx * dx + dy * dy <= r * r then hurt_player(dmg, x, y) end
+end
+
+function split_actor(a)
+  local e = arec(a)
+  if not e then return end
+  for k = 0, 1 do
+    local b = {
+      w = a.w,
+      x = a.x + (k == 0 and -6 or 6), y = a.y,
+      hx = a.hx, hy = a.hy,
+      face = a.face, frame = 0, t = 0, dir = 1, awake = true,
+      kx = 0, ky = 0, hurt_t = 0, swing = 0, cool = 0,
+      dead = false, death_t = 0, gone = false,
+      split = (a.split or 0) + 1,
+      hp = math.max(1, (e.hp or 2) // 2),
+    }
+    actors[#actors + 1] = b
+  end
+end
+
 function hit_actor(a, dmg, ux, uy, kb)
   local e = arec(a)
   if not e or a.dead then return end
@@ -742,9 +823,19 @@ function hit_actor(a, dmg, ux, uy, kb)
   a.hurt_t = 12
   a.awake = true                             -- being hit wakes anything, whatever it was told to do
   if kb > 0 then a.kx, a.ky = ux * kb, uy * kb end
+  -- A headshot kills outright when the blow came from behind or above: the field has been in the
+  -- editor from the start and nothing ever read it.
+  if (e.headshot or 0) ~= 0 and not a.awake and a.hp > 0 then a.hp = 0 end
   if a.hp <= 0 then
     a.dead, a.death_t = true, 0
     player.xp = (player.xp or 0) + (e.xp or 0)
+    -- what it does on the way out
+    local dmode = e.death or 0
+    if dmode == 3 then                           -- explode
+      hurt_player_near(a.x, a.y, (e.damage or 1) * 2, 2)
+    elseif dmode == 2 then                       -- split into two
+      if (a.split or 0) < 1 then split_actor(a) end
+    end
     if on_kill then on_kill(a) end
     if e.drop and rnd(100) < (e.drop_pct or 0) then
       drops[#drops + 1] = { item = e.drop, x = a.x, y = a.y, t = 0 }
@@ -912,6 +1003,17 @@ local function update_actors()
       end
 
       -- hitting you, if it is the sort of thing that does
+      -- a thing that shouts wakes its neighbours
+      if e and (e.calls or 0) ~= 0 and a.awake and not a.called then
+        a.called = true
+        for j = 1, #actors do
+          local b = actors[j]
+          if b ~= a and not b.dead and not b.gone and b.w.k == 0 then
+            local dx, dy = b.x - a.x, b.y - a.y
+            if dx * dx + dy * dy < (e.calls * TILE) * (e.calls * TILE) then b.awake = true end
+          end
+        end
+      end
       if e and (e.damage or 0) > 0 and a.awake and not player.dead then
         a.cool = a.cool - 1
         local dx, dy = player.x - a.x, player.y - a.y
@@ -931,6 +1033,8 @@ local function update_actors()
                        st_mul(a, "damage_pct"))
           elseif d <= (e.reach or 1) * TILE then
             hurt_player(e.damage * st_mul(a, "damage_pct"), a.x, a.y)
+            -- "Can infect the player" was a tick box that did nothing, in a zombie game
+            if e.infects then st_add(player, e.infects) end
           end
         end
       end
@@ -1094,6 +1198,8 @@ function load_map()
 end
 
 function _init()
+  -- The frame rate setting never reached the console: every game ran at 60 whatever it said.
+  if (D.game.fps or 1) == 0 then setfps(30) else setfps(60) end
   meter_setup()
   map_i = (D.game.start_map or 0) + 1
   if not D.maps[map_i] then map_i = 1 end
@@ -1104,12 +1210,16 @@ function _init()
   player.inv_t, player.atk_t, player.swing = 0, 0, 0
   player.kx, player.ky, player.xp = 0, 0, 0
   player.dead, player.dead_t, player.deaths = false, 0, 0
+  player.level = 1
   player.weapon = (D.weapons and #D.weapons > 0) and 1 or 0    -- the first weapon, until you can choose
   player.sx, player.sy = player.x, player.y                   -- where this map started, for respawning
   player.st, player.slot = nil, 1
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
+  quest_t, standing = {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
   shop, game_over, say, ask, talk_q = nil, false, nil, nil, {}
+  wipe_t, light_t = 0, 0
+  while #waiting > 0 do table.remove(waiting) end
   while #shots > 0 do table.remove(shots) end
   player.mag = 0
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
@@ -1310,6 +1420,36 @@ local function draw_say()
   end
 end
 
+-- ---- levels -------------------------------------------------------------------------------------------
+-- XP was counted and thrown away: the settings offered a maximum level and a curve and nothing ever
+-- levelled. The curve says how much steeper each level is than the last.
+local function xp_for(level)
+  local curve = D.game.xp_curve or 0
+  local step = curve == 2 and 2.0 or (curve == 1 and 1.5 or 1.0)
+  local need, total = 10, 0
+  for _ = 2, level do
+    total = total + need
+    need = need * step // 1
+  end
+  return total
+end
+
+local function check_level()
+  local g = D.game
+  if (g.xp_on or 0) == 0 then return end
+  local most = g.max_level or 1
+  if most < 1 then most = 1 end
+  local lv = player.level or 1
+  while lv < most and (player.xp or 0) >= xp_for(lv + 1) do
+    lv = lv + 1
+    -- a level is worth something: two more health, filled up
+    player.max_hp = (player.max_hp or 6) + 2
+    player.hp = player.max_hp
+    msg, msg_t = "LEVEL " .. lv, 120
+  end
+  player.level = lv
+end
+
 -- ---- triggers and actions -----------------------------------------------------------------------------
 -- Actions run from a queue, one trigger's worth at a time, because some of them take time: "Wait" holds
 -- the queue for a number of frames and "Show some words" holds it until the box goes away. Running them
@@ -1335,6 +1475,7 @@ local function quest_rec(id) return D.quests and D.quests[id + 1] end
 local function quest_start(id)
   local r = quest_rec(id)
   if not r or quests[id] then return end
+  if (r.time_limit or 0) > 0 then quest_t[id] = r.time_limit * 60 end
   if r.needs and (quests[r.needs] or 0) < 2 then return end   -- its prerequisite is not done
   quests[id] = 1                                                          -- 1 taken on, 2 finished
   kills[id] = 0
@@ -1344,6 +1485,10 @@ local function quest_finish(id)
   local r = quest_rec(id)
   if not r or quests[id] == 2 then return end
   quests[id] = 2
+  quest_t[id] = nil
+  if r.faction and (r.standing or 0) ~= 0 then
+    standing[r.faction] = (standing[r.faction] or 0) + r.standing
+  end
   if r.reward_item then inv_add(r.reward_item, r.reward_count or 1) end
   if (r.reward_xp or 0) > 0 then player.xp = (player.xp or 0) + r.reward_xp end
   if r.target_item and (r.count or 0) > 0 then inv_remove(r.target_item, r.count) end
@@ -1360,6 +1505,22 @@ function on_kill(a)
       if r and r.target_enemy == a.w.id then
         kills[id] = (kills[id] or 0) + 1
         if kills[id] >= (r.count or 1) then quest_finish(id) end
+      end
+    end
+  end
+end
+
+-- A quest with a time limit has to be able to run out of it.
+local function quests_tick()
+  for id, left in pairs(quest_t) do
+    if quests[id] == 1 then
+      local n = left - 1
+      if n <= 0 then
+        quest_t[id] = nil
+        quests[id] = nil                      -- failed: it can be taken on again
+        msg, msg_t = "OUT OF TIME", 120
+      else
+        quest_t[id] = n
       end
     end
   end
@@ -1398,9 +1559,9 @@ local function do_action(a, t)
   elseif w == 4 then if a.meter then meter_add(a.meter + 1, a.amount or 0) end
   elseif w == 5 then if a.status then st_add(player, a.status) end
   elseif w == 6 then if a.status then st_clear(player, a.status) end
-  elseif w == 7 then if a.var then vars[a.var + 1] = a.var_val or 0 end
+  elseif w == 7 then if a.var then var_set(a.var + 1, a.var_val or 0) end
   elseif w == 8 then
-    if a.var then vars[a.var + 1] = (vars[a.var + 1] or 0) + (a.var_val or 0) end
+    if a.var then var_set(a.var + 1, (vars[a.var + 1] or 0) + (a.var_val or 0)) end
   elseif w == 9  then if a.sound then sfx(a.sound) end
   elseif w == 10 then if a.music then music(a.music) end
   elseif w == 11 then music(-1)
@@ -1420,6 +1581,10 @@ local function do_action(a, t)
     if not D.maps[map_i] then map_i = 1 end
     player.x, player.y = (a.tx or 0) * TILE, (a.ty or 0) * TILE
     load_map()
+    -- How it changes. Fade, wipe and push were all offered and all came out as a hard cut.
+    local tr = a.transition
+    if tr == nil then tr = D.game.transition or 0 end
+    if tr > 0 then wipe_mode, wipe_t = tr, 20 end
   elseif w == 17 then
     cam_at = { x = (a.cam_x or 0) * TILE, y = (a.cam_y or 0) * TILE }
     cam_hold = a.frames or 60
@@ -1509,6 +1674,16 @@ local function who_inside(t, kinds)
   return false
 end
 
+local function update_waiting()
+  for i = #waiting, 1, -1 do
+    waiting[i].left = waiting[i].left - 1
+    if waiting[i].left <= 0 then
+      run_trigger(waiting[i].t)
+      table.remove(waiting, i)
+    end
+  end
+end
+
 local function update_triggers()
   local px, py = player.x // TILE, player.y // TILE
   for i, t in ipairs(D.triggers) do
@@ -1543,7 +1718,12 @@ local function update_triggers()
       if rp == 2 and not inside then fired[i] = false end
       if go and not latched then
         if rp == 0 then fired_ever[i] = true elseif rp ~= 3 then fired[i] = true end
-        run_trigger(t)
+        -- "Wait first" held nothing back before: a trigger meant to pause a beat fired at once
+        if (t.delay or 0) > 0 then
+          waiting[#waiting + 1] = { t = t, left = t.delay }
+        else
+          run_trigger(t)
+        end
       end
     end
   end
@@ -1704,15 +1884,21 @@ function _update()
   if player.dead then update_death() end
   update_actors()
   update_drops()
+  quests_tick()
   quests_check_items()
   if picked and picked.t > 0 then picked.t = picked.t - 1 end
   meters_tick()
   st_tick_all()
+  check_level()
   update_shots()
   update_fx()
+  vars_tick()
   update_triggers()
+  update_waiting()
   pump_actions()
   if shake_t > 0 then shake_t = shake_t - 1 end
+  if light_t > 0 then light_t = light_t - 1 end
+  if wipe_t > 0 then wipe_t = wipe_t - 1 end
   if cam_hold > 0 then
     cam_hold = cam_hold - 1
     if cam_hold == 0 then cam_at = nil end
@@ -1838,6 +2024,26 @@ function _draw()
     palette(D.ui_pal)
     rectfill(SW // 2 - w // 2, 2, SW // 2 + w // 2, fontline() + 6, 1)
     text(msg, SW // 2 - w // 2 + 4, 4, 5)
+  end
+  if light_t > 0 then
+    -- a light is a wash over the picture for a few frames; the console has no real lighting
+    local n = (light_amt > 1) and 3 or 1
+    for y = (frame_t % 2), SH, 2 do
+      if (y // 2) % (5 - n) == 0 then line(0, y, SW, y, 5) end
+    end
+  end
+  -- the change between maps, drawn over everything
+  if wipe_t > 0 then
+    local k = wipe_t / 20
+    if wipe_mode == 1 then                       -- fade to black
+      for y = 0, SH, 2 do
+        if (y // 2) % 4 < (k * 4) then line(0, y, SW, y, 1) end
+      end
+    elseif wipe_mode == 2 then                   -- wipe across
+      rectfill(0, 0, SW * k, SH, 1)
+    else                                         -- push the screen
+      rectfill(0, SH - SH * k, SW, SH, 1)
+    end
   end
   if shop then draw_shop() end
   if game_over then

@@ -40,6 +40,7 @@ static void stub(lua_State *L, const char *name, lua_CFunction fn)
 static const char *CART =
 "D = {\n"
 "  game = { start_x=2, start_y=2, walk=1.0, run=1.8, diagonals=1, max_hp=6, iframes=30,\n"
+"           xp_on=1, max_level=5, xp_curve=0,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
 "           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
 "  psize = 8, player_spr = {sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
@@ -50,7 +51,8 @@ static const char *CART =
 /* A trigger the player is standing in from frame one, running four actions: words (which block the
    queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
 "  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} },\n"
-"               { map=0, x=2, y=2, w=3, h=3, when=0, repeats=2, needs_item=1, acts={2} } },\n"
+"               { map=0, x=2, y=2, w=3, h=3, when=0, repeats=2, needs_item=1, acts={2} },\n"
+"               { map=0, x=16, y=2, w=3, h=3, when=0, repeats=2, delay=30, acts={2} } },\n"
 "  actions = { { what=1, npc=0, text='The road out of town is shut. They came through the fence at "
 "dawn and nobody has seen the Harper boy since. If you are going that way, take the long path and "
 "keep away from the water. The bridge is down as well, or what is left of it, and the ferry has not "
@@ -100,7 +102,7 @@ static const char *CART =
 "                 on_end=2, becomes=0, speed_pct=50 } },\n"
 "  quests = { { name='Clear them out', kind=1, target_enemy=0, count=1,\n"
 "               reward_item=0, reward_count=2, reward_xp=10 } },\n"
-"  recipes = {}, crops = {}, factions = {}, vars = { { name='flag' } },\n"
+"  recipes = {}, crops = {}, factions = {}, vars = { { name='counter', kind=0 } },\n"
 /* A three-box conversation, which is one action and one trigger slot rather than three of each. */
 "  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
 "              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' },\n"
@@ -223,6 +225,10 @@ int main(void)
         "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
         "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_level()   return player.level or 0 end"
+        "\nfunction probe_setxp(n)  player.xp = n end"
+        "\nfunction probe_maxhp()   return player.max_hp or 0 end"
+        "\nfunction probe_waiting() return #waiting end"
         "\nfunction probe_meter(i) return meters[i] and meters[i].v or -1 end"
         "\nfunction probe_mfield(i,k,v) D.meters[i][k] = v end"
         "\nfunction probe_setmeter(i,v) if meters[i] then meters[i].v = v end end"
@@ -402,6 +408,23 @@ int main(void)
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
 
+    /* ---- levels -------------------------------------------------------------------------------- */
+    /* XP was counted and thrown away: the settings offered a maximum level and a curve and nothing
+       ever levelled. Ten xp is the first level up, and a level is worth two health. */
+    luaL_dostring(L, "probe_revive(); probe_setxp(0)");
+    frames(L, 2, 0);
+    double hp_before = num(L, "probe_maxhp()");
+    CHECK(num(L, "probe_level()") == 1, "he did not start on level 1");
+    luaL_dostring(L, "probe_setxp(10)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_level()") == 2, "ten xp did not make level 2 (level %g)", num(L, "probe_level()"));
+    CHECK(num(L, "probe_maxhp()") == hp_before + 2, "levelling gave %g more health, expected 2",
+          num(L, "probe_maxhp()") - hp_before);
+    luaL_dostring(L, "probe_setxp(99999)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_level()") == 5, "it went past the maximum level of 5 to %g", num(L, "probe_level()"));
+    luaL_dostring(L, "probe_setxp(0)");
+
     /* ---- meters -------------------------------------------------------------------------------- */
     /* Stamina costs five a swing, stops you running when it is empty and takes a point of health a
        second after that. Twelve of the twenty-five meter fields used to do nothing at all. */
@@ -492,6 +515,15 @@ int main(void)
     luaL_dostring(L, "probe_tp(3, 3)");
     frames(L, 3, 0);
     CHECK(num(L, "probe_var(0)") == 14, "stepping out and back in did not set it off again");
+
+    /* ---- a trigger that waits ------------------------------------------------------------------- */
+    /* "Wait first" held nothing back: a trigger meant to pause a beat fired at once. */
+    luaL_dostring(L, "probe_setvar(0); probe_noactors(); probe_tp(17, 3)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_waiting()") == 1, "a trigger with a delay did not wait at all");
+    CHECK(num(L, "probe_var(0)") == 0, "it ran its actions before the delay was up");
+    frames(L, 40, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "it never ran after the delay (%g)", num(L, "probe_var(0)"));
 
     /* ---- a conversation ------------------------------------------------------------------------- */
     /* Three boxes from one action. Each A closes a box and opens the next, and only the last one lets

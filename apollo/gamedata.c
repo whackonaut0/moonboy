@@ -638,7 +638,9 @@ static const char *const EMPTYD[]  = { "Nothing", "The player dies", "Takes dama
 static const char *const FULLD[]   = { "Nothing", "Applies a status", "Overflows into health" };
 static const char *const REFILL[]  = { "Only items", "Items and resting", "Resting alone",
                                        "Standing on a tile", "Over time, always" };
-static const char *const VKIND[]   = { "Yes or no (a flag)", "A whole number", "A timer (counts down)" };
+/* A whole number first, because a new variable gets kind 0 and a variable that silently clamps
+   itself to 1 is a trap: "Add 7" would quietly become 1. */
+static const char *const VKIND[]   = { "A whole number", "Yes or no (a flag)", "A timer (counts down)" };
 static const char *const HUDSLOT[] = { "Top left", "Top right", "Bottom left", "Bottom right", "Under the player" };
 
 static const ui_field METER_F[] = {
