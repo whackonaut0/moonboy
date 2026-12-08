@@ -16,4 +16,23 @@ for d in "$ROOT"/sdk/carts/*/; do
   "$EMU" --pack "$ASSETS/$n.mbc" "$d"
   echo "$n.mbc" >> "$ASSETS/index.txt"
 done
+
+# Moon of the Dead, built from its project the same way the Windows package builds it, so the phone
+# and the desktop ship the same games. Without this the APK carried three diagnostics and no game.
+APOLLO=""
+for p in "$ROOT/build/apollo/apollo2" "$ROOT/build-linux/apollo/apollo2"; do
+  [ -x "$p" ] && APOLLO="$p" && break
+done
+if [ -n "$APOLLO" ] && command -v python3 > /dev/null 2>&1; then
+  DEMO="$(mktemp -d)"
+  python3 "$ROOT/tools/make_demo.py" "$DEMO" > /dev/null
+  ( cd "$DEMO" && "$APOLLO" --export cart moon-of-the-dead.moon > /dev/null )
+  if [ -f "$DEMO/cart.mbc" ]; then
+    cp "$DEMO/cart.mbc" "$ASSETS/moon-of-the-dead.mbc"
+    echo "moon-of-the-dead.mbc" >> "$ASSETS/index.txt"
+  fi
+  rm -rf "$DEMO"
+else
+  echo "note: no Apollo build found, so Moon of the Dead is not in this APK" >&2
+fi
 echo "done: now run  cd android && ./gradlew assembleDebug"
