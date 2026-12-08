@@ -2685,7 +2685,15 @@ function _draw()
   -- the player, blinking while he cannot be hurt, so the safe moment after a hit is visible
   local pblink = st_flashing(player) and (player.t // 4) % 2 == 1
   if not player.dead and not pblink and (player.inv_t == 0 or (player.inv_t // 3) % 2 == 0) then
-    draw_sprite(D.player_spr, player.face * 4 + player.frame, player.x // 1, player.y // 1, D.player_pal)
+    if D.player_spr then
+      draw_sprite(D.player_spr, player.face * 4 + player.frame, player.x // 1, player.y // 1, D.player_pal)
+    else
+      -- Nobody has chosen a player sprite yet. Draw a plain box rather than nothing, so a first
+      -- export is something you can walk around instead of an empty map with invisible controls.
+      local s = D.psize or 8
+      rectfill(player.x // 1, player.y // 1, player.x // 1 + s - 1, player.y // 1 + s - 1, 3)
+      rect(player.x // 1, player.y // 1, player.x // 1 + s - 1, player.y // 1 + s - 1, 1)
+    end
   end
 
   draw_fx(true)

@@ -90,6 +90,19 @@ cap=$(echo "$run" | sed -n 's/.*limit=\([0-9]*\)B.*/\1/p')
   { echo "FAIL: asked for ${peak}B at its highest, past the ${cap}B this cart is allowed" >&2; exit 1; }
 echo "ok   holds ${live}B, peaked at ${peak}B, of the ${cap}B this cart is allowed"
 
+# The first thing anyone does is import a tile sheet, paint a map and press export - before they
+# have chosen a player sprite, written a line of dialogue or made a single enemy. That cart has to
+# run. It did not: an unset sprite left a bare "D." in data.lua, which is a syntax error, so the
+# whole cart failed to load and the error pointed at the wrong line.
+"$APOLLO" --import "$T/tiles.png" --paint --export "$T/first" "$T/first.moon" > /dev/null 2>&1
+[ -f "$T/first/data.lua" ] || { echo "FAIL: a first export produced no data.lua" >&2; exit 1; }
+"$EMU" --pack "$T/first.mbc" "$T/first" > /dev/null 2>&1
+first=$("$EMU" "$T/first.mbc" --headless --frames 60 2>&1 || true)
+echo "$first" | grep -q "state=running" ||
+  { echo "FAIL: a project with no player sprite exported a cart that will not run:" >&2
+    printf '%s\n' "$first" | sed 's/^/  /' >&2; exit 1; }
+echo "ok   a first export, before any sprite is chosen, still runs"
+
 # a map the console cannot hold must be refused, with a message that says what to do
 "$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
 python3 - "$T" << 'PY'

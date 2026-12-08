@@ -130,12 +130,19 @@ static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cel
  * right then top to bottom, and the engine draws the little squares itself. Which also keeps the
  * sharing: a 16 x 16 sprite whose corners are empty costs the empty tile once, not once per corner,
  * and that is the difference between two characters fitting in the 256 and not. */
-static void write_sprite(pack_t *P, FILE *f, const char *key, int spr, int frames)
+/* Writes nothing at all when there is no sprite, and says so, because what came before it in the
+   file depends on that. An unset player sprite used to leave a bare "D." on a line of its own,
+   which is a syntax error, so a project exported before anyone had chosen a player sprite produced
+   a cart that would not load - and the error pointed at the line after it. An unset sprite field in
+   any record left a stray comma inside the table, which is a syntax error too. The prefix is
+   written here rather than by the caller so that it cannot be left behind on its own. */
+static int write_sprite(pack_t *P, FILE *f, const char *prefix, const char *key, int spr, int frames)
 {
-    if (!spr_valid(spr) || frames < 1) return;
+    if (!spr_valid(spr) || frames < 1) return 0;
     int sh = spr_sheet(spr), ix = spr_index(spr);
     int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
     int sub = cs / 8; if (sub < 1) sub = 1;
+    if (prefix) fputs(prefix, f);
     fprintf(f, "%s={sub=%d,", key, sub);
     for (int fr = 0; fr < frames; fr++) {
         int k = ix + fr;
@@ -148,6 +155,7 @@ static void write_sprite(pack_t *P, FILE *f, const char *key, int spr, int frame
             }
     }
     fputc('}', f);
+    return 1;
 }
 
 /* Every record of a table, written out from its schema rather than by hand.
@@ -234,8 +242,7 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                         frames = tbl_field_int(sc, rec, "frames", 1);
                         if (frames < 1) frames = 1;
                     }
-                    write_sprite(P, f, fl->key, spr, frames);
-                    fputc(',', f);
+                    if (write_sprite(P, f, NULL, fl->key, spr, frames)) fputc(',', f);
                     break;
                 }
                 case F_TEXT: case F_NOTE: {
@@ -403,7 +410,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             fprintf(f, "{k=%d,id=%d,x=%d,y=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s,",
                     a->kind, a->id, a->x * sub, a->y * sub, pal, a->facing, a->behave, a->range,
                     a->tag[0] ? "\"" : "", a->tag[0] ? a->tag : "nil", a->tag[0] ? "\"" : "");
-            write_sprite(P, f, "spr", spr, 1);
+            write_sprite(P, f, NULL, "spr", spr, 1);
             fputs("},", f);
         }
         fputs("},\n   },\n", f);
@@ -412,9 +419,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     fputs("}\n", f);
 
     /* the player's sixteen frames - four each way round - interned into the same 256 as everything else */
-    fputs("D.", f);
-    write_sprite(P, f, "player_spr", g->player_spr, 16);
-    fputs("\n", f);
+    if (write_sprite(P, f, "D.", "player_spr", g->player_spr, 16)) fputs("\n", f);
     fprintf(f, "D.player_pal = %d\nD.psize = %d\n",
             g->player_pal, 8 << (g->player_size > 3 ? 3 : g->player_size));
     fprintf(f, "D.ui_pal = %d\n", g->ui_pal);
