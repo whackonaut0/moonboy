@@ -93,8 +93,18 @@ static int write_sheet_png(pack_t *P, const char *path)
     static const unsigned char GREY[6] = { 0, 0x00, 0x40, 0x80, 0xBF, 0xFF };
     unsigned char *rgba = calloc((size_t)SHEET_SIDE * SHEET_SIDE * 4, 1);
     if (!rgba) return 0;
+    /* intern() deliberately keeps counting 63 tiles past the budget so the report can say how far
+       over a project is rather than merely that it is over. Those extra tiles have no square on the
+       sheet: slot 4096 lands one row below the bottom of a 512 x 512 image, and writing it would
+       walk off the end of this buffer.
+       Today that cannot happen - going over sets P->fail and apollo_export returns before it gets
+       here, which the address sanitizer confirms - so this guard is belt and braces, not a fix for
+       a live bug. It is here because the thing standing between an overrun and a corrupted heap is
+       one early return in another function, and that is too thin a thread to leave untied. */
+    const int fits = (SHEET_SIDE / 8) * (SHEET_SIDE / 8);
     for (int i = 0; i < P->n; i++) {
         int slot = P->blk[i].slot;
+        if (slot < 0 || slot >= fits) continue;
         int bx = (slot % SHEET_COLS) * 8, by = (slot / SHEET_COLS) * 8;
         for (int y = 0; y < 8; y++)
             for (int x = 0; x < 8; x++) {
@@ -599,9 +609,13 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
     if (!write_data(&P, dir, path, T, g)) { snprintf(report, (size_t)rcap, "Could not write into %s", dir); return 0; }
 
     if (P.n > CONSOLE_TILES) {
-        sayf(&P, "This game needs %d different 8x8 tiles. A cart holds %d, shared between scenery and "
-                 "actors - that is %d too many. Flat colour is free (identical blocks are stored once); "
-                 "fine noise and large sprites are what costs.\n", P.n, CONSOLE_TILES, P.n - CONSOLE_TILES);
+        /* intern() stops counting 63 past the budget, so P.n is a floor, not the true total: a
+           project twice over the line reports the same number as one just over it. Say "at least",
+           rather than a precise figure that is only precise when you are barely over. */
+        sayf(&P, "This game needs at least %d different 8x8 tiles. A cart holds %d, shared between "
+                 "scenery and actors - that is at least %d too many. Flat colour is free (identical "
+                 "blocks are stored once); fine noise and large sprites are what costs.\n",
+             P.n, CONSOLE_TILES, P.n - CONSOLE_TILES);
         P.fail = 1;
     }
     if (P.fail) { snprintf(report, (size_t)rcap, "%s", P.msg); return 0; }

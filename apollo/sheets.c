@@ -6,12 +6,9 @@
 sheet_t SHEET[MAXSHEETS];
 int     NSHEET;
 
-/* The console's own palette table, so the editor can never drift from the hardware. */
-#define MB_PAL_COLORS 5
-#define MB_NUM_COLORS ((NPAL + 1) * MB_PAL_COLORS)
-void mb_library_rgb(unsigned char out[MB_NUM_COLORS][3]);
-const char *mb_palette_name(int p);
-const char *mb_palette_author(int p);
+/* The console's own palette table. This used to say "so the editor can never drift from the
+   hardware" directly above its own copies of MB_PAL_COLORS, MB_NUM_COLORS and the prototype of
+   mb_library_rgb - which is exactly how it drifted. They come from moonboy.h now (via sheets.h). */
 
 static unsigned char LIB[MB_NUM_COLORS][3];
 

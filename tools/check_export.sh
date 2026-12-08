@@ -125,6 +125,35 @@ echo "$first" | grep -q "state=running" ||
     printf '%s\n' "$first" | sed 's/^/  /' >&2; exit 1; }
 echo "ok   a first export, before any sprite is chosen, still runs"
 
+# A project with more different 8 x 8 blocks than the sheet holds must be refused, and must not
+# scribble on the way out. intern() deliberately counts 63 tiles past the budget so the message can
+# say how far over you are, and those 63 have no square on the sheet image: drawing them anyway
+# wrote past the end of that buffer. The address sanitizer catches it on Linux; on Windows that is
+# a segfault with no stack.
+python3 - "$T" << 'OBPY'
+import sys, random
+from PIL import Image
+d = sys.argv[1]; G = [0x00, 0x40, 0x80, 0xBF, 0xFF]
+random.seed(5)
+im = Image.new('RGBA', (640, 640), (0, 0, 0, 0)); px = im.load()
+for y in range(640):
+    for x in range(640):
+        px[x, y] = (G[random.randrange(5)],) * 3 + (255,)      # noise: almost no block repeats
+im.save(d + '/noise.png')
+W = H = 64
+rows = "\n".join(",".join("%d:0" % random.randrange(1, 1600) for _ in range(W)) for _ in range(H))
+open(d + "/ob.moon.world", "w").write(
+    "[tileset]\nsheet = 0\n\n[map 0]\nname = Over\nsize = %d %d\nlayer 0\n%s\n" % (W, H, rows))
+OBPY
+set +e
+obmsg=$("$APOLLO" --import "$T/noise.png" --export "$T/overbudget" "$T/ob.moon" 2>&1)
+obrc=$?
+set -e
+[ $obrc -ne 0 ] || { echo "FAIL: a project past the tile budget was accepted" >&2; exit 1; }
+[ $obrc -lt 128 ] || { echo "FAIL: the over-budget export crashed (exit $obrc) instead of refusing" >&2; exit 1; }
+printf '%s' "$obmsg" | grep -q "too many" || { echo "FAIL: the over-budget message does not say how far over" >&2; exit 1; }
+echo "ok   a project past the tile budget is refused, without crashing"
+
 # a map the console cannot hold must be refused, with a message that says what to do
 "$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
 python3 - "$T" "$ROOT/core/mb_config.h" << 'PY'

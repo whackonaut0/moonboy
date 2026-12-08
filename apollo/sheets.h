@@ -17,12 +17,16 @@
 #ifndef APOLLO_SHEETS_H
 #define APOLLO_SHEETS_H
 
+#include "moonboy.h"
 #include "ui.h"
 
 #define MAXSHEETS 12
 #define SPR_SHIFT 12
 #define SPR_NONE  (-1)
-#define NPAL      45
+/* The console's palette count, taken from the console's own header rather than written here. It
+   said 45 while the console said 50, and the buffer sized from it was overrun on the first draw -
+   caught by the address sanitizer, invisible otherwise. */
+#define NPAL      MB_NUM_PALETTES
 #define PALCACHE  6
 
 /* How an imported PNG measured up. */
