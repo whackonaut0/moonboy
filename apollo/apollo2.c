@@ -215,11 +215,13 @@ static void art_dir_for(const char *proj, char *out, size_t n)
     snprintf(out, n, "%.*s-art", (int)(dot - proj), proj);
 }
 
+int g_art_loud;
 static int art_write_copy(int sh, const char *path)
 {
     static const unsigned char GREY[6] = { 0, 0x00, 0x40, 0x80, 0xBF, 0xFF };
     sheet_t *s = &SHEET[sh];
     if (!s->shade || s->w <= 0 || s->h <= 0) return 0;
+    if (g_art_loud) { printf("       copy: allocating %dx%d\n", s->w, s->h); fflush(stdout); }
     unsigned char *rgba = calloc((size_t)s->w * s->h * 4, 1);
     if (!rgba) return 0;
     for (long k = 0; k < (long)s->w * s->h; k++) {
@@ -228,12 +230,13 @@ static int art_write_copy(int sh, const char *path)
         rgba[k * 4 + 0] = rgba[k * 4 + 1] = rgba[k * 4 + 2] = GREY[v > 5 ? 5 : v];
         rgba[k * 4 + 3] = 255;
     }
+    if (g_art_loud) { printf("       copy: pixels done, writing png\n"); fflush(stdout); }
     int ok = stbi_write_png(path, s->w, s->h, 4, rgba, s->w * 4);
+    if (g_art_loud) { printf("       copy: png returned %d\n", ok); fflush(stdout); }
     free(rgba);
     return ok;
 }
 
-static int g_art_loud;          /* the test turns this on; it is the only way to see a crash on CI */
 
 static void art_save(FILE *f, const char *proj)
 {
