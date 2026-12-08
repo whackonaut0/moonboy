@@ -42,11 +42,13 @@ static const char *CART =
 "  game = { start_x=2, start_y=2, walk=1.0, run=1.0, diagonals=1, max_hp=6, iframes=30,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
 "           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
-"  psize = 8, player_spr = 1, player_pal = 0, ui_pal = 0,\n"
+"  psize = 8, player_spr = {sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
+"  player_pal = 0, ui_pal = 0,\n"
 "  tileflags = {}, meters = {},\n"
 /* A trigger the player is standing in from frame one, running four actions: words (which block the
    queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
-"  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} } },\n"
+"  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} },\n"
+"               { map=0, x=2, y=2, w=3, h=3, when=0, repeats=2, needs_item=1, acts={2} } },\n"
 "  actions = { { what=1, npc=0, text='The road out of town is shut. They came through the fence at "
 "dawn and nobody has seen the Harper boy since. If you are going that way, take the long path and "
 "keep away from the water. The bridge is down as well, or what is left of it, and the ferry has not "
@@ -67,19 +69,21 @@ static const char *CART =
 "              { what=25 }, { what=26 },\n"
 "              { what=27, talk=0 } },\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 } },\n"
-"  items = { { name='Bandage', kind=2, sprite=9, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
-"            { name='Brick',   kind=4, sprite=10, stack=2, weight=40 },\n"
-"            { name='Cap',     kind=0, sprite=11, stack=99, weight=0, value=5 },\n"
-"            { name='Antidote', kind=2, sprite=12, stack=3, weight=1, use=2, consumed=1 } },\n"
+"  items = { { name='Bandage', kind=2, sprite={sub=1,9}, stack=5, weight=1, use=1, amount=3, consumed=1 },\n"
+"            { name='Brick',   kind=4, sprite={sub=1,10}, stack=2, weight=40 },\n"
+"            { name='Cap',     kind=0, sprite={sub=1,11}, stack=99, weight=0, value=5 },\n"
+"            { name='Antidote', kind=2, sprite={sub=1,12}, stack=3, weight=1, use=2, consumed=1 } },\n"
 "  enemies = { { name='Shambler', hp=10, armour=1, damage=2, reach=1.2, cooldown=40,\n"
 "                speed=0.4, chase_speed=0.8, spot=1, sight=8, lose=120,\n"
-"                spr_move=1, n_move=4, spd_move=8, spr_death=1, n_death=4, spd_death=6,\n"
+"                spr_move={sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
+"                n_move=4, spd_move=8,\n"
+"                spr_death={sub=1,17,18,19,20}, n_death=4, spd_death=6,\n"
 "                corpse_mode=0, xp=5 } },\n"
 "  npcs = { { name='Trader', sells1=0, sells2=1, markup=100 } },\n"
 "  mounts = {}, projectiles = {},\n"
 /* Poison: two a second for two seconds, then it turns you. Record 0 of a table on purpose - a
    reference of 0 used to be indistinguishable from a blank one. */
-"  effects = { { name='Blast', sprite=20, frames=2, spd_frame=4, loops=1,\n"
+"  effects = { { name='Blast', sprite={sub=1,20,21}, frames=2, spd_frame=4, loops=1,\n"
 "                damage=3, radius=2, shake=4, applies=0 } },\n"
 "  statuses = { { name='Poison', seconds=2, dps=2, flashes=1, cured_by=3, cure_chance=100,\n"
 "                 on_end=2, becomes=0, speed_pct=50 } },\n"
@@ -95,7 +99,7 @@ static const char *CART =
    because a room with no walls was exactly the bug this is here to catch. */
 "            kf = (function() local t = {} for i = 0, 399 do t[i+1] = (i % 20 == 10) and '\\1' or '\\0' end\n"
 "                             return table.concat(t) end)(), kv = {},\n"
-"            who = { { k=0, id=0, x=4, y=2, spr=1, pal=0, face=3, act=4, rng=8 } } } },\n"
+"            who = { { k=0, id=0, x=4, y=2, spr={sub=1,1}, pal=0, face=3, act=4, rng=8 } } } },\n"
 "}\n";
 
 /* The console's save slot, which the host owns. One string is all a cart gets. */
@@ -218,6 +222,8 @@ int main(void)
         "\nfunction probe_tp(x,y)   player.x, player.y = x*8, y*8 end"
         "\nfunction probe_var(i)    return vars[i+1] or -1 end"
         "\nfunction probe_quest(i)  return quests[i] or 0 end"
+        "\nfunction probe_qclear() for k in pairs(quests) do quests[k] = nil end"
+        "\n                         for k in pairs(kills) do kills[k] = nil end end"
         "\nfunction probe_st()      return #(player.st or {}) end"
         "\nfunction probe_stn()     return player.st and player.st[1] and player.st[1].n or 0 end"
         "\nfunction probe_fx()      return #fx end"
@@ -228,6 +234,8 @@ int main(void)
         "\nfunction probe_say()     return say and 1 or 0 end"
         "\nfunction probe_saylines() return say and #say.lines or 0 end"
         "\nfunction probe_saypages() return say and say.pages or 0 end"
+        "\nfunction probe_fired(i) return fired[i] and 1 or 0 end"
+        "\nfunction probe_setvar(v) vars[1] = v end"
         "\nfunction probe_talkq()   return #talk_q end"
         "\nfunction probe_saytext() return say and say.lines[1] or '' end"
         "\nfunction probe_frame()   local F = frame_art() return F and 1 or 0 end"
@@ -352,6 +360,25 @@ int main(void)
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
 
+    /* ---- a trigger that wants something ---------------------------------------------------------- */
+    /* The second trigger needs a brick. Standing in it with empty pockets must do nothing: the "Only
+       if" box has been in the editor from the start and was never read, so a locked door that wanted
+       a key opened for anybody. */
+    luaL_dostring(L, "probe_noactors(); probe_clear(); probe_tough(); probe_setvar(0); probe_tp(3, 3)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") <= 0, "a trigger that needs an item fired with empty pockets");
+    luaL_dostring(L, "probe_give(1, 1)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "with the item in hand it still did not fire (%g)", num(L, "probe_var(0)"));
+    /* "Every time" means every time you walk in, not sixty times a second while you stand there. */
+    frames(L, 60, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "standing in it ran it again, %g times over", num(L, "probe_var(0)") / 7);
+    luaL_dostring(L, "probe_tp(12, 12)");
+    frames(L, 3, 0);
+    luaL_dostring(L, "probe_tp(3, 3)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 14, "stepping out and back in did not set it off again");
+
     /* ---- a conversation ------------------------------------------------------------------------- */
     /* Three boxes from one action. Each A closes a box and opens the next, and only the last one lets
        the rest of the trigger move on - dialogue used to need an action record and a trigger slot per
@@ -424,9 +451,23 @@ int main(void)
     CHECK(num(L, "probe_fx()") == 0, "it plays once and it is still playing");
 
     /* ---- quests --------------------------------------------------------------------------------- */
-    luaL_dostring(L, "probe_clear(); probe_revive()");
+    luaL_dostring(L, "probe_clear(); probe_revive(); probe_qclear()");
     luaL_dostring(L, "probe_act(8)");                      /* Start a quest */
     CHECK(num(L, "probe_quest(0)") == 1, "the quest was not taken on");
+    /* A kill quest counts kills. The cart's quest wants one Shambler; killing one must finish it and
+       pay out, without anyone calling "Finish a quest" by hand. */
+    luaL_dostring(L, "probe_clear(); probe_noactors()");
+    luaL_dostring(L, "probe_act(3)");                      /* spawn two Shamblers */
+    luaL_dostring(L, "probe_tough()");
+    for (int i = 0; i < 80 && num(L, "probe_quest(0)") != 2; i++) {
+        luaL_dostring(L, "probe_face(1)");
+        g_held = 0; frames(L, 1, 1u << 4); frames(L, 8, 0);
+    }
+    CHECK(num(L, "probe_quest(0)") == 2, "killing what the quest asked for did not finish it");
+    CHECK(num(L, "probe_inv(0)") == 2, "it finished and paid %g of its two bandages", num(L, "probe_inv(0)"));
+
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_qclear()");
+    luaL_dostring(L, "probe_act(8)");                      /* take it on again for the next check */
     double xp0 = num(L, "probe_xp()");
     luaL_dostring(L, "probe_act(9)");                      /* Finish a quest */
     CHECK(num(L, "probe_quest(0)") == 2, "the quest did not finish");
@@ -472,7 +513,8 @@ int main(void)
     CHECK(num(L, "probe_over()") == 0, "START did not start it again");
 
     /* ---- triggers run a queue, not all at once -------------------------------------------------- */
-    luaL_dostring(L, "probe_tough(); probe_tp(15, 15)");
+    /* Back to zero: the trigger tested earlier adds to this same variable. */
+    luaL_dostring(L, "probe_setvar(0); probe_tough(); probe_tp(15, 15)");
     frames(L, 2, 0);
     CHECK(num(L, "probe_say()") == 1, "walking into the trigger said nothing");
     CHECK(num(L, "probe_queue()") == 3, "it ran %g of its four actions at once; words should hold the rest",

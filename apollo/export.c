@@ -119,21 +119,35 @@ static int ts_of_tileset(void) { return world_has_sheet() ? SHEET[W.tileset].cel
 /* A run of animation frames, interned in a row so the engine can walk them by adding to the first.
  * A sprite in the editor is a position on a sheet; a cart holds tiles, so the two have to be joined
  * here or an animation arrives as one still frame. */
-static int intern_anim(pack_t *P, int spr, int frames)
+/* Every frame of an animation, as the console tiles it is made of.
+ *
+ * This used to return one tile number and read one 8 x 8 block per frame, which quietly assumed every
+ * sprite in the game was 8 x 8. A 16 x 16 character lost three quarters of itself, and the player -
+ * whose sixteen frames WERE interned in full - came out scrambled, because four tiles interned one
+ * after another are not a 2 x 2 square on a sheet sixteen tiles wide.
+ *
+ * So a sprite is written as the list of tiles it is made of, frame by frame and within a frame left to
+ * right then top to bottom, and the engine draws the little squares itself. Which also keeps the
+ * sharing: a 16 x 16 sprite whose corners are empty costs the empty tile once, not once per corner,
+ * and that is the difference between two characters fitting in the 256 and not. */
+static void write_sprite(pack_t *P, FILE *f, const char *key, int spr, int frames)
 {
-    if (!spr_valid(spr)) return 0;
+    if (!spr_valid(spr) || frames < 1) return;
     int sh = spr_sheet(spr), ix = spr_index(spr);
     int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
-    int first = 0;
+    int sub = cs / 8; if (sub < 1) sub = 1;
+    fprintf(f, "%s={sub=%d,", key, sub);
     for (int fr = 0; fr < frames; fr++) {
         int k = ix + fr;
         if (k >= sheet_cells(sh)) break;              /* ran off the end of the sheet */
-        unsigned char blk[64];
-        read_block(sh, (k % cols) * cs, (k / cols) * cs, blk);
-        int tile = intern(P, blk);
-        if (fr == 0) first = tile;
+        for (int by = 0; by < sub; by++)
+            for (int bx = 0; bx < sub; bx++) {
+                unsigned char blk[64];
+                read_block(sh, (k % cols) * cs + bx * 8, (k / cols) * cs + by * 8, blk);
+                fprintf(f, "%d,", intern(P, blk));
+            }
     }
-    return first;
+    fputc('}', f);
 }
 
 /* Every record of a table, written out from its schema rather than by hand.
@@ -153,7 +167,20 @@ static int intern_anim(pack_t *P, int spr, int frames)
    editor reaches the console without anyone remembering to come here and add a line. The hand-written
    version of this carried 8 of the 69 game settings and 10 of the 23 action fields, which is why the
    runtime could not honour what the editor let you author. */
-static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void *rec, ui_table *t)
+/* A map tile in the editor can be 16 or 32 pixels; the console's grid is always 8. Everything that
+   names a place on the map is multiplied by that ratio on the way out - actors and triggers already
+   were, and the player's start and the actions that name a spot were not, so a game placed at tile 20
+   started at tile 10 and the camera looked at the wrong half of the map. */
+static int g_sub = 1;
+
+static int tilekey(const char *const *keys, const char *k)
+{
+    for (int i = 0; keys && keys[i]; i++) if (!strcmp(keys[i], k)) return 1;
+    return 0;
+}
+
+static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void *rec, ui_table *t,
+                             const char *const *tilekeys)
 {
     {
         for (int fi = 0; fi < sc->nf; fi++) {
@@ -167,6 +194,7 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
             switch (fl->type) {
                 case F_INT: case F_BOOL: case F_ENUM: case F_PALETTE: {
                     int iv = *(const int *)v;
+                    if (tilekey(tilekeys, fl->key)) iv *= g_sub;
                     if (iv) fprintf(f, "%s=%d,", fl->key, iv);
                     break;
                 }
@@ -192,8 +220,22 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                         snprintf(nk, sizeof nk, "n_%s", fl->key + 4);
                         frames = tbl_field_int(sc, rec, nk, 1);
                         if (frames < 1) frames = 1;
+                        /* Walking, swinging and flinching are drawn facing four ways, so "4 frames"
+                           means four frames each way round: sixteen cells, laid out the way the
+                           player's are. Dying and lying there are not: a corpse faces nowhere. Only
+                           the first quarter was being written, so every enemy asked for a frame past
+                           the end of its own animation the moment it turned, and drew nothing at all. */
+                        if (!strcmp(fl->key, "spr_move") || !strcmp(fl->key, "spr_attack") ||
+                            !strcmp(fl->key, "spr_hurt"))
+                            frames *= 4;
+                    } else {
+                        /* a sprite field that is not an animation may still say how many frames it
+                           has: an effect's "sprite" is paired with "frames" */
+                        frames = tbl_field_int(sc, rec, "frames", 1);
+                        if (frames < 1) frames = 1;
                     }
-                    fprintf(f, "%s=%d,", fl->key, intern_anim(P, spr, frames));
+                    write_sprite(P, f, fl->key, spr, frames);
+                    fputc(',', f);
                     break;
                 }
                 case F_TEXT: case F_NOTE: {
@@ -215,12 +257,16 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
     }
 }
 
+static const char *const ACTION_TILEKEYS[] = { "tx", "ty", "cam_x", "cam_y", NULL };
+static const char *const GAME_TILEKEYS[]   = { "start_x", "start_y", NULL };
+
 static void write_records(pack_t *P, FILE *f, const char *luaname, ui_table *t)
 {
+    const char *const *tk = (t && t->s && !strcmp(t->s->kind, "action")) ? ACTION_TILEKEYS : NULL;
     fprintf(f, "D.%s = {\n", luaname);
     for (int i = 0; t && i < t->n; i++) {
         fputs(" {", f);
-        write_rec_fields(P, f, t->s, tbl_at(t, i), t);
+        write_rec_fields(P, f, t->s, tbl_at(t, i), t, tk);
         fputs(" },\n", f);
     }
     fputs("}\n", f);
@@ -232,6 +278,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     if (!f) return 0;
     int ts = ts_of_tileset(), sub = ts / 8;
     if (sub < 1) sub = 1;
+    g_sub = sub;
 
     fputs("-- Written by Apollo. Everything the editor knows; engine in main.lua.\nlocal D = {}\n", f);
 
@@ -353,43 +400,23 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             void *rec = tbl_at(t, a->id);
             int spr = tbl_field_int(t->s, rec, "sprite", SPR_NONE);
             int pal = a->pal >= 0 ? a->pal : tbl_field_int(t->s, rec, "pal", 0);
-            int first = 0;
-            if (spr_valid(spr)) {
-                int sh = spr_sheet(spr), ix = spr_index(spr);
-                int cols = SHEET[sh].cols ? SHEET[sh].cols : 1, cs = SHEET[sh].cell;
-                unsigned char blk[64];
-                read_block(sh, (ix % cols) * cs, (ix / cols) * cs, blk);
-                first = intern(P, blk);
-            }
-            fprintf(f, "{k=%d,id=%d,x=%d,y=%d,spr=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s},",
-                    a->kind, a->id, a->x * sub, a->y * sub, first, pal, a->facing, a->behave, a->range,
+            fprintf(f, "{k=%d,id=%d,x=%d,y=%d,pal=%d,face=%d,act=%d,rng=%d,tag=%s%s%s,",
+                    a->kind, a->id, a->x * sub, a->y * sub, pal, a->facing, a->behave, a->range,
                     a->tag[0] ? "\"" : "", a->tag[0] ? a->tag : "nil", a->tag[0] ? "\"" : "");
+            write_sprite(P, f, "spr", spr, 1);
+            fputs("},", f);
         }
         fputs("},\n   },\n", f);
         free(gt); free(gp); free(kf); free(kv);
     }
     fputs("}\n", f);
 
-    /* the player's sixteen frames, interned so they live in the same 256 */
-    int pfirst = 0;
-    if (spr_valid(g->player_spr)) {
-        int sh = spr_sheet(g->player_spr), ix = spr_index(g->player_spr);
-        sheet_t *s = &SHEET[sh];
-        int psub = s->cell / 8; if (psub < 1) psub = 1;
-        for (int fr = 0; fr < 16; fr++) {
-            int k = ix + fr;
-            if (k >= s->cols * s->rows) break;
-            for (int by = 0; by < psub; by++)
-                for (int bx = 0; bx < psub; bx++) {
-                    unsigned char blk[64];
-                    read_block(sh, (k % s->cols) * s->cell + bx * 8, (k / s->cols) * s->cell + by * 8, blk);
-                    int slot = intern(P, blk);
-                    if (fr == 0 && bx == 0 && by == 0) pfirst = slot;
-                }
-        }
-    }
-    fprintf(f, "D.player_spr = %d\nD.player_pal = %d\nD.psize = %d\n",
-            pfirst, g->player_pal, 8 << (g->player_size > 3 ? 3 : g->player_size));
+    /* the player's sixteen frames - four each way round - interned into the same 256 as everything else */
+    fputs("D.", f);
+    write_sprite(P, f, "player_spr", g->player_spr, 16);
+    fputs("\n", f);
+    fprintf(f, "D.player_pal = %d\nD.psize = %d\n",
+            g->player_pal, 8 << (g->player_size > 3 ? 3 : g->player_size));
     fprintf(f, "D.ui_pal = %d\n", g->ui_pal);
 
     /* meters */
@@ -452,7 +479,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
     fprintf(f, "D.frame_pal = %d\n", g->frame_pal);
 
     fputs("D.game = {", f);
-    write_rec_fields(P, f, &GAMEPLAY_S, g, NULL);
+    write_rec_fields(P, f, &GAMEPLAY_S, g, NULL, GAME_TILEKEYS);
     fputs(" }\n", f);
     fputs("return D\n", f);
     fclose(f);

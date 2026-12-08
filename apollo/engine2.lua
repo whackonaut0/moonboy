@@ -24,6 +24,8 @@ local cam = { x = 0, y = 0 }
 local player = { x = 0, y = 0, dx = 0, dy = 1, face = 2, moving = false,
                  vx = 0, vy = 0, frame = 0, t = 0 }
 local meters, vars, fired = {}, {}, {}
+local on_kill                      -- filled in with the quest bookkeeping, which is defined later
+local fired_ever = {}              -- the "once ever" triggers, which a new map does not forget
 local over = {}            -- the layers drawn above the player, flattened
 local say                                -- the dialogue box, while one is open
 local msg, msg_t = nil, 0                -- a short note from the game itself: SAVED, picked up
@@ -47,14 +49,40 @@ local function load_ground(m)
   local i = 1
   for y = 0, h - 1 do
     for x = 0, w - 1 do
-      local v = t:byte(i) or 0
-      mset(x, y, v > 0 and v - 1 or 0, p:byte(i) or 0)
+      -- The exporter already writes the console's own tile number, where 0 means an empty cell. Taking
+      -- one off it here drew every tile as the one before it, and made whichever tile was interned
+      -- first - the top-left corner of the first map - invisible in every cart ever exported.
+      mset(x, y, t:byte(i) or 0, p:byte(i) or 0)
       i = i + 1
     end
   end
 end
 
 -- Sparse layers are flat lists of x, y, tile, palette. No table per cell.
+-- A sprite is written as the console tiles it is made of: frame by frame, and inside a frame left to
+-- right then top to bottom. An 8 x 8 sprite is one tile a frame and a 16 x 16 is four, which is why
+-- this draws the little squares itself rather than asking the console for a 2 x 2 block - four tiles
+-- interned one after another are not a square on a sheet sixteen tiles wide, and sharing the empty
+-- ones between sprites is what keeps a game inside its 256.
+local function draw_sprite(L, frame, x, y, pal)
+  if not L then return end
+  local n = L.sub or 1
+  local base = frame * n * n
+  if n == 1 then
+    local t = L[base + 1]
+    if t and t > 0 then spr(t, x, y, 1, 1, false, false, pal or 0) end
+    return
+  end
+  for by = 0, n - 1 do
+    for bx = 0, n - 1 do
+      local t = L[base + by * n + bx + 1]
+      if t and t > 0 then spr(t, x + bx * 8, y + by * 8, 1, 1, false, false, pal or 0) end
+    end
+  end
+end
+
+local function spr_size(L) return (L and (L.sub or 1) or 1) * 8 end
+
 local function each_sparse(list, fn)
   if not list then return end
   for i = 1, #list, 4 do fn(list[i], list[i + 1], list[i + 2], list[i + 3]) end
@@ -246,9 +274,21 @@ local function update_player()
   if free_box(nx // 1, player.y // 1, w, h) then player.x = nx end
   if free_box(player.x // 1, ny // 1, w, h) then player.y = ny end
 
-  -- the floor can hurt or heal
-  if k == T_HURT then meter_add(1, -flag_value(player.x // TILE, player.y // TILE) / 60) end
-  if k == T_HEAL then meter_add(1,  flag_value(player.x // TILE, player.y // TILE) / 60) end
+  -- The floor can hurt or heal, and it does it to the player's health rather than to the first meter.
+  -- It used to call meter_add(1, ...), so in a game with no meters - which is most of them, since
+  -- health is not a meter - standing in acid did nothing at all.
+  local floor_v = flag_value(player.x // TILE, player.y // TILE)
+  if floor_v == 0 then floor_v = 1 end                 -- a hurting floor with no number still hurts
+  if k == T_HURT then
+    player.hp = player.hp - floor_v / 60
+    if player.hp <= 0 and not player.dead then
+      player.hp, player.dead, player.dead_t = 0, true, 0
+      player.deaths = (player.deaths or 0) + 1
+    end
+  elseif k == T_HEAL then
+    player.hp = player.hp + floor_v / 60
+    if player.hp > player.max_hp then player.hp = player.max_hp end
+  end
 
   -- knockback from being hit carries you whatever you are holding down
   if player.kx ~= 0 or player.ky ~= 0 then
@@ -435,10 +475,10 @@ local function draw_drops()
   for i = 1, #drops do
     local d = drops[i]
     local it = D.items and D.items[d.item + 1]
-    if it and (it.sprite or 0) > 0 then
+    if it and it.sprite then
       -- a gentle bob, so a thing on the floor reads as a thing to pick up rather than scenery
       local bob = ((d.t // 10) % 2 == 0) and 0 or 1
-      spr(it.sprite, d.x // 1, (d.y - bob) // 1, 1, 1, false, false, it.pal or 0)
+      draw_sprite(it.sprite, 0, d.x // 1, (d.y - bob) // 1, it.pal or 0)
     end
   end
 end
@@ -479,6 +519,7 @@ local function hit_actor(a, dmg, ux, uy, kb)
   if a.hp <= 0 then
     a.dead, a.death_t = true, 0
     player.xp = (player.xp or 0) + (e.xp or 0)
+    if on_kill then on_kill(a) end
     if e.drop and rnd(100) < (e.drop_pct or 0) then
       drops[#drops + 1] = { item = e.drop, x = a.x, y = a.y, t = 0 }
     end
@@ -617,16 +658,15 @@ local function actor_frames(a)
     local n = e.n_death or 1
     local f = a.death_t // (e.spd_death or 6)
     if f >= n then
-      local corpse = (e.spr_corpse or 0) ~= 0 and e.spr_corpse or e.spr_death
-      return corpse or a.w.spr, 0, 0            -- a corpse does not face anywhere
+      return e.spr_corpse or e.spr_death or a.w.spr, 0, 0   -- a corpse does not face anywhere
     end
     return e.spr_death or a.w.spr, f, 0
   end
-  if a.swing > 0 and (e.spr_attack or 0) ~= 0 then
+  if a.swing > 0 and e.spr_attack then
     return e.spr_attack, ((12 - a.swing) // (e.spd_attack or 6)) % (e.n_attack or 1), 1
   end
-  if a.hurt_t > 0 and (e.spr_hurt or 0) ~= 0 then return e.spr_hurt, 0, 1 end
-  if (e.spr_move or 0) ~= 0 then
+  if a.hurt_t > 0 and e.spr_hurt then return e.spr_hurt, 0, 1 end
+  if e.spr_move then
     return e.spr_move, (a.t // (e.spd_move or 8)) % (e.n_move or 1), 1
   end
   return a.w.spr, 0, 1
@@ -636,13 +676,13 @@ local function draw_actors()
   for i = 1, #actors do
     local a = actors[i]
     if not a.gone then
-      local base, f, faced = actor_frames(a)
-      if base and base > 0 then
-        local idx = base + (faced == 1 and a.face * 4 or 0) + f
+      local list, f, faced = actor_frames(a)
+      if list then
+        local idx = (faced == 1 and a.face * 4 or 0) + f
         -- a flinching enemy blinks, so a hit reads even when there is no hurt frame drawn for it
         local blink = st_flashing(a) and (a.t // 4) % 2 == 1
         if (a.hurt_t == 0 or (a.hurt_t // 2) % 2 == 0) and not blink then
-          spr(idx, a.x // 1, a.y // 1, 1, 1, false, false, a.w.pal or 0)
+          draw_sprite(list, idx, a.x // 1, a.y // 1, a.w.pal or 0)
         end
       end
     end
@@ -738,15 +778,13 @@ local function draw_fx(above)
   for i = 1, #fx do
     local e = fx[i]
     local r = D.effects and D.effects[e.id + 1]
-    if r and (r.sprite or 0) > 0 then
+    if r and r.sprite then
       local up = (r.above or 0) ~= 0
       if up == above then
         local n = (r.frames or 1); if n < 1 then n = 1 end
         local sp = (r.spd_frame or 4); if sp < 1 then sp = 4 end
-        local cells = 1 << ((r.scale or 0) > 3 and 3 or (r.scale or 0))
-        local k = (e.t // sp) % n
-        local half = cells * TILE // 2
-        spr(r.sprite + k * cells, e.x // 1 - half, e.y // 1 - half, cells, cells, false, false, r.pal or 0)
+        local half = spr_size(r.sprite) // 2
+        draw_sprite(r.sprite, (e.t // sp) % n, e.x // 1 - half, e.y // 1 - half, r.pal or 0)
       end
     end
   end
@@ -778,7 +816,7 @@ function _init()
   player.weapon = (D.weapons and #D.weapons > 0) and 1 or 0    -- the first weapon, until you can choose
   player.sx, player.sy = player.x, player.y                   -- where this map started, for respawning
   player.st, player.slot = nil, 1
-  inv, quests, kills, vars, fired = {}, {}, {}, {}, {}
+  inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
   shop, game_over, say, talk_q = nil, false, nil, {}
   if resume_save then resume_save() end        -- a cart that saves comes back where it left off
@@ -897,11 +935,19 @@ local function draw_say()
   local tx = x0 + 4
   local who = say.who and D.npcs and D.npcs[say.who + 1]
   if who then
-    local cells = 1 << ((who.scale or 0) > 3 and 3 or (who.scale or 0))
-    local face = who.spr_talk
-    if face then spr(face, x0 + 3, y0 + 3, cells, cells, false, false, who.pal or 0) end
-    tx = x0 + 4 + cells * TILE + 2
-    if who.name then text(who.name, tx, y0 - fontline() - 1, 5) end
+    local face = who.spr_talk or who.sprite
+    local fw = spr_size(face)
+    if face then draw_sprite(face, 0, x0 + 3, y0 + 3, who.pal or 0) end
+    tx = x0 + 4 + fw + 2
+    -- The name sits on the top edge of the box with its own little plate behind it. Drawn straight
+    -- onto the world it was unreadable over anything but flat ground.
+    if who.name then
+      local nw, nh = textw(who.name) + 6, fontline() + 2
+      local nx = x0 + 6
+      rectfill(nx, y0 - nh, nx + nw, y0, 1)
+      rect(nx, y0 - nh, nx + nw, y0, 4)
+      text(who.name, nx + 3, y0 - nh + 1, 5)
+    end
   end
   -- the characters that have arrived so far, counted across the page's lines
   local left = say.shown // 1
@@ -956,6 +1002,31 @@ local function quest_finish(id)
   if r.reward_item then inv_add(r.reward_item, r.reward_count or 1) end
   if (r.reward_xp or 0) > 0 then player.xp = (player.xp or 0) + r.reward_xp end
   if r.target_item and (r.count or 0) > 0 then inv_remove(r.target_item, r.count) end
+  msg, msg_t = (r.name or "Done") .. " - done", 120
+end
+
+-- A kill quest counts kills; a fetch quest counts what you are carrying. Both numbers were in the
+-- editor and neither was ever counted, so a quest could be taken on and never finished.
+function on_kill(a)
+  if a.w.k ~= 0 then return end                 -- only enemies count towards a kill quest
+  for id, state in pairs(quests) do
+    if state == 1 then
+      local r = quest_rec(id)
+      if r and r.target_enemy == a.w.id then
+        kills[id] = (kills[id] or 0) + 1
+        if kills[id] >= (r.count or 1) then quest_finish(id) end
+      end
+    end
+  end
+end
+
+local function quests_check_items()
+  for id, state in pairs(quests) do
+    if state == 1 then
+      local r = quest_rec(id)
+      if r and r.target_item and inv_count(r.target_item) >= (r.count or 1) then quest_finish(id) end
+    end
+  end
 end
 
 local function remove_here(t)
@@ -1053,11 +1124,53 @@ local function pump_actions()
   end
 end
 
+-- The "Only if" box on a trigger: it needs an item in your pockets, or a variable to have reached
+-- some value. Both have been in the editor from the start and neither was ever read, so a locked door
+-- that wanted a key opened for anybody.
+local VOP = {
+  [0] = function(v, w) return v == w end,
+  [1] = function(v, w) return v ~= w end,
+  [2] = function(v, w) return v >  w end,
+  [3] = function(v, w) return v <  w end,
+  [4] = function(v, w) return v >= w end,
+}
+
+local function trigger_allowed(t)
+  if t.needs_item and inv_count(t.needs_item) <= 0 then return false end
+  if t.needs_var then
+    local f = VOP[t.needs_var_op or 0] or VOP[0]
+    if not f(vars[t.needs_var + 1] or 0, t.needs_var_val or 0) then return false end
+  end
+  return true
+end
+
+-- Who can set it off. Only the player could, whatever the editor said, so a pressure plate an enemy
+-- was meant to stand on never went off.
+local function who_inside(t, kinds)
+  for i = 1, #actors do
+    local a = actors[i]
+    if not a.dead and not a.gone then
+      local ax, ay = a.x // TILE, a.y // TILE
+      if ax >= t.x and ax < t.x + t.w and ay >= t.y and ay < t.y + t.h then
+        if kinds == nil or kinds == a.w.k then return true end
+      end
+    end
+  end
+  return false
+end
+
 local function update_triggers()
   local px, py = player.x // TILE, player.y // TILE
   for i, t in ipairs(D.triggers) do
     if t.map == map_i - 1 then
-      local inside = px >= t.x and px < t.x + t.w and py >= t.y and py < t.y + t.h
+      local by = t.by_who or 0
+      local inside = false
+      if by == 0 then
+        inside = px >= t.x and px < t.x + t.w and py >= t.y and py < t.y + t.h
+      elseif by == 1 then
+        inside = (px >= t.x and px < t.x + t.w and py >= t.y and py < t.y + t.h) or who_inside(t, nil)
+      elseif by == 2 then inside = who_inside(t, 1)      -- only an ally
+      else inside = who_inside(t, 0) end                 -- only an enemy
       local when = t.when or 0
       local go = false
       if when == 0 then go = inside
@@ -1067,13 +1180,20 @@ local function update_triggers()
         local every = (t.every_sec or 1) * 60
         go = every > 0 and (frame_t % every) == 0
       end
-      if go and not fired[i] then
-        fired[i] = (t.repeats == 0 or t.repeats == 1)    -- "once" styles latch; "every time" does not
+      if go and not trigger_allowed(t) then go = false end
+      -- How often it may go off. These four used to come out as two: "every time" and "while inside"
+      -- both fired on every single frame you stood in the box, so one step into a room full of words
+      -- queued the same line sixty times a second.
+      --   0 once ever - never again, not even on a later visit to the map
+      --   1 once each visit - again when the map is loaded afresh
+      --   2 every time - again each time you step back in
+      --   3 while inside - every frame you are in it
+      local rp = t.repeats or 0
+      local latched = (rp == 0 and fired_ever[i]) or (rp ~= 0 and rp ~= 3 and fired[i])
+      if rp == 2 and not inside then fired[i] = false end
+      if go and not latched then
+        if rp == 0 then fired_ever[i] = true elseif rp ~= 3 then fired[i] = true end
         run_trigger(t)
-      elseif when == 0 and not inside and (t.repeats or 0) >= 2 then
-        fired[i] = false
-      elseif when == 3 and not go and (t.repeats or 0) >= 2 then
-        fired[i] = false
       end
     end
   end
@@ -1234,6 +1354,7 @@ function _update()
   if player.dead then update_death() end
   update_actors()
   update_drops()
+  quests_check_items()
   if picked and picked.t > 0 then picked.t = picked.t - 1 end
   meters_tick()
   st_tick_all()
@@ -1315,8 +1436,7 @@ function _draw()
   -- the player, blinking while he cannot be hurt, so the safe moment after a hit is visible
   local pblink = st_flashing(player) and (player.t // 4) % 2 == 1
   if not player.dead and not pblink and (player.inv_t == 0 or (player.inv_t // 3) % 2 == 0) then
-    local base = D.player_spr + player.face * 4
-    spr(base + player.frame, player.x // 1, player.y // 1, D.psize // 8, D.psize // 8, false, false, D.player_pal)
+    draw_sprite(D.player_spr, player.face * 4 + player.frame, player.x // 1, player.y // 1, D.player_pal)
   end
 
   draw_fx(true)
@@ -1328,7 +1448,8 @@ function _draw()
   for i, m in ipairs(D.meters) do
     if m.hud == 1 then
       local s = meters[i]
-      local bx, by = 3, 3 + (i - 1) * 8
+      -- below the hearts, which own the top-left corner
+      local bx, by = 3, 3 + (i - 1) * 8 + ((player.max_hp or 0) > 0 and 10 or 0)
       if m.slot == 1 then bx = SW - 43 end
       if m.slot >= 2 then by = SH - 10 - (i - 1) * 8 end
       local w = (40 * (s.v / m.max)) // 1
