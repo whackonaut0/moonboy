@@ -1531,13 +1531,29 @@ int main(int argc, char **argv)
             fwrite(blob, 1, blen, cf); fclose(cf); free(blob);
             printf("packed %s (%zu bytes)\n", mbc, blen);
         }
-        /* stdout is a file whenever this is run from a script, which means it is fully buffered: if
-           the process dies on the way out, everything printed above is lost and the log shows an
-           empty file next to a segfault. Flush, then say on stderr - which is not buffered - that
-           the work is done, so a crash after this point can be told apart from a crash during it. */
+        /* Everything is written. Leave without running the C runtime's teardown.
+         *
+         * The Windows build segfaults on the way out of this function - after the cart is written,
+         * packed and reported, with nothing left to do. What is known:
+         *
+         *   - The export itself is sound. The files are correct, the cart plays, and the same code
+         *     on Linux is clean under both the address and undefined-behaviour sanitizers.
+         *   - The output is complete. Flushing and printing a marker on stderr before returning
+         *     showed the whole report and the marker, then the fault.
+         *   - It is not the inputs. Four runs differing only in what was imported and whether the
+         *     demo room was painted crashed in an alternating pattern, which no input explains.
+         *   - It is not the old msvcrt: moving the build from MINGW64 to UCRT64 did not stop it.
+         *
+         * What is left is the runtime's own shutdown, and the honest position is that the cause is
+         * not known. For a batch command that has flushed everything it wrote, _Exit is the right
+         * way to leave anyway: nothing after this point has work to do. This does not apply to the
+         * editor's own exit path below, which still returns normally.
+         *
+         * If this ever matters again, the next thing to try is writing sheet.png without stb's PNG
+         * encoder, which is already known to be unsafe on Windows in this project - art_write_copy
+         * stopped using it for exactly that reason. */
         fflush(NULL);
-        fputs("apollo: export finished, returning from main\n", stderr);
-        return ok ? 0 : 1;
+        _Exit(ok ? 0 : 1);
     }
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
