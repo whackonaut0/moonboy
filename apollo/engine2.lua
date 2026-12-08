@@ -411,11 +411,35 @@ local function update_player()
 
   player.moving = (ax ~= 0 or ay ~= 0)
   if player.moving then player.dx, player.dy = ax, ay end
-  if ay < 0 then player.face = 0 elseif ax > 0 then player.face = 1
-  elseif ay > 0 then player.face = 2 elseif ax < 0 then player.face = 3 end
+  -- "Hold a button to lock your facing" was a setting that never locked anything, so strafing - which
+  -- the design asks for by name - was impossible.
+  local locked = (g.aim or 0) == 1 and btn(Y)
+  if not locked then
+    if ay < 0 then player.face = 0 elseif ax > 0 then player.face = 1
+    elseif ay > 0 then player.face = 2 elseif ax < 0 then player.face = 3 end
+  end
 
-  local nx = player.x + ax * sp
-  local ny = player.y + ay * sp
+  -- Acceleration and friction: movement used to snap to full speed and stop dead, whatever the
+  -- settings said. With both at zero it still does, so nothing changes for a game that wants that.
+  local acc, fric = g.accel or 0, g.friction or 0
+  local tx, ty = ax * sp, ay * sp
+  if acc > 0 then
+    local rate = acc / 60
+    player.vx = player.vx + (tx - player.vx) * rate
+    player.vy = player.vy + (ty - player.vy) * rate
+    if not player.moving and fric > 0 then
+      local drag = 1 - fric / 60
+      if drag < 0 then drag = 0 end
+      player.vx, player.vy = player.vx * drag, player.vy * drag
+      if math.abs(player.vx) < 0.05 then player.vx = 0 end
+      if math.abs(player.vy) < 0.05 then player.vy = 0 end
+    end
+  else
+    player.vx, player.vy = tx, ty
+  end
+
+  local nx = player.x + player.vx
+  local ny = player.y + player.vy
   local w, h = D.psize, D.psize
   if free_box(nx // 1, player.y // 1, w, h) then player.x = nx end
   if free_box(player.x // 1, ny // 1, w, h) then player.y = ny end
@@ -1908,7 +1932,15 @@ function _update()
   local g = D.game
   local m = cur()
   local fx_, fy_ = player.x, player.y
-  if cam_at then fx_, fy_ = cam_at.x, cam_at.y end      -- told to look somewhere, so it looks there
+  if cam_at then fx_, fy_ = cam_at.x, cam_at.y
+  elseif (g.deadzone or 0) > 0 then
+    -- the camera leaves him alone until he is this far from the middle of it
+    local dz = g.deadzone
+    local cx, cy = cam.x + SW / 2, cam.y + SH / 2
+    local dx, dy = player.x - cx, player.y - cy
+    fx_ = cx + (dx >  dz and dx - dz or (dx < -dz and dx + dz or 0))
+    fy_ = cy + (dy >  dz and dy - dz or (dy < -dz and dy + dz or 0))
+  end
   if g.camera == 0 then                      -- one screen at a time
     cam.x = (fx_ // SW) * SW
     cam.y = (fy_ // SH) * SH
