@@ -6,6 +6,28 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.13.0 - 2026-12-08
+
+**Added**
+- **People who are somebody.** Pressing A at whoever is in front of you talks to them, and what
+  happens is decided by what they are: a shopkeeper opens their shop after their line, a quest giver
+  hands over their quest, a healer puts you right, anybody else says their piece, and somebody
+  marked Silent says nothing. Before this an NPC stood where it was put and sold nothing unless a
+  trigger did the work.
+- **Routines.** Stay put, go home at night, work by day and sleep at night, appear only at night, or
+  live on one map and be nowhere else.
+- **Every quest kind.** The dropdown offered seven and counted two. Reach a place, Talk to someone,
+  Survive for a time and Escort someone all work, and the three with no way to say WHERE or WHO have
+  the fields for it now.
+- **A quest log on START**: what you have taken on, what it said, how far along you are, your level.
+  A quest's Description had never been shown anywhere at all.
+
+**Fixed**
+- The player kept acting while a dialogue box was open, so pressing A to read a line also pressed A
+  at whoever was standing in front of you and the conversation started over for ever.
+- `_init` was setting two globals instead of its own variables, so the quest log and a half-finished
+  conversation survived a restart.
+
 ## 0.12.0 - 2026-12-08
 
 **Added — the things the editor offered and the game never did**
