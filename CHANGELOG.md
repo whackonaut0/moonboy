@@ -6,6 +6,48 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.12.0 - 2026-12-08
+
+**Added — the things the editor offered and the game never did**
+- **Ranged weapons and projectiles.** Pistols, rifles, shotguns with real pellets and spread,
+  automatic fire while you hold the button, thrown things that fall as they fly. Magazines that
+  empty, reload from your pockets and refuse to fire when you are out. Projectiles that pierce,
+  bounce off walls, home onto a target, leave a status on what they hit and play their own
+  fired / flying / hit / missed sounds. Enemies spit and throw them too. Two reference fields were
+  missing entirely, which is why none of it could ever have worked: a weapon had no way to say what
+  it fires and an enemy had no way to say what it spits.
+- **An NPC can ask you something.** A conversation can end in a question with up to three answers,
+  each running an action. Before this, dialogue ran in a straight line and the only branch in the
+  whole editor was a trigger condition.
+- **The meters are finished.** "Drawn as" chooses a bar, hearts, pips, a number or hidden; the icon
+  is drawn beside it; "Where" puts it in any of five places; a swing or a shot costs what you said;
+  an empty meter can stop you running or swinging, kill you, hurt you over time, apply a status or
+  drain another meter; a full one can apply a status or spill into health; coming back waits out
+  the rest delay. Twelve of the twenty-five fields used to do nothing.
+- **Levels.** XP was counted and thrown away. Levelling follows the curve you chose and is worth
+  health.
+- **Day and night**, which the meters needed.
+- **Movement with weight**: acceleration and friction, and a camera deadzone. Left at zero,
+  movement snaps the way it always did.
+- **Strafing**: "Hold a button to lock your facing" never locked anything.
+
+**Fixed — more fields that were lying**
+- A trigger's **"Wait first"** held nothing back.
+- An effect's **"Lights the area"** did nothing.
+- An enemy's **headshot**, **calls others nearby** and **can infect the player** did nothing - the
+  last one in a zombie game. Its Death dropdown offered Explode and Split into two and both behaved
+  as Vanish. Its corpse could be told to block the way and never did.
+- **Variables** were plain numbers: flag, number and timer kinds, minimum and maximum all did
+  nothing. A new variable defaulted to a flag, so "add 7" quietly became 1; the whole-number kind
+  is first in the list now.
+- A quest's **time limit** never ran out, and pleasing a faction did nothing.
+- **Map changes** offered a fade, a wipe and a push, and all three cut.
+- The **frame rate** setting never reached the console.
+- **Pressing X** to use what you were holding crashed the cart, because the code behind it sat
+  below the place that called it.
+- **"Sprite size"** on a record was read by nothing - the art sheet's cell size decides it - so the
+  five copies of that field are gone rather than left sitting there.
+
 ## 0.11.0 - 2026-12-07
 
 **Fixed — Moonboy is not an 8 x 8 console**
