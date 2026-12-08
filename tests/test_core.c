@@ -63,10 +63,41 @@ static const uint8_t *mk_cart(const char *main_src, ...)
     if (mb_pack_build(f, n, &g_img, &g_imglen, msg, sizeof msg) != 0) { printf("pack failed: %s\n", msg); exit(2); }
     return g_img;
 }
+/* Today's limits, written into a test's Lua source or its expected message in place of a token.
+ * These cases used to carry 44, 45, 255 and 256 as digits, and the day the palette library grew they
+ * all failed at once - correctly, but a case that has to be hand-edited whenever a constant moves
+ * eventually gets hand-edited wrongly. LAST_PAL is the highest palette a game may ask for, PAST_PAL
+ * the first one it may not, and the same for tiles. Every cart loader below runs its source through
+ * this, so a test only has to write the token. */
+static const char *limits(const char *in)
+{
+    static char ring[8][2048];
+    static int turn;
+    char *o = ring[turn = (turn + 1) % 8];
+    const struct { const char *tok; int val; } T[] = {
+        { "LAST_PAL",  MB_NUM_PALETTES - 1 }, { "PAST_PAL",  MB_NUM_PALETTES },
+        { "LAST_TILE", MB_NUM_SPRITES - 1 },  { "PAST_TILE", MB_NUM_SPRITES },
+    };
+    size_t n = 0;
+    for (const char *p = in; *p && n + 16 < sizeof ring[0]; ) {
+        int hit = 0;
+        for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
+            size_t tl = strlen(T[i].tok);
+            if (!strncmp(p, T[i].tok, tl)) {
+                n += (size_t)snprintf(o + n, sizeof ring[0] - n, "%d", T[i].val);
+                p += tl; hit = 1; break;
+            }
+        }
+        if (!hit) o[n++] = *p++;
+    }
+    o[n] = 0;
+    return o;
+}
+
 static mb_t *run_cart(const char *src, int frames)
 {
     mb_t *mb = new_mb(); char err[128];
-    const uint8_t *img = mk_cart(src, (const char *)NULL);
+    const uint8_t *img = mk_cart(limits(src), (const char *)NULL);
     if (mb_load_cart(mb, img, g_imglen, err, sizeof err) != 0) { printf("load failed: %s\n", err); exit(2); }
     for (int i = 0; i < frames; i++) mb_tick(mb, 0);
     return mb;
@@ -74,7 +105,7 @@ static mb_t *run_cart(const char *src, int frames)
 static mb_t *run_cart_meta(const char *src, const char *meta, int frames)
 {
     mb_t *mb = new_mb(); char err[128];
-    const uint8_t *img = mk_cart(src, "meta.txt", meta, (const char *)NULL);
+    const uint8_t *img = mk_cart(limits(src), "meta.txt", meta, (const char *)NULL);
     if (mb_load_cart(mb, img, g_imglen, err, sizeof err) != 0) { printf("load failed: %s\n", err); exit(2); }
     for (int i = 0; i < frames; i++) mb_tick(mb, 0);
     return mb;
@@ -88,6 +119,7 @@ static int px(mb_t *mb, int x, int y) { return mb_pixels(mb)[y * mb_screen_w(mb)
 /* Build a cart from main.lua plus sheet.bin / map.bin and load it. */
 static mb_t *load_art_cart(const char *src, const uint8_t *sheet, const uint8_t *map)
 {
+    src = limits(src);
     mb_pack_file_t f[3] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, MB_SHEET_W * MB_SHEET_H / 2}, {"map.bin", map, 2 * MB_MAP_CELLS}};
     char msg[160]; free(g_img); g_img = NULL;
     if (mb_pack_build(f, 3, &g_img, &g_imglen, msg, sizeof msg) != 0) { printf("pack failed: %s\n", msg); exit(2); }
@@ -103,7 +135,7 @@ static void sheet_put(uint8_t *sheet, int x, int y, int v)
 
 static void test_gfx(void)
 {
-    printf("gfx (45 palettes x 5 shades)\n");
+    printf("gfx (%d palettes x %d shades)\n", MB_NUM_PALETTES, MB_PAL_COLORS);
     /* sprite sheet: sprite 1 (sheet x 8..15, y 0..7) = shade 3 everywhere except its top-left pixel = 0 (see-through) */
     uint8_t sheet[MB_SHEET_W * MB_SHEET_H / 2]; memset(sheet, 0, sizeof sheet);
     for (int y = 0; y < 8; y++) for (int x = 8; x < 16; x++) sheet_put(sheet, x, y, (x == 8 && y == 0) ? 0 : 3);
@@ -117,7 +149,7 @@ static void test_gfx(void)
         " spr(1,60,80)\n spr(1,60,90,1,1,false,false,9)\n spr(1,60,100,1,1,true,false)\n map(0,0,100,80,2,1)\n text('I',120,100,4)\n"
         " pset(-5,-5,4) pset(500,500,4) circfill(-50,-50,3,4)\n"
         " pset(130,5)\n color(1)\n pset(131,5)\n color(4)\n"
-        " palette(11)\n spr(1,60,110)\n palette(0)\n palette(44)\n rectfill(140,40,142,42,1)\n pset(141,41,4)\n palette(0)\nend";
+        " palette(11)\n spr(1,60,110)\n palette(0)\n palette(LAST_PAL)\n rectfill(140,40,142,42,1)\n pset(141,41,4)\n palette(0)\nend";
     mb_t *mb = load_art_cart(src, sheet, map);
     mb_tick(mb, 0);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
@@ -140,7 +172,10 @@ static void test_gfx(void)
     CHECK(px(mb, 60, 110) == CID(0, 2) && px(mb, 61, 110) == CID(11, 3));   /* spr without a palette argument uses the current palette() */
     CHECK(px(mb, 130, 5) == CID(0, 5));                                  /* the default pen is the lightest shade */
     CHECK(px(mb, 131, 5) == CID(0, 1));                                  /* color(1) */
-    CHECK(px(mb, 140, 40) == CID(44, 1) && px(mb, 141, 41) == CID(44, 4) && px(mb, 142, 42) == CID(44, 1));   /* palette 44 is reachable */
+    {   /* the last palette in the library is reachable, whatever number that is today */
+        const int last = MB_NUM_PALETTES - 1;
+        CHECK(px(mb, 140, 40) == CID(last, 1) && px(mb, 141, 41) == CID(last, 4) && px(mb, 142, 42) == CID(last, 1));
+    }
     for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) if (mb_pixels(mb)[i] >= MB_NUM_COLORS) { CHECK(!"colour id out of range"); break; }
     mb_free(mb);
 }
@@ -243,7 +278,7 @@ static void test_palette_api(void)
     printf("palette / map / sheet API\n");
     const char *src =
         "function _init()\n"
-        " print(palette())\n palette(44) print(palette())\n cls() print(pget(0,0), ppal(0,0))\n"
+        " print(palette())\n palette(LAST_PAL) print(palette())\n cls() print(pget(0,0), ppal(0,0))\n"
         " pset(3,3,4) print(pget(3,3), ppal(3,3))\n print(pget(-1,0), ppal(-1,0), pget(SCREEN_W,0), pget(0,SCREEN_H))\n"
         " mset(2,2,7,5) print(mget(2,2), mpal(2,2))\n mset(2,2,9) print(mget(2,2), mpal(2,2))\n print(mget(99,0), mpal(99,0), mget(-1,-1))\n"
         " sset(0,0,3) print(sget(0,0))\n sset(0,0,0) print(sget(0,0))\n print(sget(500,0), sget(0,500))\n"
@@ -251,7 +286,14 @@ static void test_palette_api(void)
         " print(pcall(pal, 1, 2))\nend\nfunction _draw() end";
     mb_t *mb = run_cart(src, 1);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
-    CHECK_STR_HAS(g_log, "0|44|1\t44|4\t44|0\t0\t0\t0|7\t5|9\t5|0\t0\t0|3|0|0\t0|number\t45\ttrue\tfalse|false\t");
+    {
+        char want[200];
+        const int last = MB_NUM_PALETTES - 1;
+        snprintf(want, sizeof want,
+                 "0|%d|1\t%d|4\t%d|0\t0\t0\t0|7\t5|9\t5|0\t0\t0|3|0|0\t0|number\t%d\ttrue\tfalse|false\t",
+                 last, last, last, MB_NUM_PALETTES);
+        CHECK_STR_HAS(g_log, want);
+    }
     CHECK_STR_HAS(g_log, "does not exist on Moonboy");
     mb_free(mb);
 
@@ -259,9 +301,9 @@ static void test_palette_api(void)
     static const struct { const char *code; const char *has; } bad[] = {
         {"pset(1,1,0)", "shade must be 1"}, {"pset(1,1,6)", "shade must be 1"}, {"cls(0)", "shade must be 1"}, {"color(6)", "shade must be 1"},
         {"rectfill(0,0,5,5,9)", "shade must be 1"}, {"text('A',0,0,16)", "shade must be 1"},
-        {"palette(45)", "palette must be 0..44"}, {"palette(-1)", "palette must be 0..44"},
-        {"spr(1,0,0,1,1,false,false,45)", "palette must be 0..44"},
-        {"mset(0,0,300)", "tile must be 0..255"}, {"mset(0,0,1,45)", "palette must be 0..44"},
+        {"palette(PAST_PAL)", "palette must be 0..LAST_PAL"}, {"palette(-1)", "palette must be 0..LAST_PAL"},
+        {"spr(1,0,0,1,1,false,false,PAST_PAL)", "palette must be 0..LAST_PAL"},
+        {"mset(0,0,PAST_TILE)", "tile must be 0..LAST_TILE"}, {"mset(0,0,1,PAST_PAL)", "palette must be 0..LAST_PAL"},
         {"sset(0,0,6)", "0 (see-through)"}, {"sset(0,0,-1)", "0 (see-through)"},
         {"depth(9)", "depth must be -8..8"}, {"depth(-9)", "depth must be -8..8"},
         {"pal(1,2)", "does not exist on Moonboy"}, {"palt(0,false)", "does not exist on Moonboy"}, {"palset(1,2)", "does not exist on Moonboy"},
@@ -270,7 +312,7 @@ static void test_palette_api(void)
         char code[200]; snprintf(code, sizeof code, "function _draw() %s end", bad[i].code);
         mb = run_cart(code, 1);
         if (mb_state(mb) != MB_STATE_ERROR) printf("  (no error for: %s)\n", bad[i].code);
-        CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), bad[i].has);
+        CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), limits(bad[i].has));
         mb_free(mb);
     }
 
@@ -317,11 +359,15 @@ static void test_cart_art_rules(void)
     mb = load_bad(ok, 3); CHECK(mb_state(mb) != MB_STATE_ERROR); mb_free(mb);
     sheet[10] = 0;
 
-    /* a map cell with palette 45 is refused; so is an old 4096-byte map.bin, and a wrong-sized sheet */
-    map[MB_MAP_CELLS + 7] = 45;
-    mb = load_bad(ok, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "map.bin cell 7 uses palette 45"); mb_free(mb);
-    map[MB_MAP_CELLS + 7] = 44;
-    mb = load_bad(ok, 3); CHECK(mb_state(mb) != MB_STATE_ERROR); mb_free(mb);   /* 44 is the last palette */
+    /* a map cell one past the last palette is refused; so is an old 4096-byte map.bin, and a wrong-sized sheet */
+    {
+        char want[64];
+        snprintf(want, sizeof want, "map.bin cell 7 uses palette %d", MB_NUM_PALETTES);
+        map[MB_MAP_CELLS + 7] = (uint8_t)MB_NUM_PALETTES;
+        mb = load_bad(ok, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), want); mb_free(mb);
+        map[MB_MAP_CELLS + 7] = (uint8_t)(MB_NUM_PALETTES - 1);
+        mb = load_bad(ok, 3); CHECK(mb_state(mb) != MB_STATE_ERROR); mb_free(mb);   /* the last palette is fine */
+    }
     map[MB_MAP_CELLS + 7] = 0;
     mb_pack_file_t oldmap[3] = {{"main.lua", (const uint8_t *)src, strlen(src)}, {"sheet.bin", sheet, sizeof sheet}, {"map.bin", map, MB_MAP_CELLS}};
     mb = load_bad(oldmap, 3); CHECK(mb_state(mb) == MB_STATE_ERROR); CHECK_STR_HAS(mb_error(mb), "map.bin is 4096 bytes, expected 8192"); mb_free(mb);
@@ -351,13 +397,22 @@ static void test_cart_art_rules(void)
     write_text(dir, "palette.txt", "000000\n");
     CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0); CHECK_STR_HAS(msg, "palette.txt is not supported");
     char path[600]; snprintf(path, sizeof path, "%s/palette.txt", dir); remove(path);
-    write_text(dir, "map.csv", "1,2:7,0\n3,0,44\n");
+    {
+        char row[64];
+        snprintf(row, sizeof row, "1,2:7,0\n3,0,%d\n", MB_NUM_PALETTES - 1);
+        write_text(dir, "map.csv", row);
+    }
     CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) == 0);
     mb = new_mb(); CHECK(mb_load_cart(mb, o, ol, err, sizeof err) == 0); mb_tick(mb, 0);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
     mb_free(mb); free(o);
-    write_text(dir, "map.csv", "1,2:45\n");
-    CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0); CHECK_STR_HAS(msg, "palette 45 is out of range");
+    {
+        char row[64], want[64];
+        snprintf(row, sizeof row, "1,2:%d\n", MB_NUM_PALETTES);
+        snprintf(want, sizeof want, "palette %d is out of range", MB_NUM_PALETTES);
+        write_text(dir, "map.csv", row);
+        CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0); CHECK_STR_HAS(msg, want);
+    }
     write_text(dir, "map.csv", "1,300\n");
     CHECK(mb_pack_dir(dir, &o, &ol, msg, sizeof msg) != 0);
     snprintf(path, sizeof path, "%s/map.csv", dir); remove(path);
@@ -1174,7 +1229,8 @@ static void test_system_api(void)
         " print(mv .. ',' .. pct .. ',' .. tostring(sys.launch(2)) .. ',' .. tostring(sys.launch(9)) .. ',' .. sys.version())\n"
         " print(tostring(pcall(sys.set, 'sd', 1)) .. tostring(pcall(sys.get, 'nope')))\n"
         " sys.set('theme', 99); local t1 = sys.get('theme'); sys.set('theme', -5); local t2 = sys.get('theme'); sys.set('theme', 7)\n"
-        " local n1, a1 = sys.palette_name(0); local n2, a2 = sys.palette_name(45)\n"
+        /* 999, not 45: this asks for a palette outside the library, and 45 stopped being outside it */
+        " local n1, a1 = sys.palette_name(0); local n2, a2 = sys.palette_name(999)\n"
         " print('theme' .. t1 .. ',' .. t2 .. ',' .. sys.get('theme') .. ':' .. n1 .. ':' .. a1 .. ':' .. #n2 .. #a2)\n"
         " cls(1); sys.icon(1, 10, 10); sys.icon(1, 50, 50, 2); sys.icon(3, 110, 100)\n"
         "end function _update() end function _draw() end";
@@ -1188,7 +1244,11 @@ static void test_system_api(void)
     CHECK(strstr(g_log, "|100,1,1,55") != NULL);
     CHECK(strstr(g_log, "|3725,") != NULL && strstr(g_log, ",true,false," MB_VERSION_STR) != NULL);
     CHECK(g_sys_launch == 1);                                          /* sys.launch(2) is the second cart: index 1 */
-    CHECK(strstr(g_log, "theme44,0,7:Sadness:finn:00") != NULL);       /* theme is clamped to 0..44; palette_name gives name and author, empty outside */
+    {   /* the theme is clamped to the library; palette_name gives name and author, empty outside */
+        char want[80];
+        snprintf(want, sizeof want, "theme%d,0,7:Sadness:finn:00", MB_NUM_PALETTES - 1);
+        CHECK(strstr(g_log, want) != NULL);
+    }
     CHECK(strstr(g_log, "falsefalse") != NULL);                        /* 'sd' is read only, unknown names are errors */
     CHECK(px(mb, 10, 10) == CID(5, 3) && px(mb, 33, 33) == CID(5, 3) && px(mb, 9, 10) == CID(0, 1) && px(mb, 34, 10) == CID(0, 1));   /* 24x24 icon at 1x */
     CHECK(px(mb, 50, 50) == CID(5, 3) && px(mb, 97, 97) == CID(5, 3) && px(mb, 98, 98) == CID(0, 1));                           /* ... and at 2x */

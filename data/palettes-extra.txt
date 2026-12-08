@@ -1,0 +1,13 @@
+# Palettes written for Moonboy but with nowhere to put them: the library is full at 50, because a pixel is one byte
+# holding palette * 5 + shade and (50 + 1) * 5 = 255. Same format as data/palettes.txt. Swap any of these in for one
+# of palettes 45-49, or add them all if the framebuffer is ever widened to two bytes a pixel.
+rust-belt | Rust Belt | Moonboy project | - | 1e1b19 443a33 7a5c45 a86d44 d8a97c | -
+bone-orchard | Bone Orchard | Moonboy project | - | 24221e 4e4a41 8b8573 c6bfa6 f2eedc | -
+fungal-bloom | Fungal Bloom | Moonboy project | - | 21162b 472c55 7d5582 b98fa6 f0e0d2 | -
+monsoon | Monsoon | Moonboy project | - | 161e24 33454d 58747a 8daba8 cfe3db | -
+sepia-reel | Sepia Reel | Moonboy project | - | 201811 4c3724 87623f bd9768 ebd7b3 | -
+royal-tomb | Royal Tomb | Moonboy project | - | 150f22 33224c 5c3f6e 9c7a45 e8c96b | -
+sunbleach | Sunbleach | Moonboy project | - | 4a3d33 8a765c c0aa84 e2d2aa f8f1d8 | -
+cinder | Cinder | Moonboy project | - | 1a1616 3d2a25 723f2c bd6b33 f2c072 | -
+glacier-melt | Glacier Melt | Moonboy project | - | 1f384a 3c6c8a 72a8c0 b6d9e4 f4fbfd | -
+nightfall | Nightfall | Moonboy project | - | 080b1c 1b2242 3b4670 6d79a3 d8ddf0 | -

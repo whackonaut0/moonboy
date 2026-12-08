@@ -1,7 +1,7 @@
 # The Moonboy palette library
 
-Moonboy has exactly **45 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).
-Every tile, sprite, shape and piece of text on screen is drawn with one of these 45 palettes. Games cannot define any other colours.
+Moonboy has exactly **50 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).
+Every tile, sprite, shape and piece of text on screen is drawn with one of these 50 palettes. Games cannot define any other colours.
 
 Inside each palette the colours run from dark to light, so **shade 1 is the darkest and shade 5 the lightest**.
 Two palettes are the exception and keep the order their artist chose (marked "artist order" below). The order can also differ
@@ -54,6 +54,11 @@ from the order a palette is shown where it was first published.
 | 42 | Armageddon | MirruTatep | `44131e` | `8a4119` | `ce4536` | `e48d62` | `fdd19b` |
 | 43 | Emerald Eden | MirruTatep | `301a47` | `3d7f34` | `5fcc28` | `b3e76e` | `f5fbd5` |
 | 44 | Dustbowl | MirruTatep | `2a3032` | `516763` | `90876f` | `b9a983` | `dbcfb3` |
+| 45 | Permafrost | Moonboy project | `1b2a3d` | `33556e` | `6293a8` | `a8cfd9` | `e4f4f7` |
+| 46 | Obsidian | Moonboy project | `141012` | `361d1d` | `6e2b1f` | `b54b22` | `f09a4a` |
+| 47 | Deep Trench | Moonboy project | `040d1a` | `0e2b42` | `1b5569` | `33929b` | `8fd6cf` |
+| 48 | Static Shock | Moonboy project | `19122e` | `3b2461` | `6d4593` | `c0a83a` | `f7f27a` |
+| 49 | Venom | Moonboy project | `101c12` | `244022` | `46752c` | `86b033` | `d6e85c` |
 
 Palette 0 is the default system palette (the home screen uses it until the player changes the theme in Settings).
 

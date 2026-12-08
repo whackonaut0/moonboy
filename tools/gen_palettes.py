@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate core/mb_palettes.c and docs/PALETTES.md from data/palettes.txt.
 
-The library is exactly 45 palettes of 5 colours. Inside every palette the five colours are sorted from dark to light by
+The library is exactly 50 palettes of 5 colours. Inside every palette the five colours are sorted from dark to light by
 brightness = (54 R + 183 G + 19 B) >> 8 (Rec.709 weights, sum 256), so shade 1 is the darkest and shade 5 the lightest.
 Two colours of one palette with the same brightness are an error (the order would be ambiguous), unless the palette is marked
 "=" (keep the order as written).
@@ -10,7 +10,15 @@ Usage: python3 tools/gen_palettes.py          (run from anywhere)
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'data', 'palettes.txt')
-N_PAL, N_SHADE = 45, 5
+N_PAL, N_SHADE = 50, 5
+
+# Fifty is a ceiling, not a taste. A framebuffer pixel is one byte holding a colour number, and the colour number is
+# palette * N_SHADE + shade, so the library plus the live logo palette must fit in 256 of them. Raising N_PAL past 50
+# would silently make colour numbers that cannot be stored, and the symptom would be wrong colours on the device
+# rather than an error here, so refuse it here instead.
+assert (N_PAL + 1) * N_SHADE <= 256, (
+    "%d palettes needs %d colour numbers; a one-byte framebuffer holds 256. Widen the framebuffer first."
+    % (N_PAL, (N_PAL + 1) * N_SHADE))
 
 def bright(rgb): return (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8
 
@@ -62,8 +70,8 @@ c += ['};', '',
 open(os.path.join(ROOT, 'core', 'mb_palettes.c'), 'w', newline='\n').write('\n'.join(c))
 
 d = ['# The Moonboy palette library', '',
-     'Moonboy has exactly **45 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).',
-     'Every tile, sprite, shape and piece of text on screen is drawn with one of these 45 palettes. Games cannot define any other colours.', '',
+     'Moonboy has exactly **50 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).',
+     'Every tile, sprite, shape and piece of text on screen is drawn with one of these 50 palettes. Games cannot define any other colours.', '',
      'Inside each palette the colours run from dark to light, so **shade 1 is the darkest and shade 5 the lightest**.',
      'Two palettes are the exception and keep the order their artist chose (marked "artist order" below). The order can also differ',
      'from the order a palette is shown where it was first published.', '',

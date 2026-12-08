@@ -65,7 +65,12 @@ static int pal_arg(lua_State *L, int i)
     /* The system cart may also name the live palette (MB_LIVE_PALETTE), whose colours it sets with sys.tint.
      * A game cannot: the console's colour rule holds for every cart but the console's own. */
     int top = getmb(L)->is_system ? MB_LIVE_PALETTE : MB_NUM_PALETTES - 1;
-    if (p < 0 || p > top) luaL_argerror(L, i, getmb(L)->is_system ? "palette must be 0..45" : "palette must be 0..44");
+    if (p < 0 || p > top) {
+        /* built from the macro, not typed in: these said 0..44 for a day after the library grew */
+        char m[48];
+        snprintf(m, sizeof m, "palette must be 0..%d", top);
+        luaL_argerror(L, i, m);
+    }
     return p;
 }
 
@@ -124,7 +129,7 @@ static int f_pget(lua_State *L)        /* pget(x, y) -> the shade (1..5) of that
     lua_pushinteger(L, c < 0 ? 0 : c % MB_PAL_COLORS + 1);
     return 1;
 }
-static int f_ppal(lua_State *L)        /* ppal(x, y) -> the palette (0..44) of that screen pixel; 0 outside the screen */
+static int f_ppal(lua_State *L)        /* ppal(x, y) -> the palette (0..MB_NUM_PALETTES-1) of that screen pixel; 0 outside the screen */
 {
     int c = mb_pget(getmb(L), ai(L, 1), ai(L, 2));
     lua_pushinteger(L, c < 0 ? 0 : c / MB_PAL_COLORS);
@@ -175,7 +180,7 @@ static int f_mget(lua_State *L)        /* mget(x, y) -> the tile number; 0 outsi
     lua_pushinteger(L, (x < 0 || x >= MB_MAP_W || y < 0 || y >= MB_MAP_H) ? 0 : getmb(L)->map[y * MB_MAP_W + x]);
     return 1;
 }
-static int f_mpal(lua_State *L)        /* mpal(x, y) -> the palette (0..44) of that map cell; 0 outside the map */
+static int f_mpal(lua_State *L)        /* mpal(x, y) -> the palette (0..MB_NUM_PALETTES-1) of that map cell; 0 outside the map */
 {
     int x = ai(L, 1), y = ai(L, 2);
     lua_pushinteger(L, (x < 0 || x >= MB_MAP_W || y < 0 || y >= MB_MAP_H) ? 0 : getmb(L)->mappal[y * MB_MAP_W + x]);
@@ -243,7 +248,9 @@ static int f_clip(lua_State *L)
  * consoles fails with a useful message instead of "attempt to call a nil value". */
 static int f_removed(lua_State *L)
 {
-    return luaL_error(L, "%s() does not exist on Moonboy: the console has 45 fixed palettes and games cannot define colours. Use palette(n) to choose one, and see docs/API.md", lua_tostring(L, lua_upvalueindex(1)));
+    return luaL_error(L, "%s() does not exist on Moonboy: the console has %d fixed palettes and games cannot define "
+                         "colours. Use palette(n) to choose one, and see docs/API.md",
+                      lua_tostring(L, lua_upvalueindex(1)), MB_NUM_PALETTES);
 }
 /* tone(), note() and duty() belonged to a chip-style synthesizer that Moonboy does not have: all sound comes from the built-in
  * instruments. Same idea: a useful message instead of "attempt to call a nil value". */
@@ -628,7 +635,7 @@ static int s_battery(lua_State *L)     /* sys.battery() -> millivolts (0 = unkno
     return 2;
 }
 static int s_version(lua_State *L) { lua_pushstring(L, MB_VERSION_STR); return 1; }
-static int s_palname(lua_State *L)     /* sys.palette_name(p) -> name, author of console palette p (0..44); empty strings outside */
+static int s_palname(lua_State *L)     /* sys.palette_name(p) -> name, author of console palette p (0..MB_NUM_PALETTES-1); empty strings outside */
 {
     int p = ai(L, 1);
     lua_pushstring(L, mb_palette_name(p)); lua_pushstring(L, mb_palette_author(p));

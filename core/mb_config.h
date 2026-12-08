@@ -17,7 +17,7 @@
 /* Colour model: the console has exactly MB_NUM_PALETTES fixed palettes of MB_PAL_COLORS colours (plus transparency).
  * Whatever is on screen is drawn with one of them; games cannot define colours. A "colour id" is palette * 5 + (shade - 1),
  * so the framebuffer holds 0..224. Shade 1 is the darkest colour of a palette, shade 5 the lightest (two palettes keep their artist's own order). */
-#define MB_NUM_PALETTES     45
+#define MB_NUM_PALETTES     50
 #define MB_PAL_COLORS       5
 /* One more palette sits above the fixed ones: the LIVE palette. Its five colours are not fixed - the console
  * itself sets them while it runs, so it can fade a thing smoothly through colours the library does not hold.

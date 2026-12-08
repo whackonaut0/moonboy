@@ -1,15 +1,27 @@
-# Moonboy palette library: 45 palettes of 5 colours (plus transparency). THIS FILE IS THE ONLY SOURCE; everything else is generated
+# Moonboy palette library: 50 palettes of 5 colours (plus transparency). THIS FILE IS THE ONLY SOURCE; everything else is generated
 # from it (python3 tools/gen_palettes.py). To change the library, edit this file and run the generator, then rebuild.
 #
 # One palette per line, fields separated by " | ":
 #   slug | name | author | palette page | five hex colours | author page
-# The line number among the palette lines is the palette number (palette(0) .. palette(44)). Line 1 is the default system palette.
+# The line number among the palette lines is the palette number (palette(0) .. palette(49)). Line 1 is the default system palette.
 # Use "-" for a page that is not known. The generator sorts the five colours dark to light, EXCEPT when the hex list starts with "="
 # (e.g. "=17152e 3c566c ..."): then the colours stay in exactly the order written, shade 1 first (used where the artist's own order matters).
 #
 # STATUS: supplied by the owner on 2026-11-30 (Color Palettes PDF). Palette 1 is by finn, 2 by Polyducks, 3 by AprilSundae, 4 by sukinapan,
 # 5 by That Worm, 6-45 by MirruTatep. Palette 2 keeps the artist's order; palette 4 has its last two colours swapped (owner's ruling).
 # Names have the word "Palette" removed (owner's ruling). Credit each author wherever palettes are listed.
+#
+# FIFTY IS THE CEILING, not a preference. A pixel in the framebuffer is one byte holding a colour number, and the
+# colour number is palette * 5 + shade, so the library plus the live logo palette must fit in 256: (50 + 1) * 5 = 255.
+# Palette 50 would need colour number 255 and the live palette would run off the end of a byte. Sixty palettes needs
+# a two-byte framebuffer, which doubles the framebuffer and would take the room the 4096-tile sheet is using.
+#
+# Palettes 45-49 were drafted by Claude on 2026-12-08, when the owner asked for more under the same rules, to fill
+# five monster types the first forty-five cover badly: ice, volcanic rock, the deep sea, lightning and poison. Ten
+# more are written and waiting in data/palettes-extra.txt for the day the framebuffer widens, or to swap in for any
+# of these five. The owner is a professional artist and these are drafts standing in until he says otherwise -
+# overrule any of them freely, and re-credit them to whoever makes the final versions. They are listed as "Moonboy
+# project" rather than under anyone's name, because nobody has put their name to them yet.
 sadness | Sadness | finn | - | 2e364d 425d87 7d95de ddc8f9 fbfef9 | -
 a-blood-steeped-corridor | A Blood-Steeped Corridor | Polyducks | - | =17152e 3c566c 84aea4 d4e2cc e43254 | -
 ink | Ink | AprilSundae | - | 1f1f29 413a42 596070 96a2b3 eaf0d8 | -
@@ -55,3 +67,8 @@ gargoyle | Gargoyle | MirruTatep | - | 3c1020 5e3e60 736f80 9c9086 d1cbb8 | -
 armageddon | Armageddon | MirruTatep | - | 44131e 8a4119 ce4536 e48d62 fdd19b | -
 emerald-eden | Emerald Eden | MirruTatep | - | 301a47 3d7f34 5fcc28 b3e76e f5fbd5 | -
 dustbowl | Dustbowl | MirruTatep | - | 2a3032 516763 90876f b9a983 dbcfb3 | -
+permafrost | Permafrost | Moonboy project | - | 1b2a3d 33556e 6293a8 a8cfd9 e4f4f7 | -
+obsidian | Obsidian | Moonboy project | - | 141012 361d1d 6e2b1f b54b22 f09a4a | -
+deep-trench | Deep Trench | Moonboy project | - | 040d1a 0e2b42 1b5569 33929b 8fd6cf | -
+static-shock | Static Shock | Moonboy project | - | 19122e 3b2461 6d4593 c0a83a f7f27a | -
+venom | Venom | Moonboy project | - | 101c12 244022 46752c 86b033 d6e85c | -
