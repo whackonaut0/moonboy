@@ -35,6 +35,9 @@ local shake_t, shake_amp = 0, 0
 local light_t, light_amt = 0, 0           -- an effect lighting the area up for a moment
 local waiting = {}                       -- triggers counting down their "Wait first"
 local shop_after_talk                    -- a shopkeeper opens their shop once their words are read
+local log_open = false                   -- the quest log, while it is up
+local talk_q = {}                        -- the boxes of a conversation still to be said
+local ask                                -- the question on screen, if the box is asking one
 local wipe_mode, wipe_t = 0, 0           -- the change between maps, while it is happening
 local cam_at, cam_hold = nil, 0          -- somewhere the camera has been told to look, and for how long
 local quests, kills = {}, {}             -- what has been taken on, and what has been killed since
@@ -1248,6 +1251,7 @@ function _init()
   quest_t, standing = {}, {}
   fx, acts_q, acts_wait, shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
   shop, game_over, say, ask, talk_q, shop_after_talk = nil, false, nil, nil, {}, nil
+  log_open = false
   wipe_t, light_t = 0, 0
   while #waiting > 0 do table.remove(waiting) end
   while #shots > 0 do table.remove(shots) end
@@ -1320,10 +1324,6 @@ local function say_wrap(s, w)
   end
   return lines
 end
-
-local talk_q = {}                              -- the boxes of a conversation still to be said
-
-local ask                                      -- the question on screen, if the box is asking one
 
 local function say_open(s, who)
   if not s or s == "" then return end
@@ -1885,6 +1885,59 @@ local function update_triggers()
   end
 end
 
+-- ---- the quest log ------------------------------------------------------------------------------------
+-- START opens it. A quest's Description has never been shown anywhere, so a player could be given
+-- three things to do and have no way to find out what they were.
+local function quest_line(id, r)
+  local k = r.kind or 0
+  if k == 1 and (r.count or 0) > 0 then
+    return (kills[id] or 0) .. " of " .. r.count
+  elseif k == 0 and r.target_item and (r.count or 0) > 0 then
+    return inv_count(r.target_item) .. " of " .. r.count
+  elseif k == 4 then
+    local left = ((r.time_limit or 60) * 60 - (quest_t[id] or 0)) // 60
+    return left .. "s left"
+  elseif quest_t[id] and (r.time_limit or 0) > 0 then
+    return (quest_t[id] // 60) .. "s left"
+  end
+  return ""
+end
+
+local function draw_log()
+  palette(D.ui_pal)
+  draw_frame(2, 2, SW - 3, SH - 3)
+  text("QUESTS", 8, 6, 5)
+  if (D.game.xp_on or 0) ~= 0 then
+    text("LV " .. (player.level or 1), SW - 40, 6, 4)
+  end
+  local y = 6 + fontline() + 4
+  local n = 0
+  for id = 0, #(D.quests or {}) - 1 do
+    local st = quests[id]
+    if st and y < SH - 14 then
+      local r = quest_rec(id)
+      if r then
+        n = n + 1
+        text((st == 2 and "x " or "- ") .. (r.name or "?"), 8, y, st == 2 and 3 or 5)
+        local prog = quest_line(id, r)
+        if prog ~= "" then text(prog, SW - 50, y, 4) end
+        y = y + fontline() + 1
+        if st == 1 and r.brief and r.brief ~= "" then
+          for _, line in ipairs(say_wrap(r.brief, SW - 24)) do
+            if y < SH - 14 then
+              text(line, 14, y, 4)
+              y = y + fontline()
+            end
+          end
+        end
+        y = y + 2
+      end
+    end
+  end
+  if n == 0 then text("Nothing yet.", 8, y, 4) end
+  text("START", SW - 36, SH - 11, 4)
+end
+
 -- ---- shops and saving ---------------------------------------------------------------------------------
 -- A shop charges in whichever item the game settings nominate as money: caps, scrap, coins. With no
 -- money item set there is nothing to pay with, so the shop lists its stock and sells nothing.
@@ -2034,6 +2087,9 @@ function _update()
     if btnp(START) then game_over = false; _init() end
     return
   end
+  -- START opens the quest log and closes it again; the world waits while it is open
+  if btnp(START) and not say and not shop then log_open = not log_open end
+  if log_open then return end
   if shop then update_shop() return end
   if say then update_say() end
   -- A box being read holds the world: without this, pressing A to read a line also pressed A at
@@ -2212,6 +2268,7 @@ function _draw()
       rectfill(0, SH - SH * k, SW, SH, 1)
     end
   end
+  if log_open then draw_log() end
   if shop then draw_shop() end
   if game_over then
     rectfill(0, SH // 2 - 12, SW, SH // 2 + 12, 1)

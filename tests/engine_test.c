@@ -231,6 +231,7 @@ int main(void)
         "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
         "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_log()    return log_open and 1 or 0 end"
         "\nfunction probe_locked() return player.locked and 1 or 0 end"
         "\nfunction probe_hidden(i) return (actors[i] and actors[i].hidden) and 1 or 0 end"
         "\nfunction probe_shopwho() return shop and shop.who or -1 end"
@@ -300,6 +301,30 @@ int main(void)
         printf("the engine will not even load: %s\n", lua_tostring(L, -1)); return 1;
     }
     free(chunk);
+
+    /* From here on, reading or writing a global is an error.
+     *
+     * The engine is one long chunk of locals, so a function written below the place that calls it is
+     * not a forward reference - it is a nil global, and Lua says nothing until that line runs. It has
+     * cost a crash on the X button, a dead firing path, a dead talking path and a quest log that
+     * never reset. This catches all of them the moment they run, and catches a stray assignment the
+     * moment it is made. Everything the console provides was put in _G above, so whatever is there
+     * now is legal and anything else is a mistake. */
+    luaL_dostring(L,
+        "local ok = {}\n"
+        "for k in pairs(_G) do ok[k] = true end\n"
+        "ok._init, ok._update, ok._draw = true, true, true\n"
+        "setmetatable(_G, {\n"
+        "  __index = function(_, k)\n"
+        "    if ok[k] then return nil end\n"
+        "    error('the engine read a global that does not exist: ' .. tostring(k) ..\n"
+        "          ' (something is written below the place that calls it)', 2)\n"
+        "  end,\n"
+        "  __newindex = function(t, k, v)\n"
+        "    if ok[k] or tostring(k):sub(1, 6) == 'probe_' then rawset(t, k, v) return end\n"
+        "    error('the engine wrote a global: ' .. tostring(k) ..\n"
+        "          ' (it meant to write a local that is declared further down)', 2)\n"
+        "  end })\n");
 
     lua_getglobal(L, "_init");
     if (lua_pcall(L, 0, 0, 0) != LUA_OK) { printf("_init threw: %s\n", lua_tostring(L, -1)); return 1; }
@@ -450,6 +475,15 @@ int main(void)
     luaL_dostring(L, "probe_tp(8, 18)");
     frames(L, 5, 0);
     CHECK(num(L, "probe_quest(1)") == 2, "standing on the spot did not finish it");
+
+    /* ---- the quest log ---------------------------------------------------------------------- */
+    /* A quest's Description had never been shown anywhere, so a player could be given three things
+       to do with no way to find out what they were. START opens the log. */
+    luaL_dostring(L, "probe_qclear(); probe_noactors(); probe_revive()");
+    g_held = 0; frames(L, 1, 1u << 8); frames(L, 2, 0);
+    CHECK(num(L, "probe_log()") == 1, "START did not open the quest log");
+    g_held = 0; frames(L, 1, 1u << 8); frames(L, 2, 0);
+    CHECK(num(L, "probe_log()") == 0, "START did not close it again");
 
     /* ---- levels -------------------------------------------------------------------------------- */
     /* XP was counted and thrown away: the settings offered a maximum level and a curve and nothing
