@@ -23,13 +23,17 @@ APOLLO=""
 for p in "$ROOT/build/apollo/apollo2" "$ROOT/build-linux/apollo/apollo2"; do
   [ -x "$p" ] && APOLLO="$p" && break
 done
+# A missing Pillow or a broken export must not cost everyone the APK, so this whole step is allowed
+# to fail and only says so.
 if [ -n "$APOLLO" ] && command -v python3 > /dev/null 2>&1; then
   DEMO="$(mktemp -d)"
-  python3 "$ROOT/tools/make_demo.py" "$DEMO" > /dev/null
-  ( cd "$DEMO" && "$APOLLO" --export cart moon-of-the-dead.moon > /dev/null )
-  if [ -f "$DEMO/cart.mbc" ]; then
+  if python3 "$ROOT/tools/make_demo.py" "$DEMO" > /dev/null 2>&1 &&
+     ( cd "$DEMO" && "$APOLLO" --export cart moon-of-the-dead.moon > /dev/null 2>&1 ) &&
+     [ -f "$DEMO/cart.mbc" ]; then
     cp "$DEMO/cart.mbc" "$ASSETS/moon-of-the-dead.mbc"
     echo "moon-of-the-dead.mbc" >> "$ASSETS/index.txt"
+  else
+    echo "note: could not build Moon of the Dead, so it is not in this APK (is Pillow installed?)" >&2
   fi
   rm -rf "$DEMO"
 else
