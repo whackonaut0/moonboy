@@ -39,12 +39,14 @@ static void stub(lua_State *L, const char *name, lua_CFunction fn)
 /* A tiny world: one room, a player, one zombie standing right next to him, one weapon. */
 static const char *CART =
 "D = {\n"
-"  game = { start_x=2, start_y=2, walk=1.0, run=1.0, diagonals=1, max_hp=6, iframes=30,\n"
+"  game = { start_x=2, start_y=2, walk=1.0, run=1.8, diagonals=1, max_hp=6, iframes=30,\n"
 "           knockback=1, respawn=0, start_map=0, slots=4, hotbar=2,\n"
 "           weight_on=1, weight_max=50, drop_on_death=0, money_item=2 },\n"
 "  psize = 8, player_spr = {sub=1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},\n"
 "  player_pal = 0, ui_pal = 0,\n"
-"  tileflags = {}, meters = {},\n"
+"  tileflags = {},\n"
+"  meters = { { name='Stamina', maximum=20, start=20, units=0, hud=1, hud_slot=0,\n"
+"               drain_attacking=5, blocks_running=1, low_at=5 } },\n"
 /* A trigger the player is standing in from frame one, running four actions: words (which block the
    queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
 "  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} },\n"
@@ -221,6 +223,10 @@ int main(void)
         "\nfunction probe_cool()    return actors[1] and actors[1].cool or -99 end"
         "\nfunction probe_akind()   return actors[1] and actors[1].w.id or -99 end"
         "\nfunction probe_spawn(k,id,x,y) spawn_at(k, id, x, y, 1) end"
+        "\nfunction probe_meter(i) return meters[i] and meters[i].v or -1 end"
+        "\nfunction probe_mfield(i,k,v) D.meters[i][k] = v end"
+        "\nfunction probe_setmeter(i,v) if meters[i] then meters[i].v = v end end"
+        "\nfunction probe_running() return player.running and 1 or 0 end"
         "\nfunction probe_shots()   return #shots end"
         "\nfunction probe_mag()     return player.mag or 0 end"
         "\nfunction probe_wep(n)    player.weapon = n end"
@@ -395,6 +401,32 @@ int main(void)
     luaL_dostring(L, "probe_clear()");
     lua_getglobal(L, "_init");
     lua_pcall(L, 0, 0, 0);
+
+    /* ---- meters -------------------------------------------------------------------------------- */
+    /* Stamina costs five a swing, stops you running when it is empty and takes a point of health a
+       second after that. Twelve of the twenty-five meter fields used to do nothing at all. */
+    luaL_dostring(L, "probe_clear(); probe_noactors(); probe_revive(); probe_tp(5, 5)");
+    luaL_dostring(L, "probe_setmeter(1, 20)");
+    double m0 = num(L, "probe_meter(1)");
+    g_held = 0; frames(L, 1, 1u << 4); frames(L, 2, 0);
+    CHECK(num(L, "probe_meter(1)") == m0 - 5, "a swing cost %g stamina, expected 5",
+          m0 - num(L, "probe_meter(1)"));
+
+    luaL_dostring(L, "probe_setmeter(1, 0)");
+    g_held = 0; frames(L, 2, 1u << 5);                      /* hold B to run */
+    CHECK(num(L, "probe_running()") == 0, "he ran on an empty stamina meter");
+    luaL_dostring(L, "probe_setmeter(1, 20)");
+    frames(L, 2, 1u << 5);
+    CHECK(num(L, "probe_running()") == 1, "he would not run with a full one");
+
+    /* and an empty meter set to hurt him must actually hurt him. Switched on only here: left on in
+       the cart it quietly drains health through every other test in this file. */
+    luaL_dostring(L, "probe_mfield(1,'empty_does',2); probe_mfield(1,'empty_dps',1)");
+    luaL_dostring(L, "probe_setmeter(1, 0); probe_sethp(6)");
+    g_held = 0; frames(L, 130, 0);
+    CHECK(num(L, "probe_php()") < 6, "an empty meter set to take health a second took none");
+    luaL_dostring(L, "probe_mfield(1,'empty_does',0)");
+    luaL_dostring(L, "probe_setmeter(1, 20); probe_revive()");
 
     /* ---- shooting ------------------------------------------------------------------------------- */
     /* A pistol with no rounds must not fire; with rounds it loads a magazine of six and spends them

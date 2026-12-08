@@ -104,40 +104,6 @@ local function flag_value(tx, ty)
   return m.kv[ty * m.w + tx] or 0
 end
 
--- ---- meters ------------------------------------------------------------------------------------------
-local function meter_setup()
-  for i, m in ipairs(D.meters) do
-    meters[i] = { v = m.start, max = m.max, t = 0, hurt_t = 0 }
-  end
-end
-
-local function meter_add(i, n)
-  local s = meters[i]
-  if not s then return end
-  s.v = s.v + n
-  if s.v < 0 then s.v = 0 end
-  if s.v > s.max then s.v = s.max end
-end
-
-local function meters_tick()
-  for i, m in ipairs(D.meters) do
-    local s = meters[i]
-    s.t = s.t + 1
-    local drain = m.drain
-    if player.running and m.drain_run > 0 then drain = drain + m.drain_run end
-    -- per minute, applied once a second so the numbers in the editor mean what they say
-    if s.t % 60 == 0 then
-      if drain > 0 then meter_add(i, -drain / 60) end
-      if m.regen > 0 and s.v < s.max then meter_add(i, m.regen / 60) end
-      if s.v <= 0 then
-        if m.empty == 1 then player.dead = true
-        elseif m.empty == 2 then meter_add(1, -m.empty_dps)
-        elseif m.empty == 4 and m.empty_meter > 0 then meter_add(m.empty_meter, -1) end
-      end
-    end
-  end
-end
-
 -- ---- statuses and effects -----------------------------------------------------------------------------
 -- A status is held by whoever it was put on. The player and every actor keep the same shaped list, so
 -- poison written once works on both. Percentages read as "100 means unchanged", and a field left blank
@@ -233,6 +199,118 @@ function fx_spawn(id, x, y)
   if (r.shake or 0) > 0 then shake_amp, shake_t = r.shake, 20 end
 end
 
+-- ---- meters ------------------------------------------------------------------------------------------
+-- Hunger, fatigue, thirst, stamina: the texture of a survival game. Twelve of these twenty-five
+-- fields used to do nothing, so a meter could drain and sit at zero and the game would not notice.
+-- Day and night. The settings have offered a day length since the first version and nothing ever
+-- got dark, so "extra drain at night" had no night to be extra in.
+local function night_now()
+  local len = (D.game.day_len or 0)
+  if (D.game.daynight or 0) == 0 or len <= 0 then return false end
+  local half = len * 60 * 60 / 2            -- the field is minutes; half of it is night
+  return (frame_t % (half * 2)) >= half
+end
+
+local function meter_max(m) local v = m.maximum or 0 return v > 0 and v or 1 end
+
+local function meter_setup()
+  for i, m in ipairs(D.meters or {}) do
+    meters[i] = { v = m.start or 0, max = meter_max(m), t = 0, rest = 0, low_t = 0, was_full = false }
+  end
+end
+
+local function meter_add(i, n)
+  local s = meters[i]
+  if not s then return end
+  s.v = s.v + n
+  if s.v < 0 then s.v = 0 end
+  if s.v > s.max then s.v = s.max end
+  if n < 0 then s.rest = 0 end                 -- spending it is not resting
+end
+
+-- Is any meter empty and set to stop the player doing this?
+local function meter_blocks(what)
+  for i, m in ipairs(D.meters or {}) do
+    local s = meters[i]
+    if s and s.v <= 0 and (m[what] or 0) ~= 0 then return true end
+  end
+  return false
+end
+
+-- Spend from every meter that charges for a swing or a shot.
+local function meters_spend_attack()
+  for i, m in ipairs(D.meters or {}) do
+    if (m.drain_attacking or 0) > 0 then meter_add(i, -m.drain_attacking) end
+  end
+end
+
+local function meters_tick()
+  for i, m in ipairs(D.meters or {}) do
+    local s = meters[i]
+    if s then
+      s.t = s.t + 1
+      s.rest = s.rest + 1
+      local drain = m.drain_per_min or 0
+      if player.running and (m.drain_running or 0) > 0 then drain = drain + m.drain_running end
+      if (m.drain_at_night or 0) > 0 and night_now() then drain = drain + m.drain_at_night end
+
+      -- per minute, applied once a second so the numbers in the editor mean what they say
+      if s.t % 60 == 0 then
+        if drain > 0 then meter_add(i, -drain / 60) end
+        -- coming back waits for the rest the author asked for, and only if the refill rule allows it
+        local rk = m.refill_kind or 0
+        local may_regen = (rk ~= 0 and rk ~= 3)
+        if may_regen and (m.regen_per_min or 0) > 0 and s.v < s.max
+           and s.rest >= (m.regen_delay or 0) * 60 then
+          meter_add(i, m.regen_per_min / 60)
+        end
+
+        if s.v <= 0 then
+          local e = m.empty_does or 0
+          if e == 1 then
+            if not player.dead then
+              player.hp, player.dead, player.dead_t = 0, true, 0
+              player.deaths = (player.deaths or 0) + 1
+            end
+          elseif e == 2 then
+            player.hp = player.hp - (m.empty_dps or 1)
+            if player.hp <= 0 and not player.dead then
+              player.hp, player.dead, player.dead_t = 0, true, 0
+              player.deaths = (player.deaths or 0) + 1
+            end
+          elseif e == 3 then
+            if m.empty_status then st_add(player, m.empty_status) end
+          elseif e == 4 then
+            if m.empty_meter then meter_add(m.empty_meter + 1, -1) end
+          end
+        end
+
+        local full = s.v >= s.max
+        if full and not s.was_full then
+          local fd = m.full_does or 0
+          if fd == 1 then
+            if m.full_status then st_add(player, m.full_status) end
+          elseif fd == 2 then
+            player.hp = player.hp + 1
+            if player.hp > player.max_hp then player.hp = player.max_hp end
+            meter_add(i, -1)
+          end
+        end
+        s.was_full = full
+      end
+
+      -- the warning, once a second while it is under the line
+      local low = (m.low_at or 0)
+      if low > 0 and s.v > 0 and s.v <= low then
+        s.low_t = s.low_t + 1
+        if m.snd_low and s.low_t % 120 == 1 then sfx(m.snd_low) end
+      else
+        s.low_t = 0
+      end
+    end
+  end
+end
+
 -- ---- the player --------------------------------------------------------------------------------------
 local function solid_px(px, py)
   local k = kind_at(px // TILE, py // TILE)
@@ -256,7 +334,7 @@ local function update_player()
   if btn(UP) then ay = -1 elseif btn(DOWN) then ay = 1 end
   if g.diagonals == 0 and ax ~= 0 and ay ~= 0 then ay = 0 end
 
-  player.running = btn(B) and g.run > g.walk
+  player.running = btn(B) and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
   local sp = player.running and g.run or g.walk
   if ax ~= 0 and ay ~= 0 then sp = sp * 0.7071 end      -- no free speed on the diagonal
   sp = sp * st_mul(player, "speed_pct")
@@ -305,7 +383,10 @@ local function update_player()
   if player.swing > 0 then player.swing = player.swing - 1 end
   local wep = D.weapons and D.weapons[player.weapon or 0]
   local auto = wep and wep.kind == 4
-  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 then player_attack() end
+  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 and not meter_blocks("blocks_attacking") then
+    meters_spend_attack()
+    player_attack()
+  end
   -- X uses what is in the chosen quick slot, Y moves along the quick slots
   if btnp(X) then inv_use(player.slot or 1) end
   if btnp(Y) then
@@ -1716,17 +1797,39 @@ function _draw()
   -- the HUD, which is drawn without the camera
   camera(0, 0)
   draw_hud_health()
-  for i, m in ipairs(D.meters) do
-    if m.hud == 1 then
-      local s = meters[i]
+  -- A meter is drawn the way the author asked for it. "Drawn as" offered a bar, hearts, pips, a
+  -- number or hidden, and every meter in every game came out as a bar.
+  for i, m in ipairs(D.meters or {}) do
+    local s = meters[i]
+    local units = m.units or 0
+    if (m.hud or 0) ~= 0 and s and units ~= 4 then         -- 4 is Hidden
+      local slot = m.hud_slot or 0
       -- below the hearts, which own the top-left corner
-      local bx, by = 3, 3 + (i - 1) * 8 + ((player.max_hp or 0) > 0 and 10 or 0)
-      if m.slot == 1 then bx = SW - 43 end
-      if m.slot >= 2 then by = SH - 10 - (i - 1) * 8 end
-      local w = (40 * (s.v / m.max)) // 1
-      palette(m.pal)
-      rect(bx, by, bx + 40, by + 5, 2)
-      if w > 0 then rectfill(bx + 1, by + 1, bx + w, by + 4, m.shade) end
+      local bx = (slot == 1 or slot == 3) and (SW - 44) or 3
+      local by = 3 + (i - 1) * 9 + ((player.max_hp or 0) > 0 and 10 or 0)
+      if slot >= 2 and slot <= 3 then by = SH - 10 - (i - 1) * 9 end
+      if slot == 4 then bx, by = player.x // 1 - cam.x + 1, player.y // 1 - cam.y - 6 end
+      local shade = m.colour_shade or 4
+      palette(m.pal or 0)
+      if units == 1 then                                   -- hearts, two points each
+        local hv, hn = s.v // 2, (s.max + 1) // 2
+        for k = 0, hn - 1 do
+          local x = bx + k * 9
+          rectfill(x, by, x + 6, by + 6, k < hv and shade or 1)
+        end
+      elseif units == 2 then                               -- pips
+        for k = 0, s.max - 1 do
+          local x = bx + k * 4
+          rectfill(x, by, x + 2, by + 4, k < s.v and shade or 1)
+        end
+      elseif units == 3 then                               -- a number
+        text((s.v // 1) .. "/" .. (s.max // 1), bx, by, shade)
+      else                                                 -- a bar
+        local w = (40 * (s.max > 0 and s.v / s.max or 0)) // 1
+        rect(bx, by, bx + 40, by + 5, 2)
+        if w > 0 then rectfill(bx + 1, by + 1, bx + w, by + 4, shade) end
+      end
+      if m.icon then draw_sprite(m.icon, 0, bx - 9, by - 1, m.pal or 0) end
     end
   end
   if say then draw_say()

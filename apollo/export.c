@@ -419,19 +419,8 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
             g->player_pal, 8 << (g->player_size > 3 ? 3 : g->player_size));
     fprintf(f, "D.ui_pal = %d\n", g->ui_pal);
 
-    /* meters */
-    fputs("D.meters = {\n", f);
-    ui_table *me = T[0];
-    for (int i = 0; i < me->n; i++) {
-        meter_t *m = tbl_at(me, i);
-        fprintf(f, " { start=%d, max=%d, drain=%d, drain_run=%d, regen=%d, empty=%d, empty_dps=%d,"
-                   " empty_meter=%d, hud=%d, slot=%d, pal=%d, shade=%d },\n",
-                m->start, m->maximum < 1 ? 1 : m->maximum, m->drain_per_min, m->drain_running,
-                m->regen_per_min, m->empty_does, m->empty_dps, m->empty_meter + 1,
-                m->hud, m->hud_slot, m->pal, m->colour_shade < 1 ? 4 : m->colour_shade);
-    }
-    fputs("}\n", f);
-
+    /* Meters used to be hand-written here, like the game settings and the actions were, and carried
+       12 of their 25 fields. They go out with everything else now. */
     /* Everything the editor can author, by name rather than by index, so adding a tab to the editor
        does not need a change here. The engine looks these up the same way. */
     { static const struct { const char *kind, *lua; } TBL[] = {
@@ -440,6 +429,7 @@ static int write_data(pack_t *P, const char *path, ui_table *T[], gameplay_t *g)
         { "effect", "effects" }, { "status", "statuses" }, { "quest", "quests" },
         { "recipe", "recipes" }, { "crop", "crops" }, { "faction", "factions" },
         { "var", "vars" }, { "action", "actions" }, { "talk", "talks" },
+        { "meter", "meters" },
       };
       for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++)
           write_records(P, f, TBL[k].lua, tbl_find(TBL[k].kind));
