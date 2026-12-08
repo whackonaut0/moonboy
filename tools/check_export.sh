@@ -33,6 +33,28 @@ PY
 
 # Run it so a crash can be reported as a crash. "Segmentation fault" from a CI log with no stack is
 # most of a day's guessing; a backtrace is most of the answer, so take one when a debugger is there.
+#
+# And when a debugger hides the fault - which happens, because a debugger changes the heap it runs on
+# - narrow it by input instead. These four runs differ only in what is imported and whether the demo
+# room is painted, so whichever of them crashes says where to look. Each writes to its own folder and
+# none of them is allowed to fail the script: this block only reports.
+set +e
+for probe in "one sheet" "two sheets" "one sheet painted" "two sheets painted"; do
+  case $probe in
+    "one sheet")          args="--import $T/tiles.png" ;;
+    "two sheets")         args="--import $T/tiles.png --import $T/hero.png" ;;
+    "one sheet painted")  args="--import $T/tiles.png --paint" ;;
+    "two sheets painted") args="--import $T/tiles.png --import $T/hero.png --paint" ;;
+  esac
+  "$APOLLO" $args --export "$T/probe" "$T/probe.moon" > "$T/probe.txt" 2>&1
+  prc=$?
+  tiles=$(grep -oE "[0-9]+ of [0-9]+ tiles used" "$T/probe.txt" 2>/dev/null | head -1)
+  if [ "$prc" -ne 0 ]; then echo "probe: $probe EXITED $prc   ($tiles)" >&2
+  else echo "probe: $probe ok   ($tiles)"; fi
+  rm -rf "$T/probe" "$T/probe.mbc"
+done
+set -e
+
 set +e
 "$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt" 2> "$T/err.txt"
 rc=$?
