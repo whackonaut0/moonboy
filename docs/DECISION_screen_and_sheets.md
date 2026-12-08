@@ -56,7 +56,7 @@ proper playfield for a top-down RPG.
 
 ## 2. One 256-tile sheet per game was indefensible
 
-**How it works today.** `spr(n)` takes n = 0..255. One 128 x 128 sheet holds every tile and every actor
+**How it works today.** `spr(n)` takes n = 0..4095. One 512 x 512 sheet holds every tile and every actor
 frame in the entire game. For a large RPG that is not a budget, it is a wall.
 
 **Why it is there.** One byte of sprite number, and nothing else. It is not a hardware limit: a cart may

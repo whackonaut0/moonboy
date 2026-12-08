@@ -12,18 +12,19 @@ Anything marked **PROPOSED** has not been measured on real hardware, because the
 | Screen a game draws at | **320 x 240 by default**, or 160 x 120 if the cart says so | `meta.txt` `screen:` |
 | 160 x 120 carts | doubled on the way to the panel, and get their saved memory back as Lua heap | `mb_set_screen` |
 | Palettes | **45**, of **5 colours** each, plus transparency | `MB_NUM_PALETTES`, `MB_PAL_COLORS` |
-| Colour id | `palette * 5 + shade - 1`, so 0..224 | `MB_NUM_COLORS` |
-| Live palette | one more (number 45), system carts only | `MB_LIVE_PALETTE` |
-| Sprite sheet | **128 x 128 pixels = 256 sprites of 8 x 8** | `MB_SHEET_W/H`, `MB_NUM_SPRITES` |
-| Tile map | **64 x 64 cells** | `MB_MAP_W/H` |
+| Colour id | `palette * 5 + shade - 1`, so 0..254. One byte per screen pixel, which is why the library stops at 50 palettes | `MB_NUM_COLORS` |
+| Live palette | one more (number 50), system carts only | `MB_LIVE_PALETTE` |
+| Sprite sheet | **512 x 512 pixels = 4096 sprites of 8 x 8** | `MB_SHEET_W/H`, `MB_NUM_SPRITES` |
+| Tile map | **256 x 256 cells** | `MB_MAP_W/H` |
 | Fonts | 8 built in | `MB_NUM_FONTS` |
 | Frame rate | **60** by default, `setfps(30)` available | `MB_FPS_DEFAULT` (PROPOSED on hardware) |
 | 3D depth | -8 to +8 pixels; the cart must ask with `depth: on` or there is no second eye | `MB_DEPTH_MAX` |
 
 ### The 256-tile budget, which is the one that bites
 
-A cart holds **256 distinct 8 x 8 tiles in total** - every map tile *and* every sprite frame, out of one
-sheet. Identical 8 x 8 blocks are deduplicated on export, so flat colour is nearly free and fine noise is
+A cart holds **4096 distinct 8 x 8 tiles in total** - every map tile *and* every sprite frame, out of one
+sheet. At 16 x 16 that is 1024 unique pieces of art for a whole game; a Game Boy Color held about 512
+tiles and a Game Boy Advance about a thousand. Identical 8 x 8 blocks are deduplicated on export, so flat colour is nearly free and fine noise is
 expensive.
 
 | Sprite size | Costs | A six-frame cycle costs |
@@ -91,5 +92,5 @@ checks them.
 | Actions | 255 |
 | Undo history | 64 steps |
 
-A map bigger than 64 x 64 is fine to paint in Apollo but the console's tile map is 64 x 64, so large maps
+A map bigger than 256 x 256 cells is fine to paint in Apollo but the console's tile map is 256 x 256, so large maps
 are for the Moonbase or for export in sections.

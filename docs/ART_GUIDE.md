@@ -5,14 +5,14 @@ For artists making graphics for Moonboy games. Every number here is a hard limit
 ## The screen
 
 * **160 x 120 game pixels.** The console shows each game pixel as a 2 x 2 block on the 320 x 240 panel, so a game pixel is always a sharp square.
-* **Colour comes from 45 fixed palettes of 4 colours** (see "Colour: palettes and shades"). Everything on screen, every tile, sprite, shape and letter, is drawn with one of them, and different things can use different palettes in the same frame.
+* **Colour comes from 50 fixed palettes of 4 colours** (see "Colour: palettes and shades"). Everything on screen, every tile, sprite, shape and letter, is drawn with one of them, and different things can use different palettes in the same frame.
 * Pixels are square. There is no sub-pixel drawing, no scaling and no rotation: everything you draw is a hand-placed pixel.
 
 ## Colour: palettes and shades
 
-* The console has exactly **45 palettes** (`docs/PALETTES.md` lists them; the printable template has them on one page). Each palette has **five colours** and **transparency**. **A game cannot add, change or mix colours.** This is what makes every Moonboy game look like it belongs on the same console.
+* The console has exactly **50 palettes** (`docs/PALETTES.md` lists them; the printable template has them on one page). Each palette has **five colours** and **transparency**. **A game cannot add, change or mix colours.** This is what makes every Moonboy game look like it belongs on the same console.
 * The five colours of a palette are its **shades**: **shade 1 is the darkest, shade 5 the lightest**, whatever the colours are. **Shade 0 is transparent**: see-through in sprites and map tiles.
-* Your art does not contain colours of its own. It contains shades, and the palette is chosen when the art is drawn: `spr(n, x, y, w, h, flipx, flipy, palette)`, and per cell of the map. The same sprite can be drawn in any of the 45 palettes, so design it so that it reads well in all of them: use shade 1 and shade 5 for the strongest contrast, and never rely on two neighbouring shades being very different.
+* Your art does not contain colours of its own. It contains shades, and the palette is chosen when the art is drawn: `spr(n, x, y, w, h, flipx, flipy, palette)`, and per cell of the map. The same sprite can be drawn in any of the 50 palettes, so design it so that it reads well in all of them: use shade 1 and shade 5 for the strongest contrast, and never rely on two neighbouring shades being very different.
 * Draw `sheet.png` and `icon.png` in the **five guide greys**:
 
   | Shade | Grey |
@@ -34,9 +34,11 @@ Players can switch on a red/cyan 3D mode in the console's settings. A game decid
 
 ## Sprite sheet
 
-* One sheet per cart: **128 x 128 pixels = 16 x 16 cells of 8 x 8 = 256 sprites**, numbered row by row (sprite 0 is the top-left cell, sprite 1 is next to it, sprite 16 is below sprite 0).
+* One sheet per cart: **512 x 512 pixels = 64 x 64 cells of 8 x 8 = 4096 sprites**, numbered row by row (sprite 0 is the top-left cell, sprite 1 is next to it, sprite 64 is below sprite 0).
+* **What 4096 buys you.** A Game Boy Color holds about 512 tiles; a Game Boy Advance about a thousand. If you draw at 16 x 16, one piece of your art is four of these cells, so 4096 is **1024 unique 16 x 16 pieces for the whole game** - characters, monsters, tiles, items and any lettering you draw yourself, all out of the same 4096. A screen with no repeated cell anywhere uses 1200.
+* **Identical cells are free.** The exporter gives every different 8 x 8 block one number and reuses it everywhere it appears, so flat colour, repeated edges and mirrored shapes cost almost nothing. Fine noise and a different dither in every corner are what fill the sheet. Apollo tells you how much of the 4096 a project is using every time you export.
 * Save it as `sheet.png` in the cart folder. Smaller PNGs are fine (the rest is empty). Transparent pixels (alpha below 50 %) become shade 0, see-through.
-* **Bigger characters:** `spr(n, x, y, w, h)` draws a block of cells, `w` cells wide and `h` tall, starting at sprite `n`. A 16 x 16 monster is a 2 x 2 block: it uses cells n, n+1, n+16 and n+17. Keep big characters aligned on the grid so they are one `spr` call.
+* **Bigger characters:** `spr(n, x, y, w, h)` draws a block of cells, `w` cells wide and `h` tall, starting at sprite `n`. A 16 x 16 monster is a 2 x 2 block: it uses cells n, n+1, n+64 and n+65 (n + SHEET_COLS is the cell below n). Keep big characters aligned on the grid so they are one `spr` call.
 * **Flipping:** `spr` can flip a sprite left to right or top to bottom, so draw a character once facing one way.
 * **Animation:** put the frames in neighbouring cells and choose the frame from a counter, for example `spr(8 + (t // 8) % 4, x, y)` for four frames that change every 8 game frames. The default speed is 60 frames per second (`setfps(30)` selects 30), so 8 game frames is about an eighth of a second.
 * **Palettes per sprite:** the palette is an argument of `spr`, so one sprite can be a red monster in one palette and a blue one in another: draw one sprite, get 20 colour variants for free.
@@ -44,7 +46,7 @@ Players can switch on a red/cyan 3D mode in the console's settings. A game decid
 
 ## Tile maps
 
-* The map is **64 x 64 cells**; each cell holds a sprite number (0 = empty) **and a palette (0..44)**. A cell is drawn as the 8 x 8 sprite with that number, so a full-screen background is 20 x 15 cells.
+* The map is **256 x 256 cells = 2048 x 2048 pixels**; each cell holds a sprite number (0 = empty) **and a palette (0..49)**. A cell is drawn as the 8 x 8 sprite with that number, so a full screen is 40 x 30 cells and one area is about six screens across by eight down - a town, or a floor of a dungeon, rather than a room.
 * Plan tiles so they repeat without visible seams: matching edges on the left and right, top and bottom.
 * Save the map as `map.csv`: rows of comma-separated cells. A cell is a tile number (`12`) or a tile number and palette (`12:5`). A cell without a palette uses palette 0.
 
@@ -71,7 +73,7 @@ Players can switch on a red/cyan 3D mode in the console's settings. A game decid
 3. **16 x 16 characters**: four to a page.
 4. **24 x 24 icons**: four to a page.
 5. **Screen**: the full 160 x 120 screen as a grid, with the 8 x 8 tile lines marked.
-6. **The 45 palettes**: every palette with its five shades and hex codes (read from `data/palettes.txt`, so it always matches the console).
+6. **The 50 palettes**: every palette with its five shades and hex codes (read from `data/palettes.txt`, so it always matches the console).
 7. **The five guide greys**, and a shade planner.
 
 Photograph or scan a finished page, then redraw it pixel by pixel in an editor.

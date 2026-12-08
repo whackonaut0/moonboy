@@ -9,7 +9,7 @@ have, not promised.
 
 | | Limit | What it means for you |
 |---|---|---|
-| **256 tiles** | distinct 8x8 blocks, whole game | scenery and every sprite frame share this |
+| **4096 tiles** | distinct 8x8 blocks, whole game | scenery and every sprite frame share this |
 | **512 x 512 px** | the console's map | at 16px tiles that is **32 x 32 tiles a map** |
 | **320 x 240** | the screen | **20 x 15 tiles** visible at once |
 | **192 KB** | your game's memory | 128 KB if you turn 3D on |
@@ -18,7 +18,7 @@ have, not promised.
 The tile budget is the one that will bite. Export prints where you stand every time:
 
 ```
-52 of 256 tiles used (204 left)
+52 of 4096 tiles used (4044 left)
 ```
 
 **A 16x16 sprite costs 4 tiles. A four-direction walk cycle of four frames costs 64** - a quarter of
@@ -30,7 +30,7 @@ costs far less than a noisy one. This is the single biggest thing to design arou
 ## What works today
 
 * **Art** - drag a PNG onto the window. Must be the five guide greys (`000000 404040 808080 BFBFBF
-  FFFFFF`) plus transparency, or the exact colours of one of the 45 palettes. Anything else is named and
+  FFFFFF`) plus transparency, or the exact colours of one of the 50 palettes. Anything else is named and
   refused in red.
 * **Tiles** - pick which sheet is the map's, set 8/16/32/64, give each tile a behaviour: solid, water,
   deep, hurts, heals, slows, cover, ledge, door.

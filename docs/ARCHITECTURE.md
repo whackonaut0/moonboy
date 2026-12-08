@@ -23,9 +23,9 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 
 | Item | Value |
 |---|---|
-| Screen | 160 x 120, one byte per pixel holding a colour id 0..224 (45 palettes x 5 shades: id = palette x 5 + shade - 1). The 80 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
+| Screen | 160 x 120, one byte per pixel holding a colour id 0..254 (50 palettes x 5 shades: id = palette x 5 + shade - 1). The 80 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
 | 3D | a second 160 x 120 framebuffer for the right eye (+19,200 bytes); used only when the player's 3D setting is on |
-| Sprite sheet / map | 128 x 128 pixels of shades 0..4 (256 sprites of 8 x 8) / 64 x 64 cells, each a tile and a palette (0..44), 256 flag bytes |
+| Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
 | Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices playing from the console's built-in instrument bank (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`; see `docs/SOUNDBANK.md`) |
 | Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 192 KB; 5,000,000 instruction guard per callback |
 | Cart | at most 64 files, 512 KB; format "MBC2" (the old 16-colour "MBC1" is refused with a message) |

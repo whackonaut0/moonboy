@@ -6,8 +6,8 @@
  *
  * Three budgets it checks, because all three are invisible until the hardware says no:
  *   - the console's map is 64 x 64 cells of 8 pixels, so a map is at most 512 x 512 pixels
- *   - a cart gets 256 distinct 8 x 8 tiles, shared between scenery and actors
- *   - the sheet is 128 x 128 pixels, which is exactly those 256 tiles
+ *   - a cart gets 4096 distinct 8 x 8 tiles, shared between scenery and actors
+ *   - the sheet is 512 x 512 pixels, which is exactly those 4096 tiles
  */
 #include "moonboy.h"
 #include "gamedata.h"

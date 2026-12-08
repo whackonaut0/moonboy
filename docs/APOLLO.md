@@ -42,10 +42,10 @@ free and is worth putting in front of people.
 
 Real tilesets reuse tiles constantly — a grass corner, a wall edge, a blank. The editor finds every distinct
 8×8 block and stores each one once, which is exactly what GBC games did by hand. A tileset of 120 metatiles
-routinely fits well under 256 tiles once the blanks and repeats collapse.
+routinely fits well under 4096 tiles once the blanks and repeats collapse.
 
 It turns a hard wall into a budget, so the budget has to be **visible**: a live meter in the Tileset tab
-reading *"178 / 256 tiles used"*, updating as you draw, and going red before you are in trouble. That meter
+reading *"178 / 4096 tiles used"*, updating as you draw, and going red before you are in trouble. That meter
 is not a nicety. It is the thing that stops someone building a tileset that cannot be exported.
 
 ### 2. Four tile layers against a 128 KB cart
@@ -146,7 +146,7 @@ metatiles, set each one's type and its settings, build autotiles from frames or 
 lives here.
 
 **2. Map.** Paint with the tiles. Four layers, each with an eye icon to hide it. Per-cell palette choice on
-every layer, which is where the console's 45 palettes stop being a constraint and start being a paintbox.
+every layer, which is where the console's 50 palettes stop being a constraint and start being a paintbox.
 Place actors and triggers; define neither here. Set an actor's patrol path by drawing it.
 
 **3. Actors.** Everything that is not a tile: NPCs, zombies, bosses, signs. All of an actor's animations
@@ -176,7 +176,7 @@ looted. Defined here, placed in the Map tab.
 
 ## Ruling 6: the editor obeys the colour model, at the door
 
-The console has no free colour. Art is five shades plus transparency; the 45 palettes colour it at
+The console has no free colour. Art is five shades plus transparency; the 50 palettes colour it at
 runtime. An editor that let you import a 24-bit PNG and paint a whole map with it would be lying to you
 until the moment the cart ran on hardware.
 
@@ -184,7 +184,7 @@ So Apollo does not store imported art as a picture. It stores **shade numbers, 0
 packer does, and it decides them at import:
 
 * a pixel in the five guide greys (`000000 404040 808080 BFBFBF FFFFFF`) is that shade;
-* a pixel in the exact colours of one of the 45 palettes is that palette's shade, and the sheet is
+* a pixel in the exact colours of one of the 50 palettes is that palette's shade, and the sheet is
   reported as drawn in that palette (this is how most people want to work - you can see the look while
   you draw);
 * anything else is counted, **named in the report**, and snapped to the nearest grey by brightness.

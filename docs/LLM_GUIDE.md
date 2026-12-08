@@ -100,7 +100,7 @@ function _update()
       table.remove(dots, i)
       new_dot()
       score = score + 1
-      inote(3, 72, 4, 10)
+      inote(19, 72, 4, 10)
       if score > best then
         best = score
         savedata(tostring(best))
@@ -175,7 +175,7 @@ function _init()
     for i = 1, 3 do
       for f = 1, 30 do coroutine.yield() end   -- wait 30 frames
       shake = 8
-      inote(21, 36, 8, 12)
+      inote(26, 36, 8, 12)
     end
   end)
 end
@@ -243,7 +243,7 @@ end
 
 Games are written in Lua 5.4 and packed into a cartridge (`.mbc`). This page describes everything a cart can call. It was written from the source code of the core (`core/mb_lua.c`, `core/mb_gfx.c`, `core/mb_audio.c`) and checked against it.
 
-Values marked **PROPOSED** in `core/mb_config.h` (screen size, audio rate, Lua heap size) are design choices, not limits measured on the real hardware yet. The colour model (45 palettes of 4 colours) is a fixed design rule of the console, not a proposal.
+Values marked **PROPOSED** in `core/mb_config.h` (screen size, audio rate, Lua heap size) are design choices, not limits measured on the real hardware yet. The colour model (50 palettes of 4 colours) is a fixed design rule of the console, not a proposal.
 
 ## 1. The game loop
 
@@ -265,9 +265,9 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 
 ## 2. Screen, colours, numbers
 
-* The screen is **160 x 120** pixels, drawn at exactly 2x on the 320 x 240 panel. (0,0) is the top-left pixel.
+* The screen is **320 x 240** pixels, the panel's own resolution. (It was 160 x 120, doubled up to the panel, while the console lived on a board with 512 KB of memory.) (0,0) is the top-left pixel.
 * The constants `SCREEN_W` (160) and `SCREEN_H` (120) are available to every cart.
-* **Colour model.** The console has exactly **45 palettes**, numbered 0..44 (`PALETTES` is 45). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 45 palettes; a game cannot define or change colours. The 45 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
+* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
 * A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..4 is a Lua error (it is not silently clamped).
 * Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
 * Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
@@ -277,11 +277,11 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 
 | Call | What it does |
 |---|---|
-| `palette(p)` | Choose palette `p` (0..44) for everything drawn from now on with `pset`, `line`, `rect`, `rectfill`, `circ`, `circfill`, `text`, `cls`. (`spr` takes its own palette argument and `map` uses each cell's palette, see sections 3 and 4.) Anything else is a Lua error. |
+| `palette(p)` | Choose palette `p` (0..49) for everything drawn from now on with `pset`, `line`, `rect`, `rectfill`, `circ`, `circfill`, `text`, `cls`. (`spr` takes its own palette argument and `map` uses each cell's palette, see sections 3 and 4.) Anything else is a Lua error. |
 | `palette()` | Returns the current palette number. |
 | `color(shade)` | Set the pen shade (1..5). |
 
-Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console colour `p * 5 + s - 1` (0..224). `pget` and `ppal` give you the two parts back.
+Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console colour `p * 5 + s - 1` (0..254). `pget` and `ppal` give you the two parts back.
 
 **Removed:** `pal()`, `palt()` and `palset()` from the first (16-colour) version of the API no longer exist. Calling one is a Lua error that says so. Games cannot change what a shade looks like.
 
@@ -295,7 +295,7 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 | `color(shade)` | Set the pen shade (1..5). |
 | `pset(x, y [, shade])` | Draw one pixel. |
 | `pget(x, y)` | The **shade** (1..5) of the screen pixel at x, y; 0 if outside the screen. |
-| `ppal(x, y)` | The **palette** (0..44) of the screen pixel at x, y; 0 if outside the screen. |
+| `ppal(x, y)` | The **palette** (0..49) of the screen pixel at x, y; 0 if outside the screen. |
 | `line(x0, y0, x1, y1 [, shade])` | Line between two points (both end points are drawn). |
 | `rect(x0, y0, x1, y1 [, shade])` | Rectangle outline. The arguments are two **corners** (inclusive), not width and height. |
 | `rectfill(x0, y0, x1, y1 [, shade])` | Filled rectangle, two corners (inclusive). |
@@ -303,9 +303,9 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 | `circfill(cx, cy, r [, shade])` | Filled circle. |
 | `text(str, x, y [, shade])` | Draw text (see below). Returns the x position just after the last character. |
 | `textw(str)` | Width of the text in pixels, in the current font. |
-| `spr(n, x, y [, w, h [, flipx, flipy [, pal]]])` | Draw sprite `n` (0..255) with its top-left corner at x, y. `w` and `h` are the size in sprites (default 1 and 1); a 2x2 sprite starting at `n` covers sprites n, n+1, n+16, n+17 of the sheet. `flipx` / `flipy` are true or false. `pal` is the palette (0..44) the sprite is drawn in; if it is left out the sprite uses the current `palette()`. Sprite pixels with shade 0 are see-through. |
+| `spr(n, x, y [, w, h [, flipx, flipy [, pal]]])` | Draw sprite `n` (0..4095) with its top-left corner at x, y. `w` and `h` are the size in sprites (default 1 and 1); a 2x2 sprite starting at `n` covers sprites n, n+1, n+SHEET_COLS and n+SHEET_COLS+1 of the sheet (SHEET_COLS is 64). `flipx` / `flipy` are true or false. `pal` is the palette (0..49) the sprite is drawn in; if it is left out the sprite uses the current `palette()`. Sprite pixels with shade 0 are see-through. |
 | `sprrow(n, x, y, w, h, row [, flipx, flipy [, pal]])` | Draw **one pixel row** of the sprite block, `row` counted from 0 at its top. Everything else matches `spr`. This is how a cart bends a picture row by row (a flag wave, a ripple, a heat shimmer) without reading and writing every pixel from Lua: one call a row instead of one a pixel. The home screen's splash uses it. |
-| `map(cx, cy, sx, sy [, cw, ch])` | Draw part of the 64 x 64 map. `cx, cy` is the first map cell, `sx, sy` is where it is drawn on screen, `cw, ch` is how many cells (default 64 x 64). Tile 0 is empty and is skipped. Each tile is an 8 x 8 sprite and is drawn in **its own cell's palette** (see `mpal`, `mset`). |
+| `map(cx, cy, sx, sy [, cw, ch])` | Draw part of the 256 x 256 map. `cx, cy` is the first map cell, `sx, sy` is where it is drawn on screen, `cw, ch` is how many cells (default 256 x 256). Tile 0 is empty and is skipped. Each tile is an 8 x 8 sprite and is drawn in **its own cell's palette** (see `mpal`, `mset`). |
 | `camera([x, y])` | Shift everything drawn afterwards by (-x, -y). `camera()` resets it. |
 | `clip([x, y, w, h])` | Only draw inside this rectangle. `clip()` removes the limit. |
 
@@ -348,17 +348,17 @@ on every console.
 
 ## 4. Sprites, map and flags
 
-* The **sprite sheet** is 128 x 128 pixels = 16 x 16 sprites of 8 x 8 pixels = 256 sprites, numbered row by row.
+* The **sprite sheet** is 512 x 512 pixels = 64 x 64 sprites of 8 x 8 pixels = 4096 sprites, numbered row by row. `SHEET_COLS` is 64, so the sprite at sheet row r, column c is `r * SHEET_COLS + c` - work it out that way rather than writing the number down, because the sheet has already changed size once.
 * The **sprite sheet pixels** are shades: 0 (see-through) or 1..5. The sheet itself has no colours; the palette is chosen when a sprite is drawn.
-* The **map** is 64 x 64 cells; each cell holds a sprite number 0..255 (0 = empty) **and a palette 0..44**.
+* The **map** is 256 x 256 cells; each cell holds a sprite number 0..4095 (0 = empty) **and a palette 0..49**.
 * Each sprite has an 8-bit **flag** byte for your own use (solid, deadly, ...).
 
 | Call | What it does |
 |---|---|
 | `sget(x, y)` / `sset(x, y, shade)` | Read / write one pixel of the sprite sheet (x, y in 0..127). The value is 0 (see-through) or a shade 1..5; `sset` with anything else is a Lua error. Outside the sheet `sget` returns 0. |
 | `mget(x, y)` | The **tile number** of one map cell (x, y in 0..63). Outside the map it returns 0. It returns one value only, so `fget(mget(x, y))` works. |
-| `mpal(x, y)` | The **palette** (0..44) of that map cell; 0 outside the map. |
-| `mset(x, y, n [, pal])` | Write one map cell: tile `n` (0..255) and, if given, palette `pal` (0..44). Without `pal` the cell keeps the palette it already has. |
+| `mpal(x, y)` | The **palette** (0..49) of that map cell; 0 outside the map. |
+| `mset(x, y, n [, pal])` | Write one map cell: tile `n` (0..4095) and, if given, palette `pal` (0..49). Without `pal` the cell keeps the palette it already has. |
 | `fget(n)` | The flag byte of sprite n. |
 | `fget(n, bit)` | true or false: is flag bit `bit` (0..7) set? |
 | `fset(n, value)` | Set the whole flag byte. |
@@ -385,7 +385,7 @@ Rules worth knowing:
 * `pget(x, y)` reads the pixel `pset(x, y)` would write at the current depth, so what you draw can be read back at the same depth.
 * Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint; `sdk/carts/depth` is a small working example.
 * The error screen is always flat.
-* Both pictures use the same 160 x 120 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
+* Both pictures use the same 320 x 240 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
 
 ## 5. Buttons
 
@@ -526,9 +526,9 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 |---|---|
 | `main.lua` | Required. |
 | `*.lua` | Other scripts, loaded with `include("name")`. |
-| `sheet.png` | Optional. PNG, at most 128 x 128. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
-| `map.csv` | Optional. Up to 64 rows of up to 64 cells separated by commas or spaces. A cell is a tile number 0..255, or `tile:palette` (palette 0..44), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
-| `flags.txt` | Optional. Up to 256 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
+| `sheet.png` | Optional. PNG, at most 512 x 512. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
+| `map.csv` | Optional. Up to 256 rows of up to 256 cells separated by commas or spaces. A cell is a tile number 0..4095, or `tile:palette` (palette 0..49), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
+| `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
 | `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..44, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
@@ -549,36 +549,68 @@ Every Moonboy has the same instruments built in, the way every Moonboy has the s
 - Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
 - An instrument only sounds on keys its zones cover; a key outside them is silent.
 
-**Bank:** Moonboy placeholder bank (synthesised)
+**Bank:** Moonboy VCSL
 
-**Licence of the bank:** Unassigned. Generated by script from formulas, no third-party material. The project owner chooses the licence.
+> **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
+> the number, never the sound, so changing the bank's order changes what every existing game
+> plays. The order below is fixed as of 0.5.0; new instruments will only ever be appended to
+> the end. Games written before 0.5.0 need remapping - see CHANGELOG.md.
+
+**Licence of the bank:** CC0 1.0 (public domain dedication)
+
+- Credit: Versilian Community Sample Library (VCSL), Versilian Studios, CC0 - https://github.com/sgossner/VCSL
 
 | No. | Name | Keys that sound | Attack | Decay | Sustain | Release | Kind | Sample data |
 |---:|---|---|---:|---:|---:|---:|---|---:|
-| 0 | Soft Piano | C-1-G9 | 0 ms | 1502 ms | 0 % | 159 ms | sustains (loop) | 7.1 KB |
-| 1 | Electric Piano | C-1-G9 | 0 ms | 1101 ms | 8 % | 142 ms | sustains (loop) | 4.6 KB |
-| 2 | Glass Bell | C-1-G9 | 0 ms | 0 ms | 100 % | 350 ms | one sample, fades out | 19.4 KB |
-| 3 | Marimba | C-1-G9 | 0 ms | 0 ms | 100 % | 117 ms | one sample, fades out | 9.7 KB |
-| 4 | Vibraphone | C-1-G9 | 0 ms | 1802 ms | 0 % | 259 ms | sustains (loop) | 2.4 KB |
-| 5 | Harp | C-1-G9 | 0 ms | 0 ms | 100 % | 142 ms | one sample, fades out | 28.1 KB |
-| 6 | Nylon Guitar | C-1-G9 | 0 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 21.9 KB |
-| 7 | Pipe Organ | C-1-G9 | 8 ms | 0 ms | 100 % | 42 ms | sustains (loop) | 1.5 KB |
-| 8 | Strings | C-1-G9 | 234 ms | 0 ms | 100 % | 259 ms | sustains (loop) | 2.7 KB |
-| 9 | Choir Ooh | C-1-G9 | 167 ms | 0 ms | 100 % | 259 ms | sustains (loop) | 4.0 KB |
-| 10 | Brass | C-1-G9 | 42 ms | 92 ms | 80 % | 92 ms | sustains (loop) | 2.1 KB |
-| 11 | Flute | C-1-G9 | 67 ms | 0 ms | 100 % | 117 ms | sustains (loop) | 3.1 KB |
-| 12 | Clarinet | C-1-G9 | 33 ms | 0 ms | 100 % | 83 ms | sustains (loop) | 1.9 KB |
-| 13 | Whistle | C-1-G9 | 92 ms | 0 ms | 100 % | 142 ms | sustains (loop) | 1.8 KB |
-| 14 | Reed Lead | C-1-G9 | 17 ms | 0 ms | 100 % | 67 ms | sustains (loop) | 2.1 KB |
-| 15 | Saw Lead | C-1-G9 | 8 ms | 0 ms | 100 % | 58 ms | sustains (loop) | 1.9 KB |
-| 16 | Warm Pad | C-1-G9 | 417 ms | 0 ms | 100 % | 601 ms | sustains (loop) | 5.0 KB |
-| 17 | Sub Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | sustains (loop) | 0.7 KB |
-| 18 | Synth Bass | C-1-G9 | 0 ms | 317 ms | 55 % | 67 ms | sustains (loop) | 2.6 KB |
-| 19 | Pluck Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 67 ms | one sample, fades out | 17.2 KB |
-| 20 | Round Bass | C-1-G9 | 0 ms | 0 ms | 100 % | 50 ms | sustains (loop) | 0.9 KB |
-| 21 | Drum Kit | B1-D#2, F2-F#2, A2-A#2, C3-C#3, D#3, G#3 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 73.5 KB |
-| 22 | Wind | C-1-G9 | 250 ms | 0 ms | 100 % | 501 ms | sustains (loop) | 5.9 KB |
+| 0 | Grand Piano | C-1-G9 | 0 ms | 1402 ms | 0 % | 184 ms | one sample, fades out | 71.1 KB |
+| 1 | Upright Piano | C-1-G9 | 0 ms | 1302 ms | 0 % | 159 ms | one sample, fades out | 43.1 KB |
+| 2 | Harpsichord | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 38.8 KB |
+| 3 | FM Piano | C-1-G9 | 0 ms | 1001 ms | 0 % | 142 ms | one sample, fades out | 38.8 KB |
+| 4 | Clavisynth | C-1-G9 | 0 ms | 701 ms | 20 % | 117 ms | one sample, fades out | 25.4 KB |
+| 5 | Pipe Organ | C-1-G9 | 33 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 30.1 KB |
+| 6 | Concert Harp | C-1-G9 | 0 ms | 1202 ms | 0 % | 159 ms | one sample, fades out | 31.8 KB |
+| 7 | Folk Harp | C-1-G9 | 0 ms | 1001 ms | 0 % | 142 ms | one sample, fades out | 37.3 KB |
+| 8 | Strumstick | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 33.6 KB |
+| 9 | Dan Tranh | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 34.5 KB |
+| 10 | Psaltery | C-1-G9 | 0 ms | 901 ms | 0 % | 134 ms | one sample, fades out | 34.5 KB |
+| 11 | Kalimba | C-1-G9 | 0 ms | 801 ms | 0 % | 108 ms | one sample, fades out | 30.1 KB |
+| 12 | Tenor Sax | C-1-G9 | 42 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 30.1 KB |
+| 13 | Saxello | C-1-G9 | 42 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 30.1 KB |
+| 14 | Alto Recorder | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 25.8 KB |
+| 15 | Bass Recorder | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 22.3 KB |
+| 16 | Ocarina | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 25.8 KB |
+| 17 | Harmonica | C-1-G9 | 33 ms | 0 ms | 100 % | 100 ms | one sample, fades out | 25.8 KB |
+| 18 | Didgeridoo | C-1-G9 | 42 ms | 0 ms | 100 % | 142 ms | one sample, fades out | 4.0 KB |
+| 19 | Marimba | C-1-G9 | 0 ms | 901 ms | 0 % | 108 ms | one sample, fades out | 51.7 KB |
+| 20 | Vibraphone | C-1-G9 | 0 ms | 1502 ms | 0 % | 200 ms | one sample, fades out | 47.4 KB |
+| 21 | Xylophone | C-1-G9 | 0 ms | 501 ms | 0 % | 83 ms | one sample, fades out | 18.4 KB |
+| 22 | Glockenspiel | C-1-G9 | 0 ms | 1202 ms | 0 % | 167 ms | one sample, fades out | 38.8 KB |
+| 23 | Balafon | C-1-G9 | 0 ms | 801 ms | 0 % | 108 ms | one sample, fades out | 28.1 KB |
+| 24 | Tubular Bells | C-1-G9 | 0 ms | 1802 ms | 0 % | 242 ms | one sample, fades out | 56.0 KB |
+| 25 | Hand Chimes | C-1-G9 | 0 ms | 1302 ms | 0 % | 192 ms | one sample, fades out | 43.1 KB |
+| 26 | Bass Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
+| 27 | Snare Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 8.6 KB |
+| 28 | Tom High | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
+| 29 | Tom Low | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 10.8 KB |
+| 30 | Bongos | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 6.5 KB |
+| 31 | Conga | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 8.6 KB |
+| 32 | Darbuka | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 6.5 KB |
+| 33 | Timpani | C-1-G9 | 0 ms | 1101 ms | 0 % | 150 ms | one sample, fades out | 19.4 KB |
+| 34 | Hi-Hat | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 5.4 KB |
+| 35 | Crash Cymbal | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 14.1 KB |
+| 36 | Claps | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 5.4 KB |
+| 37 | Cowbell | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 7.5 KB |
+| 38 | Woodblock | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 4.3 KB |
+| 39 | Claves | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 4.3 KB |
+| 40 | Tambourine | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 7.5 KB |
+| 41 | Shaker | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 6.5 KB |
+| 42 | Triangle | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 12.5 KB |
+| 43 | Anvil | C-1-G9 | 0 ms | 0 ms | 100 % | 50 ms | plays to its end | 11.8 KB |
+| 44 | Gong | C-1-G9 | 0 ms | 0 ms | 100 % | 92 ms | plays to its end | 18.8 KB |
+| 45 | Brake Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
+| 46 | Slit Drum | C-1-G9 | 0 ms | 601 ms | 0 % | 83 ms | one sample, fades out | 10.8 KB |
+| 47 | Vibraslap | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 10.9 KB |
 
-Total sample data: 219.9 KB (55 samples, 55 zones, 23 instruments; budget 1536 KB).
+Total sample data: 1105.5 KB (75 samples, 75 zones, 48 instruments; budget 1536 KB).
 
 Attack, decay and release are shown in milliseconds, rounded to the engine's 8.3 ms tick. "Sustain" is the level the note holds at after the decay.
