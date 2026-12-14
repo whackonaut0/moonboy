@@ -6,6 +6,38 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.17.0 - 2026-12-14
+
+Apollo starts behaving like a game editor rather than a set of tables.
+
+**A trigger's steps are a list you write.** Saying "the door creaks, someone
+speaks, you go inside" used to mean going to the ACTIONS tab, making a record,
+naming it, coming back to TRIGGERS and finding that name in a dropdown - three
+times over. Six tab changes and three names nobody will ever read, for three
+lines of a scene. Now the steps are on the trigger:
+
+      1  Show some words    Say:  The door is unlocked. Someone has been here.
+      2  Play a sound       Sound:  Creak
+      3  Go to another map  Go to map 0 at 4,4
+      Add  [ + add a step  v ]
+
+Each row says what the step does, not what it is called. Click one and its own
+questions open in place. Drag it, or use the arrows, to move it. Choosing a
+kind from the menu makes the step for you and opens it. Taking a step off the
+list leaves the step itself in the ACTIONS tab; nothing you wrote is thrown
+away because you moved it.
+
+**Triggers are drawn on the map.** Triggers is the seventh tool over the map:
+drag a box where something should happen and the trigger is made there. Click
+one to pick it up, drag it to move it. The panel shows its name, when it fires,
+and a line for each thing it does, with a button through to its steps. Typing
+x, y, width and height into four boxes and then going to look at where they
+landed was arithmetic, not editing.
+
+**The map has a toolbar.** Paint, Fill, Rectangle, Pick, Erase, Actors and
+Triggers in a row over the map. The tool used to be the last thing in the
+left-hand panel, under the layers, the actors and the palette.
+
 ## 0.16.0 - 2026-12-14
 
 Three things the editor was asking you for and then throwing away.
