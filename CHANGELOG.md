@@ -6,6 +6,26 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.19.0 - 2026-12-14
+
+**Sixteen steps instead of eight.** Eight was not a scene, it was a door. The
+console never cared - it runs whatever list the cart gives it - so this was only
+ever the editor's own storage.
+
+**A step can ask whether it should run.** A trigger has always had an "Only if"
+box deciding whether it runs at all. Every step now has the same box, with the
+same wording and the same five comparisons: the player has this item, and this
+variable is / is not / is over / is under / is at least some value. A step whose
+condition fails is skipped and the list carries on - skipping a step is not
+abandoning the scene.
+
+**"Stop here"** is a new kind of step. It drops whatever is still queued for
+that trigger. Together with the conditions above, that is a fork: do these, and
+if such-and-such, go no further, otherwise carry on.
+
+Branching a flat list can hold and a person can still read from the top. A step
+that only sometimes runs says so on its own row, in gold, after what it does.
+
 ## 0.18.0 - 2026-12-14
 
 **Play from here.** Trying a scene meant playing the game from the beginning
