@@ -612,7 +612,8 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
               sayf(P, "Nothing in the editor is called \"%s\", so D.%s would go out empty.\n",
                    TBL[k].kind, TBL[k].lua);
               P->fail = 1;
-              return;
+              fclose(f);
+              return 0;
           }
           write_records(P, f, TBL[k].lua, t);
       }

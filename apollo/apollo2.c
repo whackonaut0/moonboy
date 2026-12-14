@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #endif
+#include <ctype.h>         /* isalnum, isdigit - reading names back out of the cart */
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"

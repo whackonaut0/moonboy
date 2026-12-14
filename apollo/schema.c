@@ -176,7 +176,7 @@ static void draw_anim(const ui_schema *s, void *rec, const ui_field *f, ui_rect 
     ui_fill(stage, UI_SUNK);
     ui_line_rect(stage, UI_EDGE);
     if (!spr_valid(first)) {
-        ui_draw_text(stage.x + 6, stage.y + stage.h / 2 - 8, "no", UI_MINT_DIM);
+        /* The empty stage used to have the word "no" sitting in it, which says nothing to anybody. */
         ui_draw_text(strip.x, strip.y + strip.h / 2 - 8,
                      "Pick a first frame above and this will start moving.", UI_MINT_DIM);
         return;
