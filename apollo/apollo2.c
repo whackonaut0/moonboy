@@ -1382,6 +1382,100 @@ static void field_put(const ui_field *f, void *rec, double old)
     else                                           *(int   *)((char *)rec + f->off) = (int)old;
 }
 
+extern const unsigned char apollo_engine2_lua[];
+extern const unsigned int  apollo_engine2_lua_len;
+
+/* The authorable fields the engine does not read yet, each with the reason it is on this list. A
+ * name that is not here and not in the engine fails the build, so the list can shrink and cannot
+ * quietly grow: wiring one up means deleting its line. */
+static const char *name_unread_reason(const char *k)
+{
+    struct { const char *k, *why; } L[] = {
+      /* Side-on games. Deliberately parked: the editor is being finished for top-down first. */
+      { "jump",        "side-on, parked until top-down is finished" },
+      { "jumps",       "side-on, parked until top-down is finished" },
+      { "fall_max",    "side-on, parked until top-down is finished" },
+      { "coyote",      "side-on, parked until top-down is finished" },
+      { "var_jump",    "side-on, parked until top-down is finished" },
+      /* Written twice over, and read under the other name. */
+      { "player_size", "the engine reads this as D.psize, written beside D.game" },
+      { "depth_on",    "the console reads this from meta.txt, not the engine" },
+      /* Still to wire. */
+      { "boss",        "a boss is still just an enemy with more health" },
+      { "n_hurt",      "no hurt animation yet" },
+      { "n_talk",      "no talking animation yet" },
+      { "n_idle",      "no idle animation yet" },
+      { "spd_idle",    "no idle animation yet" },
+      { "durability",  "weapons do not wear out yet" },
+      { "attacks",     "factions do not pick fights with each other yet" },
+      { "spill",       "a faction's quarrel does not spread yet" },
+      { "buys_kind",   "a shop buys anything, whatever it is told" },
+      { "restock",     "a shop never runs out, so it never restocks" },
+      { "mount_time",  "a mount is ridden until you get off" },
+      { "can_break",   "a mount cannot be lost" },
+      { "seats",       "one rider only" },
+      { "cargo",       "a mount carries nothing of its own" },
+      { "stays_put",   "a mount wanders off like any other" },
+      { "draws_horde", "noise does not call anything in yet" },
+      { "shoot_moving","firing while walking is always allowed" },
+    };
+    for (size_t i = 0; i < sizeof L / sizeof *L; i++) if (!strcmp(L[i].k, k)) return L[i].why;
+    return NULL;
+}
+
+/* Every name the cart writes down has to be a name the engine looks up. Proving a field changes the
+ * cart proves only that it was written; written under a name nothing reads, it is still thrown away
+ * at the other end - which is the shape of the bug that lost every variable and every projectile.
+ * So read back what was written and check the engine says each name somewhere. */
+static int check_names_known(const char *dir)
+{
+    char path[600];
+    snprintf(path, sizeof path, "%s/data.lua", dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) { puts("FAIL: no data.lua to read back"); return 1; }
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    char *buf = malloc((size_t)n + 1);
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); return 1; }
+    buf[n] = 0; fclose(f);
+
+    /* The engine source, as it is shipped inside the cart. */
+    char *eng = malloc(apollo_engine2_lua_len + 1);
+    if (!eng) { free(buf); return 1; }
+    memcpy(eng, apollo_engine2_lua, apollo_engine2_lua_len);
+    eng[apollo_engine2_lua_len] = 0;
+
+    int bad = 0, unread = 0;
+    char seen[256][48]; int nseen = 0;
+    for (char *p = buf; *p; p++) {
+        if (*p != '=' || p[1] == '=' || (p > buf && (p[-1] == '=' || p[-1] == '<' || p[-1] == '>' || p[-1] == '~')))
+            continue;
+        char *e = p; const char *st = p;
+        while (st > buf && (isalnum((unsigned char)st[-1]) || st[-1] == '_')) st--;
+        if (st == e) continue;
+        int len = (int)(e - st);
+        if (len <= 0 || len >= 48) continue;
+        char key[48];
+        memcpy(key, st, (size_t)len); key[len] = 0;
+        if (isdigit((unsigned char)key[0])) continue;
+        int dup = 0;
+        for (int i = 0; i < nseen; i++) if (!strcmp(seen[i], key)) { dup = 1; break; }
+        if (dup || nseen >= 256) continue;
+        snprintf(seen[nseen++], 48, "%s", key);
+        if (!strstr(eng, key)) {
+            const char *why = name_unread_reason(key);
+            if (why) { printf("     not read yet: %-13s %s\n", key, why); unread++; }
+            else {
+                printf("FAIL: the cart writes \"%s=\", and the engine never mentions %s\n", key, key);
+                bad = 1;
+            }
+        }
+    }
+    free(eng); free(buf);
+    if (!bad) printf("     %d names written, %d read by the engine, %d listed above\n",
+                     nseen, nseen - unread, unread);
+    return bad;
+}
+
 /* A field can be switched off by another one: "Jump every" does nothing unless there is an arpeggio
  * to jump. The schema already says so, because the form hides such a field until its parent allows
  * it - so read the same declaration and turn the parent on before asking whether the child matters.
@@ -1418,6 +1512,9 @@ static int field_exempt(const char *kind, const char *key)
     if (!strcmp(kind, "sound") && !strcmp(key, "attack")) return 1;
     /* Where a pattern sits in the song, when the song is one pattern long. */
     if (!strcmp(kind, "pattern") && !strcmp(key, "order")) return 1;
+    /* "Draw it on the Map tab" is a thing about the editor, not about the game. It has no business
+       in the cart and is not written there. */
+    if (!strcmp(kind, "trigger") && !strcmp(key, "show_on_map")) return 1;
     return 0;
 }
 
@@ -1543,7 +1640,8 @@ static int check_export_covers(void)
        byte of the cart moved. A field that cannot change the cart cannot change the game, whatever it
        is called and wherever it is written. */
     bad |= check_fields_live(dir, tabs, g);
-    if (!bad) puts("ok   every authorable field changes the cart");
+    bad |= check_names_known(dir);
+    if (!bad) puts("ok   every authorable field changes the cart, under a name the engine reads");
     remove(path);
     snprintf(path, sizeof path, "%s/main.lua", dir);  remove(path);
     snprintf(path, sizeof path, "%s/sheet.png", dir); remove(path);

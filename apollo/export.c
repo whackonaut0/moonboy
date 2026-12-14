@@ -627,11 +627,11 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
            and what it tests for - was asked for in the editor and then dropped on the floor, along
            with the delay and the repeat interval. */
         fprintf(f, " { map=%d, x=%d, y=%d, w=%d, h=%d, when=%d, repeats=%d,"
-                   " every_sec=%d, delay=%d, show_on_map=%d, by_who=%d,"
+                   " every_sec=%d, delay=%d, by_who=%d,"
                    " needs_var_op=%d, needs_var_val=%d,",
                 t->map, t->x * sub, t->y * sub, (t->w < 1 ? 1 : t->w) * sub,
                 (t->h < 1 ? 1 : t->h) * sub, t->when, t->repeat,
-                t->every_sec, t->delay, t->show_on_map ? 1 : 0, t->by_who,
+                t->every_sec, t->delay, t->by_who,
                 t->needs_var_op, t->needs_var_val);
         /* A blank reference is -1, and -1 is true in Lua: written out, "needs no item" would read
            as "needs item number -1", which nothing can ever be holding, and every trigger in the
