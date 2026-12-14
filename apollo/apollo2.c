@@ -17,6 +17,7 @@
 #include <sys/types.h>
 #endif
 #include <ctype.h>         /* isalnum, isdigit - reading names back out of the cart */
+#include <math.h>          /* the check that makes its own picture to import */
 #include "world.h"
 #include "sheets.h"
 #include "brand.h"

@@ -6,6 +6,38 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.18.0 - 2026-12-14
+
+**Play from here.** Trying a scene meant playing the game from the beginning
+until you reached it. ctrl+click the map to put the start marker where you want
+to begin, then press "> Play from here". The game still begins where you put
+it - the marker only moves where a test run starts.
+
+While proving that worked, it turned out a game could not begin at the top-left
+corner of its first map. The cart leaves zeros out to save room and the engine
+reads a missing field as zero everywhere except the starting position, where it
+read it as two. Zero went in, the player came out at 2,2.
+
+**Art that was not drawn in the console's colours can be read three ways.**
+Importing a PNG that is not already in the five guide greys used to snap every
+pixel to whichever of five fixed greys it sat nearest. A drawing is lit, and a
+lit drawing lives in the middle of the range: a shaded ball came out in two
+shades of the five. Now, on the ART tab:
+
+- **Nearest shade** - what it did before. Right for art already drawn in the
+  console's colours, where exact matches have to stay exact.
+- **Spread** - stretch the art's own darkest and lightest across the five
+  shades. The same ball uses all five.
+- **Silhouette** - every solid pixel one shade.
+
+With a **Levels** control to shift the picture lighter or darker before it is
+cut, and a say in **what counts as nothing**: real transparency, the top-left
+pixel, or the darkest or lightest colour in the picture - for art drawn on a
+backdrop rather than on transparency. Changing any of them re-reads the file.
+
+**Smaller.** A palette field gave 46% of the panel to its label, leaving the
+palette's name seven characters to say "Sadness" in.
+
 ## 0.17.0 - 2026-12-14
 
 Apollo starts behaving like a game editor rather than a set of tables.
