@@ -1329,6 +1329,168 @@ static int check_art_saved(const char *png)
     return bad;
 }
 
+
+/* Every byte the export produced, rolled into one number. Not a checksum anyone else has to agree
+ * with - it only has to differ when the cart differs. */
+static unsigned long cart_hash(const char *dir)
+{
+    static const char *fixed[] = { "data.lua", "main.lua", "meta.txt", "sfx.txt", "music.txt", "sheet.png" };
+    unsigned long h = 1469598103934665603UL;
+    char path[600];
+    for (int i = 0; i < (int)(sizeof fixed / sizeof *fixed) + 64; i++) {
+        if (i < (int)(sizeof fixed / sizeof *fixed))
+            snprintf(path, sizeof path, "%s/%s", dir, fixed[i]);
+        else
+            snprintf(path, sizeof path, "%s/map%d.lua", dir, i - (int)(sizeof fixed / sizeof *fixed));
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        int c;
+        while ((c = fgetc(f)) != EOF) { h ^= (unsigned char)c; h *= 1099511628211UL; }
+        fclose(f);
+    }
+    return h;
+}
+
+/* Set a field to something other than what it holds, inside its own range. Returns 0 if the field
+ * is not one this check can move. */
+static int field_nudge(const ui_field *f, void *rec, double *old)
+{
+    if (f->type == F_INT || f->type == F_BOOL || f->type == F_ENUM || f->type == F_REF ||
+        f->type == F_PALETTE || f->type == F_SPRITE) {
+        int *v = (int *)((char *)rec + f->off);
+        *old = *v;
+        if (f->type == F_BOOL) { *v = !*v; return 1; }
+        int lo = (int)f->lo, hi = (int)f->hi;
+        if (f->type == F_REF || f->type == F_SPRITE) { lo = -1; hi = 0; }
+        if (hi <= lo) return 0;
+        *v = (*v == lo) ? lo + 1 : lo;
+        return 1;
+    }
+    if (f->type == F_FLOAT || f->type == F_SLIDER) {
+        float *v = (float *)((char *)rec + f->off);
+        *old = *v;
+        if (f->hi <= f->lo) return 0;
+        *v = (*v == f->lo) ? (float)f->lo + (float)(f->hi - f->lo) / 2.0f : (float)f->lo;
+        return 1;
+    }
+    return 0;
+}
+
+static void field_put(const ui_field *f, void *rec, double old)
+{
+    if (f->type == F_FLOAT || f->type == F_SLIDER) *(float *)((char *)rec + f->off) = (float)old;
+    else                                           *(int   *)((char *)rec + f->off) = (int)old;
+}
+
+/* A field can be switched off by another one: "Jump every" does nothing unless there is an arpeggio
+ * to jump. The schema already says so, because the form hides such a field until its parent allows
+ * it - so read the same declaration and turn the parent on before asking whether the child matters.
+ * Returns the parent's old value through `old`, or 0 if there was nothing to turn on. */
+static int dep_satisfy(const ui_schema *sc, const ui_field *f, void *rec, const ui_field **par, double *old)
+{
+    *par = NULL;
+    if (!f->when || !f->when_mask) return 0;
+    for (int i = 0; i < sc->nf; i++) {
+        if (!sc->f[i].key || strcmp(sc->f[i].key, f->when)) continue;
+        const ui_field *d = &sc->f[i];
+        if (d->type != F_INT && d->type != F_BOOL && d->type != F_ENUM) return 0;
+        int *v = (int *)((char *)rec + d->off);
+        if (f->when_mask & (1u << (*v & 31))) return 0;   /* already allowed */
+        for (int b = 0; b < 32; b++)
+            if (f->when_mask & (1u << b)) { *old = *v; *v = b; *par = d; return 1; }
+        return 0;
+    }
+    return 0;
+}
+
+/* Fields that cannot move the cart on their own, and are right not to. Each one needs a reason, so
+ * that this list stays a short record of understood cases rather than a drawer for failures. */
+static int field_exempt(const char *kind, const char *key)
+{
+    /* "Drive it with sliders", turned off, says "the notes are mine now" - it changes nothing by
+       itself, and only stops the sliders below from changing anything. */
+    if (!strcmp(kind, "sound") && !strcmp(key, "shape")) return 1;
+    /* The roll decides which random scatter you got, so with no scatter there is nothing to pick. */
+    if (!strcmp(kind, "sound") && !strcmp(key, "seed")) return 1;
+    /* A loop needs both ends; from-step alone, with no to-step, is no loop. */
+    if (!strcmp(kind, "sound") && !strcmp(key, "loop_a")) return 1;
+    /* One step of fade-in on a sound already at full volume rounds to the same note. */
+    if (!strcmp(kind, "sound") && !strcmp(key, "attack")) return 1;
+    /* Where a pattern sits in the song, when the song is one pattern long. */
+    if (!strcmp(kind, "pattern") && !strcmp(key, "order")) return 1;
+    return 0;
+}
+
+static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
+{
+    char rep[2048];
+    int bad = 0;
+    seed();                      /* real records rather than fresh blank ones */
+    paint_demo_room();
+    for (int ti = 0; ti < NDATA; ti++) {
+        const ui_schema *sc = T[ti].s;
+        if (!sc || !sc->nf) continue;
+        ui_table *t = &T[ti].t;
+        if (!t->n && tbl_add(t) < 0) continue;
+        /* The seeded world, not a fresh blank record. A sound with no notes in it writes nothing
+           whatever its shape is set to, and a sprite field pointing into art that was never imported
+           writes nothing either - both would be reported as dead when they are merely unused. */
+        void *rec = tbl_at(t, 0);
+        if (!rec) continue;
+        if (!apollo_export(dir, tabs, g, rep, sizeof rep)) {
+            printf("FAIL: %s - the export refused before the check could start: %s\n",
+                   TABNAME[FIRST_DATA + ti], rep);
+            bad = 1; continue;
+        }
+        unsigned long base = cart_hash(dir);
+        for (int fi = 0; fi < sc->nf; fi++) {
+            const ui_field *f = &sc->f[fi];
+            if (!f->key || !f->key[0] || f->type == F_TITLE || f->type == F_ANIM) continue;
+            if (!strcmp(f->key, "notes")) continue;          /* for the author, not the console */
+            /* No art is imported here, so every sprite field points at nothing and writes nothing.
+               That the exporter handles sprites properly, set and unset, is what the first-export
+               case in tools/check_export.sh is for. */
+            if (f->type == F_SPRITE) continue;
+            if (field_exempt(sc->kind, f->key)) continue;
+
+            const ui_field *par; double pold;
+            int put_back = dep_satisfy(sc, f, rec, &par, &pold);
+            /* With the parent switched on the cart has already moved, so the line to measure from
+               is the one with it on - otherwise the parent's own change would be read as the
+               child's and a dead field would pass. */
+            unsigned long from = base;
+            if (put_back) {
+                if (!strcmp(sc->kind, "sound") && ((sound_t *)rec)->shape) sfx_shape_write((sound_t *)rec);
+                if (apollo_export(dir, tabs, g, rep, sizeof rep)) from = cart_hash(dir);
+            }
+
+            double old;
+            if (!field_nudge(f, rec, &old)) {
+                if (put_back && par) *(int *)((char *)rec + par->off) = (int)pold;
+                continue;
+            }
+            /* A sound's shape is not carried in the cart under its own name - it is baked into the
+               notes the moment the author moves the slider, and the notes are what ships. So bake
+               it here too, exactly as the SOUNDS tab does, or every shape field reads as dead. */
+            if (!strcmp(sc->kind, "sound") && ((sound_t *)rec)->shape) sfx_shape_write((sound_t *)rec);
+            int ok = apollo_export(dir, tabs, g, rep, sizeof rep);
+            unsigned long now = ok ? cart_hash(dir) : from + 1;   /* a refusal is not "no change" */
+
+            field_put(f, rec, old);
+            if (put_back && par) *(int *)((char *)rec + par->off) = (int)pold;
+            if (!strcmp(sc->kind, "sound") && ((sound_t *)rec)->shape) sfx_shape_write((sound_t *)rec);
+
+            if (ok && now == from) {
+                printf("FAIL: %s \"%s\" can be set to anything and the cart does not change\n",
+                       TABNAME[FIRST_DATA + ti], f->key);
+                bad = 1;
+            }
+        }
+        apollo_export(dir, tabs, g, rep, sizeof rep);        /* leave the files as they were found */
+    }
+    return bad;
+}
+
 static int check_export_covers(void)
 {
     sheets_init(); tables_init(); world_init();
@@ -1371,7 +1533,17 @@ static int check_export_covers(void)
     int bad = covers_check(&GAMEPLAY_S, g, "game", buf, "game setting");
     bad |= covers_check(&ACTION_S, a, "actions", buf, "action");
     free(buf);
-    if (!bad) puts("ok   every game setting and action field reaches the cart");
+
+    /* Looking for "key=" in data.lua was the wrong question twice over. It missed the trigger's
+       whole "Only if" half, because triggers are written by hand and nobody noticed the hand-written
+       list had stopped matching the form. And it would have called every sound field dead, because a
+       sound is baked into notes at export: its shape never appears in the cart under its own name,
+       but it decides every byte of what does.
+       So ask the question that actually matters: change the field, export again, and see whether one
+       byte of the cart moved. A field that cannot change the cart cannot change the game, whatever it
+       is called and wherever it is written. */
+    bad |= check_fields_live(dir, tabs, g);
+    if (!bad) puts("ok   every authorable field changes the cart");
     remove(path);
     snprintf(path, sizeof path, "%s/main.lua", dir);  remove(path);
     snprintf(path, sizeof path, "%s/sheet.png", dir); remove(path);

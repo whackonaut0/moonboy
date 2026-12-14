@@ -594,23 +594,51 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
        does not need a change here. The engine looks these up the same way. */
     { static const struct { const char *kind, *lua; } TBL[] = {
         { "enemy", "enemies" }, { "npc", "npcs" }, { "mount", "mounts" },
-        { "weapon", "weapons" }, { "proj", "projectiles" }, { "item", "items" },
+        { "weapon", "weapons" }, { "projectile", "projectiles" }, { "item", "items" },
         { "effect", "effects" }, { "status", "statuses" }, { "quest", "quests" },
         { "recipe", "recipes" }, { "crop", "crops" }, { "faction", "factions" },
-        { "var", "vars" }, { "action", "actions" }, { "talk", "talks" },
+        { "variable", "vars" }, { "action", "actions" }, { "talk", "talks" },
         { "meter", "meters" },
       };
-      for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++)
-          write_records(P, f, TBL[k].lua, tbl_find(TBL[k].kind));
+      /* These names have to match the schema's own "kind" exactly, and two of them did not: this
+         list said "proj" and "var" where the schemas say "projectile" and "variable". tbl_find
+         returned nothing, write_records wrote an empty list, and the cart went out with every
+         variable and every projectile in the game missing - no error, no warning, a game that
+         simply had no flags, no counters and nothing that could be fired. A name that finds no
+         table is now a refused export rather than a silent empty list. */
+      for (size_t k = 0; k < sizeof TBL / sizeof TBL[0]; k++) {
+          ui_table *t = tbl_find(TBL[k].kind);
+          if (!t) {
+              sayf(P, "Nothing in the editor is called \"%s\", so D.%s would go out empty.\n",
+                   TBL[k].kind, TBL[k].lua);
+              P->fail = 1;
+              return;
+          }
+          write_records(P, f, TBL[k].lua, t);
+      }
     }
 
     ui_table *tg = tbl_find("trigger");
     fputs("D.triggers = {\n", f);
     for (int i = 0; tg && i < tg->n; i++) {
         trigger_t *t = tbl_at(tg, i);
-        fprintf(f, " { map=%d, x=%d, y=%d, w=%d, h=%d, when=%d, repeats=%d, acts={",
+        /* Written out by hand, and the hand-written list had fallen behind the form: the whole
+           "Only if" half of a trigger - who sets it off, the item it needs, the variable it tests
+           and what it tests for - was asked for in the editor and then dropped on the floor, along
+           with the delay and the repeat interval. */
+        fprintf(f, " { map=%d, x=%d, y=%d, w=%d, h=%d, when=%d, repeats=%d,"
+                   " every_sec=%d, delay=%d, show_on_map=%d, by_who=%d,"
+                   " needs_var_op=%d, needs_var_val=%d,",
                 t->map, t->x * sub, t->y * sub, (t->w < 1 ? 1 : t->w) * sub,
-                (t->h < 1 ? 1 : t->h) * sub, t->when, t->repeat);
+                (t->h < 1 ? 1 : t->h) * sub, t->when, t->repeat,
+                t->every_sec, t->delay, t->show_on_map ? 1 : 0, t->by_who,
+                t->needs_var_op, t->needs_var_val);
+        /* A blank reference is -1, and -1 is true in Lua: written out, "needs no item" would read
+           as "needs item number -1", which nothing can ever be holding, and every trigger in the
+           game would stop working. Blank references are left out, as everywhere else in the cart. */
+        if (t->needs_item >= 0) fprintf(f, " needs_item=%d,", t->needs_item);
+        if (t->needs_var  >= 0) fprintf(f, " needs_var=%d,",  t->needs_var);
+        fputs(" acts={", f);
         int acts[8] = { t->act1, t->act2, t->act3, t->act4, t->act5, t->act6, t->act7, t->act8 };
         for (int k = 0; k < 8; k++) if (acts[k] >= 0) fprintf(f, "%d,", acts[k]);
         fputs("} },\n", f);
@@ -703,7 +731,13 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
     MKDIR(dir);
 
     snprintf(path, sizeof path, "%s/data.lua", dir);
-    if (!write_data(&P, dir, path, T, g)) { snprintf(report, (size_t)rcap, "Could not write into %s", dir); return 0; }
+    /* An export that stopped for a reason it had already written down used to report "Could not
+       write into <dir>" instead, which points at the disk when the fault is in the project. */
+    if (!write_data(&P, dir, path, T, g)) {
+        if (P.msg[0]) snprintf(report, (size_t)rcap, "%s", P.msg);
+        else          snprintf(report, (size_t)rcap, "Could not write into %s", dir);
+        return 0;
+    }
 
     if (P.n > CONSOLE_TILES) {
         /* intern() stops counting 63 past the budget, so P.n is a floor, not the true total: a
