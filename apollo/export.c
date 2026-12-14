@@ -692,6 +692,24 @@ static int write_text(const char *path, const char *text)
 static int write_sound_files(const char *dir, ui_table *so, ui_table *pa)
 {
     char p[1024];
+
+    /* The instruments travel with the game. The console keeps three, for its own menus; everything
+     * a game plays it brings itself, so the soundfont the editor composed against goes in the cart
+     * beside the notes. Without this a cart would ask for instruments the console has never heard
+     * of and be refused on the hardware while sounding fine on the desk. */
+    {
+        size_t flen = 0;
+        const unsigned char *fbytes = soundfont_bytes(&flen);
+        if (fbytes && flen) {
+            snprintf(p, sizeof p, "%s/bank.mbsf", dir);
+            FILE *bf = fopen(p, "wb");
+            if (!bf) return 0;
+            size_t put = fwrite(fbytes, 1, flen, bf);
+            fclose(bf);
+            if (put != flen) return 0;
+        }
+    }
+
     snprintf(p, sizeof p, "%s/sfx.txt", dir);
     FILE *f = fopen(p, "wb");
     if (!f) return 0;

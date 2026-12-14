@@ -1,4 +1,5 @@
 #include "mb_pack.h"
+#include "mb_soundbank.h"
 #include "moonboy.h"
 #include "mb_sound.h"
 #include <stdio.h>
@@ -176,7 +177,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
     DIR *d = opendir(dir);
     if (!d) { snprintf(msg, msgsz, "cannot open folder '%s'", dir); return -1; }
     char *lua[MB_CART_MAX_FILES]; int nlua = 0;
-    int has_pal = 0, has_png = 0, has_map = 0, has_flags = 0, has_meta = 0, has_icon = 0, has_sfx = 0, has_music = 0;
+    int has_pal = 0, has_png = 0, has_map = 0, has_flags = 0, has_meta = 0, has_icon = 0, has_sfx = 0, has_music = 0, has_bank = 0;
     struct dirent *e;
     while ((e = readdir(d))) {
         const char *nm = e->d_name; size_t l = strlen(nm);
@@ -193,6 +194,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         else if (!strcmp(nm, "icon.png")) has_icon = 1;
         else if (!strcmp(nm, "sfx.txt")) has_sfx = 1;
         else if (!strcmp(nm, "music.txt")) has_music = 1;
+        else if (!strcmp(nm, "bank.mbsf")) has_bank = 1;
     }
     closedir(d);
     int rc = -1;
@@ -295,6 +297,24 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
     } else {
         addmsg(msg, msgsz, "warning: no meta.txt (the cart will show its file name; saves are tied to this exact cart file)");
     }
+    /* The cart's own instruments, before anything is checked against them. The console carries
+     * three, for its own menus, and a game brings the rest - so a sound asking for instrument 15 is
+     * right or wrong according to what is in THIS cart, not according to what is in the console.
+     * Checking it against the console's three would refuse every game ever written. */
+    void *bankh = NULL;
+    if (has_bank) {
+        static char bankname[] = "bank.mbsf";
+        snprintf(path, sizeof path, "%s/bank.mbsf", dir);
+        size_t n; uint8_t *bb = mb_read_file(path, &n);
+        if (!bb) { snprintf(msg, msgsz, "cannot read %s", path); goto done; }
+        own[nown++] = bb;
+        const mb_soundbank_t *bank = NULL;
+        char tmp[256]; tmp[0] = 0;
+        bankh = mb_bankblob_open(bb, n, &bank, tmp, sizeof tmp);
+        if (!bankh) { snprintf(msg, msgsz, "bank.mbsf: %s", tmp); goto done; }
+        mb_soundbank_use(bank);
+        files[nf].name = bankname; files[nf].data = bb; files[nf].len = n; nf++;
+    }
     int n_sfx = 0;
     if (has_sfx) {
         static char sfxname[] = "sfx.bin";
@@ -318,6 +338,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         own[nown++] = bin;
         if (bl) { files[nf].name = musname; files[nf].data = bin; files[nf].len = bl; nf++; }
     }
+    if (bankh) { mb_soundbank_use(NULL); mb_bankblob_free(bankh); bankh = NULL; }
     if (has_icon) {
         static char iconname[] = "icon.bin";
         snprintf(path, sizeof path, "%s/icon.png", dir);

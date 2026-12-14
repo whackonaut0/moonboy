@@ -33,9 +33,63 @@ const char *inst_name(int n)
     return b->inst[n].name;
 }
 
+/* The soundfont a new project starts with, and where it came from, for anything that needs to say
+ * so. The console itself carries three instruments - enough for its own menus - and a game brings
+ * the rest, so the editor has to bring them too or there would be nothing to compose with. */
+static void *s_font;
+static char  s_font_path[700];
+static char  s_font_why[300];
+
+const char *soundfont_path(void)    { return s_font ? s_font_path : NULL; }
+const char *soundfont_problem(void) { return s_font ? NULL : (s_font_why[0] ? s_font_why : "no soundfont loaded"); }
+
+/* The bytes of the soundfont in use, so the exporter can put them in the cart. */
+const unsigned char *soundfont_bytes(size_t *len);
+static unsigned char *s_font_bytes; static size_t s_font_len;
+const unsigned char *soundfont_bytes(size_t *len) { if (len) *len = s_font_len; return s_font_bytes; }
+
+/* Looks for default.mbsf beside the editor. It is a plain file on purpose rather than something
+ * compiled in: the whole point of the change is that instruments travel with the work, so the one
+ * the editor starts you with should be a file you can replace. */
+static void soundfont_load(void)
+{
+    char *base = SDL_GetBasePath();
+    const char *tries[4]; int nt = 0;
+    char a[700], b[700];
+    if (base) {
+        snprintf(a, sizeof a, "%sdefault.mbsf", base);               tries[nt++] = a;
+        snprintf(b, sizeof b, "%ssoundfonts/default.mbsf", base);    tries[nt++] = b;
+        SDL_free(base);
+    }
+    tries[nt++] = "default.mbsf";
+    tries[nt++] = "soundfonts/default.mbsf";
+
+    for (int i = 0; i < nt; i++) {
+        FILE *f = fopen(tries[i], "rb");
+        if (!f) continue;
+        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+        if (n <= 0) { fclose(f); continue; }
+        unsigned char *buf = malloc((size_t)n);
+        if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); fclose(f); continue; }
+        fclose(f);
+        const mb_soundbank_t *bank = NULL;
+        char why[200] = "";
+        void *h = mb_bankblob_open(buf, (size_t)n, &bank, why, sizeof why);
+        if (!h) { snprintf(s_font_why, sizeof s_font_why, "%s: %s", tries[i], why); free(buf); continue; }
+        s_font = h; s_font_bytes = buf; s_font_len = (size_t)n;
+        snprintf(s_font_path, sizeof s_font_path, "%s", tries[i]);
+        mb_soundbank_use(bank);
+        return;
+    }
+    if (!s_font_why[0])
+        snprintf(s_font_why, sizeof s_font_why,
+                 "no default.mbsf next to the editor, so only the console's own three instruments are here");
+}
+
 /* The dropdown on the SOUNDS tab is filled from the bank at startup, never written by hand. */
 void sound_init(void)
 {
+    soundfont_load();
     APOLLO_NINST = inst_count();
     if (APOLLO_NINST > 128) APOLLO_NINST = 128;
     for (int i = 0; i < APOLLO_NINST; i++) APOLLO_INST[i] = inst_name(i);

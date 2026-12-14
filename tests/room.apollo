@@ -38,7 +38,7 @@ trig|0|0|1|1|Welcome
 act|0|0|1|0|0|You are not alone here.
 ptrig|0|4|4|2|2
 ui|0|2|4|4|40|6|0|12|0|0|health|HP
-sfx|0|15|3|8|shot
+sfx|0|19|3|8|shot
 sstep|0|0|0|48|12|0
 sstep|0|0|1|43|10|0
 sstep|0|0|2|36|8|0

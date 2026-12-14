@@ -68,6 +68,9 @@ void mb_free(mb_t *mb)
 {
     if (!mb) return;
     mb_lua_stop(mb);
+    /* The cart's soundfont points into the cart's bytes, and the mixer points at the soundfont.
+     * Put the console's own bank back before either goes away. */
+    if (mb->bank_handle) { mb_soundbank_use(NULL); mb_bankblob_free(mb->bank_handle); mb->bank_handle = NULL; }
     ffast(mb->fb);
     ffast(mb->fbr);
     ffast(mb->sheet);
@@ -215,6 +218,30 @@ int mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t er
     { mb_meta_t *m = malloc(sizeof *m);                        /* saves follow the cart's id when it has one */
       mb->save_id = mb->cart_id;
       if (m) { if (mb_cart_meta_blob(blob, len, m) == 0 && m->has_id) mb->save_id = m->save_id; free(m); } }
+
+    /* The cart's own instruments, if it brought any. The console keeps three, for its own menus;
+     * everything else a game plays comes with the game. Read in place out of the cart - the bytes
+     * are already here and already have to stay put, so there is nothing to copy and nothing to
+     * stream.
+     *
+     * A cart with no soundfont falls back to the console's three, which is what the system cart
+     * itself does. A cart with a broken one is refused rather than played: a soundfont that failed
+     * its bounds checks is somebody else's memory. */
+    if (mb->bank_handle) { mb_soundbank_use(NULL); mb_bankblob_free(mb->bank_handle); mb->bank_handle = NULL; }
+    {
+        const mb_file_t *bf = mb_cart_find(mb, "bank.mbsf");
+        if (bf) {
+            const mb_soundbank_t *bank = NULL;
+            char why[200] = "";
+            mb->bank_handle = mb_bankblob_open(bf->data, bf->len, &bank, why, sizeof why);
+            if (!mb->bank_handle) {
+                set_error(mb, why[0] ? why : "this cart's soundfont could not be read");
+                if (err && errsz) snprintf(err, errsz, "%s", why[0] ? why : "this cart's soundfont could not be read");
+                return -1;
+            }
+            mb_soundbank_use(bank);
+        }
+    }
     mb_reset(mb);
     return 0;
 }

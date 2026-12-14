@@ -50,6 +50,7 @@ struct mb {
 
     const uint8_t *cart; size_t cart_len; uint32_t cart_id, save_id;
     mb_file_t files[MB_CART_MAX_FILES]; int nfiles;
+    void *bank_handle;              /* the cart's own soundfont, if it brought one (mb_bankblob.c) */
     uint32_t included;            /* bitmask of files already include()d */
 
     /* The framebuffers are sized for the screen this cart asked for, so a 160 x 120 cart really does

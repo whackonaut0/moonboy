@@ -79,7 +79,15 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_sfx_shapes COMMAND apollo2 --check-shapes)
   add_test(NAME apollo_engine2_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_engine2_current.sh)
   add_test(NAME apollo_project_compat COMMAND apollo2 --check-compat ${CMAKE_SOURCE_DIR}/tests/project_v1.moon)
-  add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
+  # The soundfont a new project starts with, put beside the editor so it finds it the same way it
+# finds the emulator. It is a file rather than something compiled in because the whole point is that
+# instruments travel with the work and this one should be replaceable.
+add_custom_command(TARGET apollo2 POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          ${CMAKE_SOURCE_DIR}/data/soundfonts/default.mbsf $<TARGET_FILE_DIR:apollo2>/default.mbsf
+  COMMENT "Putting the default soundfont beside Apollo")
+
+add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_export_covers COMMAND apollo2 --check-export-covers)
   add_test(NAME apollo_play_from_here COMMAND apollo2 --check-play)
   add_test(NAME apollo_import COMMAND apollo2 --check-import)
@@ -97,6 +105,10 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   if(TARGET moonboy-emu)
     add_test(NAME apollo_export_runs COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_apollo_export.sh
              $<TARGET_FILE:apollo> $<TARGET_FILE:moonboy-emu>)
+    # The whole claim of the change: a cart brings its own instruments and one of them plays that
+    # the console has never heard of.
+    add_test(NAME cart_brings_its_own_sound COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_cart_soundfont.sh
+             $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/data/soundfonts/default.mbsf)
   endif()
 endif()
 

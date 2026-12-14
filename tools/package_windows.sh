@@ -23,6 +23,11 @@ mkdir -p "$D/carts"
 cp "$ROOT/build-win/apollo/apollo2.exe" "$D/Apollo.exe"
 cp "$ROOT/build-win/emu/moonboy-emu.exe" "$D/moonboy-emu.exe"
 cp "$DLL" "$D/"
+# The soundfont the editor starts a project with and puts in every cart it exports. The console
+# carries three instruments for its own menus; everything a game plays travels with the game, and
+# without this file beside Apollo there would be nothing to compose with.
+[ -f "$ROOT/data/soundfonts/default.mbsf" ] || { echo "no default.mbsf: run tools/make_default_soundfont.sh" >&2; exit 1; }
+cp "$ROOT/data/soundfonts/default.mbsf" "$D/"
 cp "$ROOT/CHANGELOG.md" "$ROOT/VERSION" "$D/"
 for d in INSTRUMENTS LIMITS APOLLO START_MOON_OF_THE_DEAD; do
   [ -f "$ROOT/docs/$d.md" ] && cp "$ROOT/docs/$d.md" "$D/"

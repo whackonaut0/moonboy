@@ -15,3 +15,5 @@ firmware/sdkconfig
 firmware/sdkconfig.old
 apollo-covers-tmp/
 art-saved-tmp*
+apollo-play-tmp/
+apollo-import-test.png

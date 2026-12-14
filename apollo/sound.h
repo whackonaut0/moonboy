@@ -32,6 +32,13 @@ int  note_parse(const char *s);
 int  steps_parse(const char *text, step_t *out, int max);
 void steps_write(char *out, int cap, const step_t *s, int n);
 
+/* The soundfont new projects start with, loaded from default.mbsf beside the editor. The console
+ * itself carries only what its menus need, so the editor brings the instruments a game composes with
+ * and the exporter puts them in the cart. */
+const char *soundfont_path(void);        /* where it was found, or NULL */
+const char *soundfont_problem(void);     /* why there is none, or NULL */
+const unsigned char *soundfont_bytes(size_t *len);
+
 void sound_audio_init(void);
 /* Why there is no sound, or NULL when there is. The editor must say so rather than be quietly mute. */
 const char *sound_audio_problem(void);
