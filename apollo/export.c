@@ -640,8 +640,12 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
         if (t->needs_item >= 0) fprintf(f, " needs_item=%d,", t->needs_item);
         if (t->needs_var  >= 0) fprintf(f, " needs_var=%d,",  t->needs_var);
         fputs(" acts={", f);
-        int acts[8] = { t->act1, t->act2, t->act3, t->act4, t->act5, t->act6, t->act7, t->act8 };
-        for (int k = 0; k < 8; k++) if (acts[k] >= 0) fprintf(f, "%d,", acts[k]);
+        /* Read through the schema, which already says where this list starts and how long it is, so
+           that lengthening it is one number in one place rather than a row of names repeated here
+           and a loop bound to go with them. */
+        int acts[32];
+        int na = script_steps(&TRIGGER_S, t, acts, 32);
+        for (int k = 0; k < na; k++) fprintf(f, "%d,", acts[k]);
         fputs("} },\n", f);
     }
     fputs("}\n", f);

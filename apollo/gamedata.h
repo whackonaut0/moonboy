@@ -255,6 +255,10 @@ typedef struct {
     int  item, count, meter, amount, status, var, var_op, var_val;
     int  sound, music, effect, enemy, npc, quest;
     int  amount2, spawn_npc, frames, shake, cam_x, cam_y, talk;
+    /* A step can be skipped. The same question a trigger asks about whether to run at all, asked
+     * again about one step of it, which is what lets a scene fork without the list stopping being
+     * a list you can read from the top. */
+    int  only_item, only_var, only_var_op, only_var_val;
     char notes[NOTE];
 } action_t;
 
@@ -266,7 +270,9 @@ typedef struct {
     int  map, x, y, w, h;
     int  by_who, needs_item, needs_var, needs_var_op, needs_var_val;
     int  every_sec, delay;
-    int  act1, act2, act3, act4, act5, act6, act7, act8;
+    /* Eight was not a scene, it was a door. */
+    int  act1, act2, act3, act4,  act5,  act6,  act7,  act8;
+    int  act9, act10, act11, act12, act13, act14, act15, act16;
     int  show_on_map;
     char notes[NOTE];
 } trigger_t;
@@ -306,6 +312,8 @@ void action_summary(const action_t *a, char *out, int cap);
 int  ui_script(const ui_schema *s, void *rec, int fi0, int n, const char *owner);
 /* The steps of a record that has a step list, in order, empties left out. */
 int  script_steps(const ui_schema *s, const void *rec, int *out, int max);
+/* What a step's "Only if" says, in a few words; 0 when the step always runs. */
+int  step_condition(const action_t *a, char *out, int cap);
 
 #endif   /* APOLLO_GAMEDATA_H - this closes the include guard, which used to close halfway up the file
             and left everything below it unprotected. Nothing had included this header twice, so it

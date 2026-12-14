@@ -726,7 +726,7 @@ static const char *const WHAT[] = {
  "Wait",
  "Start a quest", "Finish a quest",
  "Open a shop", "Save the game", "End the game",
- "Have a conversation",
+ "Have a conversation", "Stop here",
 };
 #define WHAT_N ((int)(sizeof WHAT / sizeof *WHAT))
 
@@ -794,6 +794,13 @@ static const ui_field ACTION_F[] = {
  { "quest", "Which quest", F_REF, N(action_t, quest), 0,0,0, NULL,0, "quest", NULL, 0, "what", W_QUEST },
  { "who", "Whose shop", F_REF, N(action_t, who), 0,0,0, NULL,0, "npc", NULL, 0, "what", W_SHOP },
  { "talk", "Which conversation", F_REF, N(action_t, talk), 0,0,0, NULL,0, "talk", "Every box in it, one after another. Edit it on the TALK tab.", 0, "what", W_TALK },
+ { "", "Only if", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "only_item", "The player has", F_REF, N(action_t, only_item), 0,0,0, NULL,0, "item",
+   "Leave it blank and this step always runs. Set it and the step is skipped without it - which is "
+   "how one list of steps says two different things.", 0 },
+ { "only_var", "And this variable", F_REF, N(action_t, only_var), 0,0,0, NULL,0, "variable", NULL, 0 },
+ { "only_var_op", "", F_ENUM, N(action_t, only_var_op), 0,4,1, VOP,5, NULL, NULL, 0 },
+ { "only_var_val", "This value", F_INT, N(action_t, only_var_val), -9999,9999,1, NULL,0, NULL, NULL, 0 },
  { "notes", "Designer notes", F_NOTE, F(action_t, notes), 0,0,0, NULL,0, NULL, NULL, 2 },
 };
 /* One conversation. Six boxes is enough for anything that is not a cutscene, and a cutscene is a
@@ -867,11 +874,19 @@ static const ui_field TRIGGER_F[] = {
  { "act6", "6.", F_REF, N(trigger_t, act6), 0,0,0, NULL,0, "action", NULL, 0 },
  { "act7", "7.", F_REF, N(trigger_t, act7), 0,0,0, NULL,0, "action", NULL, 0 },
  { "act8", "8.", F_REF, N(trigger_t, act8), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act9",  "9.",  F_REF, N(trigger_t, act9),  0,0,0, NULL,0, "action", NULL, 0 },
+ { "act10", "10.", F_REF, N(trigger_t, act10), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act11", "11.", F_REF, N(trigger_t, act11), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act12", "12.", F_REF, N(trigger_t, act12), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act13", "13.", F_REF, N(trigger_t, act13), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act14", "14.", F_REF, N(trigger_t, act14), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act15", "15.", F_REF, N(trigger_t, act15), 0,0,0, NULL,0, "action", NULL, 0 },
+ { "act16", "16.", F_REF, N(trigger_t, act16), 0,0,0, NULL,0, "action", NULL, 0 },
  { "notes", "Designer notes", F_NOTE, F(trigger_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
 };
 const ui_schema TRIGGER_S = { "trigger", "TRIGGERS", "trigger", sizeof(trigger_t),
     offsetof(trigger_t, name), sizeof(((trigger_t *)0)->name), TRIGGER_F, (int)(sizeof TRIGGER_F / sizeof *TRIGGER_F), 128,
-    "act1", 8 };   /* act1..act8 are a list of steps, not eight separate questions */
+    "act1", 16 };  /* act1..act16 are a list of steps, not sixteen separate questions */
 
 static const ui_field PATTERN_F[] = {
  { "name", "Name", F_TEXT, F(pattern_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },

@@ -129,6 +129,23 @@ int script_steps(const ui_schema *s, const void *rec, int *out, int max)
     return k;
 }
 
+/* What a step's "Only if" says, in a few words, or nothing when it always runs. */
+int step_condition(const action_t *a, char *out, int cap)
+{
+    if (!a || (a->only_item < 0 && a->only_var < 0)) return 0;
+    static const char *const OPS[] = { "is", "is not", "is over", "is under", "is at least" };
+    int op = (a->only_var_op >= 0 && a->only_var_op < 5) ? a->only_var_op : 0;
+    if (a->only_item >= 0 && a->only_var >= 0)
+        snprintf(out, (size_t)cap, "only with %s, and %s %s %d", ref_name("item", a->only_item),
+                 ref_name("variable", a->only_var), OPS[op], a->only_var_val);
+    else if (a->only_item >= 0)
+        snprintf(out, (size_t)cap, "only with %s", ref_name("item", a->only_item));
+    else
+        snprintf(out, (size_t)cap, "only if %s %s %d", ref_name("variable", a->only_var),
+                 OPS[op], a->only_var_val);
+    return 1;
+}
+
 int ui_script(const ui_schema *s, void *rec, int fi0, int n, const char *owner)
 {
     if (n > MAXSTEP) n = MAXSTEP;
@@ -163,7 +180,13 @@ int ui_script(const ui_schema *s, void *rec, int fi0, int n, const char *owner)
         {
             const char *kind = a ? apollo_what_name(a->what) : "-";
             ui_draw_text(sr.x + 6, sr.y + 5, kind, UI_MINT_DIM);
-            ui_draw_text(sr.x + 6 + ui_text_w(kind) + 14, sr.y + 5, sum, open ? UI_PALE : UI_MINT);
+            int x = sr.x + 6 + ui_text_w(kind) + 14;
+            ui_draw_text(x, sr.y + 5, sum, open ? UI_PALE : UI_MINT);
+            /* A step that only sometimes runs has to say so on the row, or the list stops being
+               something you can read from the top and know what happens. */
+            char only[120];
+            if (a && step_condition(a, only, sizeof only))
+                ui_draw_text(x + ui_text_w(sum) + 16, sr.y + 5, only, UI_GOLD);
         }
         ui_clip_off();
         if (ui_press(sr)) ui_drag_set("step", i, sum);

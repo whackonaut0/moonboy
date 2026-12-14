@@ -1941,7 +1941,28 @@ end
 
 local save_game                 -- defined with the rest of the saving, below
 
+-- "Only if": something in your pockets, or a variable that has reached some value. A trigger asks it
+-- about whether to run at all; a step asks the same question about itself, which is what lets one
+-- list of steps say two different things without ceasing to be a list you read from the top.
+local VOP = {
+  [0] = function(v, w) return v == w end,
+  [1] = function(v, w) return v ~= w end,
+  [2] = function(v, w) return v >  w end,
+  [3] = function(v, w) return v <  w end,
+  [4] = function(v, w) return v >= w end,
+}
+
+local function cond_ok(item, var, op, val)
+  if item and inv_count(item) <= 0 then return false end
+  if var then
+    local f = VOP[op or 0] or VOP[0]
+    if not f(vars[var + 1] or 0, val or 0) then return false end
+  end
+  return true
+end
+
 local function do_action(a, t)
+  if not cond_ok(a.only_item, a.only_var, a.only_var_op, a.only_var_val) then return end
   local w = a.what or 0
   if w == 1 then
     say_open(a.text, a.npc)
@@ -1987,6 +2008,10 @@ local function do_action(a, t)
   elseif w == 23 then if a.quest then quest_finish(a.quest) end
   elseif w == 24 then
     if a.who then shop = { who = a.who, sel = 1 } player.locked = true end
+  elseif w == 28 then
+    -- Stop here. Everything still queued for this trigger is dropped, which with "Only if" above
+    -- gives you the other half of a fork: do these, and if such-and-such, go no further.
+    for i = #acts_q, 1, -1 do table.remove(acts_q, i) end
   elseif w == 25 then if save_game then save_game() end
   elseif w == 26 then U.game_over = true
   elseif w == 27 then
@@ -2030,24 +2055,8 @@ local function pump_actions()
   end
 end
 
--- The "Only if" box on a trigger: it needs an item in your pockets, or a variable to have reached
--- some value. Both have been in the editor from the start and neither was ever read, so a locked door
--- that wanted a key opened for anybody.
-local VOP = {
-  [0] = function(v, w) return v == w end,
-  [1] = function(v, w) return v ~= w end,
-  [2] = function(v, w) return v >  w end,
-  [3] = function(v, w) return v <  w end,
-  [4] = function(v, w) return v >= w end,
-}
-
 local function trigger_allowed(t)
-  if t.needs_item and inv_count(t.needs_item) <= 0 then return false end
-  if t.needs_var then
-    local f = VOP[t.needs_var_op or 0] or VOP[0]
-    if not f(vars[t.needs_var + 1] or 0, t.needs_var_val or 0) then return false end
-  end
-  return true
+  return cond_ok(t.needs_item, t.needs_var, t.needs_var_op, t.needs_var_val)
 end
 
 -- Who can set it off. Only the player could, whatever the editor said, so a pressure plate an enemy

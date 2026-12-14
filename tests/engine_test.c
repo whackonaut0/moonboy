@@ -82,7 +82,9 @@ static const char *CART =
    queue), a wait, a variable, and a spawn. Nothing here fires unless the queue works. */
 "  triggers = { { map=0, x=14, y=14, w=4, h=4, when=0, repeats=0, acts={0,1,2,3} },\n"
 "               { map=0, x=2, y=2, w=3, h=3, when=0, repeats=2, needs_item=1, acts={2} },\n"
-"               { map=0, x=16, y=2, w=3, h=3, when=0, repeats=2, delay=30, acts={2} } },\n"
+"               { map=0, x=16, y=2, w=3, h=3, when=0, repeats=2, delay=30, acts={2} },\n"
+"               { map=0, x=2, y=10, w=3, h=3, when=0, repeats=2, acts={17,18} },\n"
+"               { map=0, x=7, y=10, w=3, h=3, when=0, repeats=2, acts={19,20} } },\n"
 "  actions = { { what=1, npc=0, text='The road out of town is shut. They came through the fence at "
 "dawn and nobody has seen the Harper boy since. If you are going that way, take the long path and "
 "keep away from the water. The bridge is down as well, or what is left of it, and the ferry has not "
@@ -102,7 +104,13 @@ static const char *CART =
 "              { what=24, who=0 },\n"
 "              { what=25 }, { what=26 },\n"
 "              { what=27, talk=0 },\n"
-"              { what=27, talk=1 } },\n"
+"              { what=27, talk=1 },\n"
+/* 21..24: a step that only runs with something in your pockets, a step that always runs, a stop,
+   and a step after the stop that must never happen. */
+"              { what=8, var=1, var_val=5, only_item=1 },\n"
+"              { what=8, var=2, var_val=9 },\n"
+"              { what=28 },\n"
+"              { what=8, var=3, var_val=3 } },\n"
 "  weapons = { { name='Bat', damage=4, range=1.5, rate=10, knockback=2 },\n"
 "              { name='Pistol', kind=1, damage=3, range=8, rate=12, proj=0, ammo=1, mag=6, reload=40 },\n"
 "              { name='Shotgun', kind=2, damage=2, range=6, rate=30, proj=0, pellets=5, spread=20 } },\n"
@@ -161,7 +169,8 @@ static const char *CART =
 "  crops = { { name='Turnip', seed=5, yield=0, yield_n=2, stages=2, days=1, sprite={sub=1,1} },\n"
 "            { name='Corn', seed=6, yield=0, yield_n=1, stages=1, days=1, water=1, regrows=1,\n"
 "              sprite={sub=1,1} } },\n"
-"  factions = {}, vars = { { name='counter', kind=0 } },\n"
+"  factions = {}, vars = { { name='counter', kind=0 }, { name='gated', kind=0 },\n"
+"                          { name='after', kind=0 }, { name='past stop', kind=0 } },\n"
 /* A three-box conversation, which is one action and one trigger slot rather than three of each. */
 "  talks = { { name='At the fence', who1=0, line1='You should not be out here.',\n"
 "              who2=0, line2='The Harper boy went out last week.', line3='I am not going after him.' },\n"
@@ -744,6 +753,30 @@ int main(void)
     luaL_dostring(L, "probe_tp(3, 3)");
     frames(L, 3, 0);
     CHECK(num(L, "probe_var(0)") == 14, "stepping out and back in did not set it off again");
+
+    /* ---- a step that only sometimes runs, and a step that stops the rest --------------------- */
+    /* A trigger asks "only if" about whether to run at all. A step asks the same question about
+       itself, which is what lets one list say two different things. The step after it must still
+       run: skipping a step is not abandoning the scene. */
+    luaL_dostring(L, "probe_noactors(); probe_clear(); probe_tough(); probe_tp(3, 11)");
+    frames(L, 4, 0);
+    CHECK(num(L, "probe_var(1)") <= 0, "a step that needs an item ran with empty pockets (%g)",
+          num(L, "probe_var(1)"));
+    CHECK(num(L, "probe_var(2)") == 9, "the step after the skipped one did not run (%g)",
+          num(L, "probe_var(2)"));
+    luaL_dostring(L, "probe_give(1, 1); probe_tp(12, 12)");
+    frames(L, 3, 0);
+    luaL_dostring(L, "probe_tp(3, 11)");
+    frames(L, 4, 0);
+    CHECK(num(L, "probe_var(1)") == 5, "with the item in hand the step still did not run (%g)",
+          num(L, "probe_var(1)"));
+
+    /* "Stop here" drops what is still queued for this trigger. Without it there is no way to say
+       "and if that happened, go no further". */
+    luaL_dostring(L, "probe_clear(); probe_tp(8, 11)");
+    frames(L, 4, 0);
+    CHECK(num(L, "probe_var(3)") <= 0, "a step after \"Stop here\" ran anyway (%g)",
+          num(L, "probe_var(3)"));
 
     /* ---- a trigger that waits ------------------------------------------------------------------- */
     /* "Wait first" held nothing back: a trigger meant to pause a beat fired at once. */
