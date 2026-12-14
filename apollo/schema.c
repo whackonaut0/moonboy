@@ -265,7 +265,11 @@ int ui_form(const ui_schema *s, void *rec)
             continue;
         }
 
-        ui_row(f->help ? 2 : 1, f->help ? lw : NULL, f->type == F_SPRITE ? 42 : 26);
+        /* Always keep the help gutter, whether or not this field has help. Laying the row out as
+           one column when there was no "?" made that row's control wider than its neighbours, so a
+           form's right edge zig-zagged in and out by twenty pixels down the whole page. Nothing was
+           wrong with any single row, which is why it reads as scruffiness rather than a bug. */
+        ui_row(2, lw, f->type == F_SPRITE ? 42 : 26);
         switch (f->type) {
         case F_TEXT:   changed |= ui_text(f->label, (char *)p, f->cap); break;
         case F_INT:    changed |= ui_int(f->label, (int *)p, (int)f->lo, (int)f->hi); break;
@@ -306,6 +310,7 @@ int ui_form(const ui_schema *s, void *rec)
         default: break;
         }
         if (f->help) ui_help(f->help);
+        else         ui_next();                  /* step over the reserved gutter */
     }
     return changed;
 }
