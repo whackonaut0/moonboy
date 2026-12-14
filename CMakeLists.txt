@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
+# Re-run CMake when VERSION changes. Without this the version is baked in at configure time and
+# never revisited, so bumping VERSION and rebuilding produced a binary that still announced the old
+# number - in its window title, its --version line and its status bar.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/VERSION)
 file(READ ${CMAKE_SOURCE_DIR}/VERSION MB_VERSION_RAW)
 string(STRIP "${MB_VERSION_RAW}" MB_VERSION)
 project(moonboy VERSION ${MB_VERSION} LANGUAGES C)

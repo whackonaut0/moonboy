@@ -28,6 +28,11 @@ static void draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha, int pal
 
 /* ================================================================ TILESET */
 
+/* A panel that tells you what is missing should also be able to take you to where you fix it.
+ * "Load a tileset first." was a full stop: true, unhelpful, and no clue that the answer is on
+ * another tab. The editor's tab index lives in main, so leave the request here and let it collect. */
+static int s_goto = -1;
+
 void tab_tileset(ui_rect area, SDL_Renderer *r)
 {
     int sidew = 330;
@@ -233,12 +238,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             if (hov || ui_hover(b)) { }
         }
         ui_row1(32);
-        {
-            ui_rect h = ui_next();
-            ui_clip(h);
-            ui_draw_text(h.x, h.y, LAYER_HELP[W.layer], UI_MINT_DIM);
-            ui_clip_off();
-        }
+        ui_label_wrap("%s", LAYER_HELP[W.layer]);
         ui_row1(26); ui_checkbox("Dim the other layers", &W.dim_others);
         ui_row1(26); ui_checkbox("Show grid", &W.show_grid);
         ui_row1(26); ui_checkbox("Show triggers", &W.show_triggers);
@@ -250,8 +250,12 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             int sw = (gp && gp->screen == 1) ? 160 : 320;
             int sh = (gp && gp->screen == 1) ? 120 : 240;
             int ts = world_ts();
-            ui_row1(20);
-            ui_label_dim("%d x %d screen = %d x %.1f tiles", sw, sh, sw / ts, (double)sh / ts);
+            /* "15.0 tiles" reads like a rounding error; say 15 when it is 15, and wrap, because
+               this line used to lose the word it ended with in a narrow panel */
+            char tall[16];
+            if (sh % ts) snprintf(tall, sizeof tall, "%.1f", (double)sh / ts);
+            else         snprintf(tall, sizeof tall, "%d", sh / ts);
+            ui_label_wrap("%d x %d screen = %d x %s tiles", sw, sh, sw / ts, tall);
         }
 
         /* ---- actors ---- */
@@ -338,7 +342,11 @@ void tab_map(ui_rect area, SDL_Renderer *r)
     {
         ui_rect in = ui_panel_rect();
         if (!world_has_sheet()) {
-            ui_row1(26); ui_label_dim("Load a tileset first.");
+            ui_label_wrap("No tiles yet. Drop a PNG anywhere on this window, or open the ART tab "
+                          "and import one there.");
+            ui_space(6);
+            ui_row1(28);
+            if (ui_button("Go to ART")) s_goto = 0;      /* 0 is the ART tab */
         } else {
             int z = world_ts() >= 32 ? world_ts() : world_ts() * 2;
             int per = in.w / (z + 2); if (per < 1) per = 1;
@@ -433,7 +441,13 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 ui_line_rect(ui_r(f.x - 1, f.y - 1, f.w + 2, f.h + 2), UI_MINT);
                 char lb[48];
                 snprintf(lb, sizeof lb, "%d x %d", pw, ph);
-                if (fw > 70) ui_draw_text(f.x + 4, f.y + 4, lb, UI_MINT);
+                /* Pin the label inside the canvas. It was drawn at the frame's own corner, and when
+                   the frame hung off the left edge the label went with it: "320 x 240" arrived as
+                   "9 x 240", which looks like a bug in the number rather than in the placing. */
+                int lx = f.x + 4, ly = f.y + 4;
+                if (lx < c.x + 4) lx = c.x + 4;
+                if (ly < c.y + 4) ly = c.y + 4;
+                if (fw > 70) ui_draw_text(lx, ly, lb, UI_MINT);
             }
 
             /* triggers, drawn where they will actually fire */
@@ -566,3 +580,5 @@ void tab_map(ui_rect area, SDL_Renderer *r)
 }
 
 const char *mapedit_msg(void) { return msg; }
+
+int mapedit_take_goto(void) { int t = s_goto; s_goto = -1; return t; }

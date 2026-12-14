@@ -516,6 +516,25 @@ void ui_scroll_end(void)
 
 /* ---------------------------------------------------------------- label helpers */
 
+/* Like split, but for a control that only needs so much room. A checkbox's control is a 17 pixel
+ * box and the word yes or no - about 70 pixels - yet the shared split handed it 46% of the row
+ * whatever its size. In a narrow panel that left the label less than half the row and perfectly
+ * readable text came out as "Dim the othe" with a dot after it. Widen the label when it needs the
+ * room and the control does not, and leave every row whose label already fits exactly as it was,
+ * so forms stay lined up. */
+static void split_for(ui_rect r, ui_rect *lab, ui_rect *ctl, int need, const char *label)
+{
+    int lw = r.w * 46 / 100;
+    if (lw > 300) lw = 300;
+    int want = ui_text_w(label) + 12;
+    int room = r.w - need;
+    if (want > lw && room > lw) lw = want < room ? want : room;
+    if (lw < 54) lw = 54;
+    if (lw > r.w - 40) lw = r.w - 40;
+    *lab = ui_r(r.x, r.y, lw - 6, r.h);
+    *ctl = ui_r(r.x + lw, r.y, r.w - lw, r.h);
+}
+
 static void split(ui_rect r, ui_rect *lab, ui_rect *ctl)
 {
     int lw = r.w * 46 / 100;
@@ -585,6 +604,44 @@ void ui_label_dim(const char *fmt, ...)
     ui_draw_text(r.x, r.y + (r.h - (S.line_h - 4)) / 2, b, UI_MINT_DIM);
 }
 
+/* A line of dim help text, wrapped to the panel it is in. The single-line version simply ran off
+ * the edge of a narrow panel, so a map layer's help read "The floor. Paint this one sol" and the
+ * screen-size line lost the word it ended with. Takes as many rows as it needs. */
+void ui_label_wrap(const char *fmt, ...)
+{
+    char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
+    panel_t *pn = P();
+    int w = pn->col_w[0], lh = S.line_h;
+    const char *p = b;
+    while (*p) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        const char *last_fit = NULL, *q = p;
+        char tmp[512];
+        for (;;) {
+            while (*q && *q != ' ') q++;                 /* end of this word */
+            size_t n = (size_t)(q - p);
+            if (n >= sizeof tmp) n = sizeof tmp - 1;
+            memcpy(tmp, p, n); tmp[n] = 0;
+            if (ui_text_w(tmp) <= w) last_fit = q;
+            else break;
+            if (!*q) break;
+            q++;                                         /* step over the space and try one more */
+        }
+        if (!last_fit) {                                 /* one word longer than the panel */
+            last_fit = p;
+            while (*last_fit && *last_fit != ' ') last_fit++;
+        }
+        size_t n = (size_t)(last_fit - p);
+        if (n >= sizeof tmp) n = sizeof tmp - 1;
+        memcpy(tmp, p, n); tmp[n] = 0;
+        ui_row1(lh);
+        ui_rect r = ui_next();
+        ui_draw_text(r.x, r.y, tmp, UI_MINT_DIM);
+        p = last_fit;
+    }
+}
+
 void ui_title(const char *txt)
 {
     ui_rect r = ui_next();
@@ -632,7 +689,7 @@ int ui_toggle(const char *txt, int *on)
 int ui_checkbox(const char *label, int *v)
 {
     ui_rect r = ui_next(), lab, ctl;
-    split(r, &lab, &ctl);
+    split_for(r, &lab, &ctl, 70, label);          /* the box plus "yes" is about 70 wide */
     vlabel(lab, label);
     ui_rect box = ui_r(ctl.x, ctl.y + (ctl.h - 17) / 2, 17, 17);
     int hov = ui_hover(r), hit = ui_click(r);

@@ -71,6 +71,7 @@ static int spr_sheet_sel;
 
 void tab_tileset(ui_rect area, SDL_Renderer *r);
 void tab_map(ui_rect area, SDL_Renderer *r);
+int  mapedit_take_goto(void);   /* a tab the map panel asked to jump to, or -1 */
 static char proj[512] = "moon-of-the-dead.moon";
 static char status[800] = "";
 
@@ -1749,6 +1750,15 @@ int main(int argc, char **argv)
         else if (cur == 2) {
             undo_watch_actors();              /* placing and dragging actors is undoable like anything else */
             tab_map(area, r);
+            {   /* the map panel can ask to be taken to the tab that fixes what it is missing */
+                int want = mapedit_take_goto();
+                if (want >= 0) {
+                    cur = want;
+                    for (int g = 0; g < NGROUP; g++)
+                        for (int i = 0; GROUPTABS[g][i] >= 0; i++)
+                            if (GROUPTABS[g][i] == want) group = g;
+                }
+            }
             undo_actors_changed();
         }
         else if (cur == 3) {
@@ -1824,15 +1834,21 @@ int main(int argc, char **argv)
         /* ---- status line ---- */
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);
         ui_hline(0, wh - 26, ww, UI_EDGE);
+        /* Three things share this line and they used to fight over it: the build string and the key
+           hints were both drawn right-aligned at the same spot, one printed over the other, which
+           is why the bottom right corner read like a ransom note. Lay them out instead, and drop
+           the hints when the window is too narrow to hold everything. */
         ui_draw_text(12, wh - 20, status, UI_MINT_DIM);
-        {   /* which build this is, bottom right, always - so a zip on the desktop is never a mystery */
-            char v[64];
-            snprintf(v, sizeof v, "Apollo %s  -  %s", MB_VERSION, MB_BUILD_DATE);
-            ui_draw_text(ww - ui_text_w(v) - 12, wh - 20, v, UI_MINT_DIM);
-        }
         {
+            char v[64];
+            /* which build this is, bottom right, always - so a zip on the desktop is never a mystery */
+            snprintf(v, sizeof v, "Apollo %s  -  %s", MB_VERSION, MB_BUILD_DATE);
+            int vw = ui_text_w(v);
+            ui_draw_text(ww - vw - 12, wh - 20, v, UI_MINT_DIM);
+
             const char *hint = "tab switches group   1-9 pick a tab   ctrl+Z undo   ctrl+S save";
-            ui_draw_text(ww - ui_text_w(hint) - 12, wh - 20, hint, UI_MINT_DIM);
+            int hx = ww - vw - 24 - ui_text_w(hint);
+            if (hx > 12 + ui_text_w(status) + 24) ui_draw_text(hx, wh - 20, hint, UI_MINT_DIM);
         }
 
         spr_pick_draw(r, ww, wh);

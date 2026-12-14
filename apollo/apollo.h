@@ -199,6 +199,7 @@ void draw_sheet_block(SDL_Renderer *r, int tx, int ty, int w, int h, int dx, int
 /* the tabs */
 void tab_tileset(mu_Context *ctx, int w, int h);
 void tab_map(mu_Context *ctx, int w, int h);
+int  mapedit_take_goto(void);   /* a tab the map panel asked to jump to, or -1 */
 void tab_actors(mu_Context *ctx, int w, int h);
 void tab_triggers(mu_Context *ctx, int w, int h);
 void tab_ui(mu_Context *ctx, int w, int h);

@@ -44,6 +44,7 @@ void    ui_scroll_end(void);
 /* ---- widgets (1 when pressed or changed) ---- */
 void ui_label(const char *fmt, ...);
 void ui_label_dim(const char *fmt, ...);
+void ui_label_wrap(const char *fmt, ...);   /* dim help text, wrapped to the panel */
 void ui_title(const char *txt);
 int  ui_button(const char *txt);
 int  ui_button_col(const char *txt, ui_col c);
