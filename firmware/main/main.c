@@ -360,9 +360,33 @@ static void game_task(void *arg)
     }
 }
 
+/* Where the core's two kinds of memory actually come from on this board.
+ *
+ * "fast" is written for every pixel of every frame - the framebuffer and the tile sheet - and must
+ * be internal SRAM, which is about four times quicker per access than PSRAM and has no cache to
+ * miss. "bulk" is the map and its palettes: large, read a cell at a time, and perfectly happy in
+ * PSRAM.
+ *
+ * Until now nothing called mb_set_allocators, so both fell through to plain calloc and the split
+ * did not happen at all. With SPIRAM malloc enabled that can put the framebuffer in PSRAM, where
+ * every pixel of every frame is written across a slow bus - which would have been measured on
+ * hardware as "the screen is too slow" and blamed on almost anything else. */
+static void *fw_fast(size_t n) { return heap_caps_calloc(1, n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+static void  fw_fast_free(void *p) { heap_caps_free(p); }
+static void *fw_bulk(size_t n)
+{
+    void *p = heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : heap_caps_calloc(1, n, MALLOC_CAP_8BIT);   /* a board without PSRAM still runs */
+}
+static void  fw_bulk_free(void *p) { heap_caps_free(p); }
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "Moonboy firmware %s", MB_VERSION_STR);
+    {
+        static const mb_allocators_t A = { fw_fast, fw_fast_free, fw_bulk, fw_bulk_free };
+        mb_set_allocators(&A);
+    }
     g_lock = xSemaphoreCreateRecursiveMutex();
     ESP_ERROR_CHECK(hal_storage_init());
     { int v, b, l, s3, th, fo; if (hal_settings_load(&v, &b, &l, &s3, &th, &fo)) { g_set_volume = v; g_set_brightness = b; g_set_leds = l; g_set_3d = s3; g_set_theme = th; g_set_font = fo; } }

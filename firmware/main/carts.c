@@ -74,6 +74,10 @@ int carts_scan(cart_entry_t *out, int max, bool sd_present)
     return n;
 }
 
+/* Above this, a cart must come from PSRAM rather than wherever the allocator feels like. 64 KB is
+ * well under anything that would embarrass the internal heap and well over the system cart. */
+#define CART_PSRAM_THRESHOLD  (64 * 1024)
+
 int carts_load(const cart_entry_t *e, const uint8_t **blob, size_t *len, bool *must_free, char *err, size_t errsz)
 {
     *must_free = false;
@@ -86,7 +90,23 @@ int carts_load(const cart_entry_t *e, const uint8_t **blob, size_t *len, bool *m
         snprintf(err, errsz, "cart is %u KB, this firmware allows %u KB", (unsigned)((st.st_size + 1023) / 1024), (unsigned)(limit / 1024));
         return 1;
     }
-    uint8_t *buf = heap_caps_malloc((size_t)st.st_size, MALLOC_CAP_8BIT);
+    /* A cart is held whole and the engine points straight into it, so a big one has to come from
+     * PSRAM: the internal heap is 512 KB and most of it is spoken for by the tile sheet and the
+     * framebuffer. MALLOC_CAP_8BIT alone lets the allocator decide, and what it decides depends on
+     * the SPIRAM config - which is a silent, configuration-dependent crash waiting for whoever
+     * loads a large cart. Ask for PSRAM explicitly, and only fall back to anywhere for a cart small
+     * enough that internal memory is a reasonable home for it. */
+    uint8_t *buf = NULL;
+    if ((size_t)st.st_size > CART_PSRAM_THRESHOLD) {
+        buf = heap_caps_malloc((size_t)st.st_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) {
+            snprintf(err, errsz, "a %u KB cart needs PSRAM and there is not %u KB of it free",
+                     (unsigned)((st.st_size + 1023) / 1024), (unsigned)((st.st_size + 1023) / 1024));
+            return 1;
+        }
+    } else {
+        buf = heap_caps_malloc((size_t)st.st_size, MALLOC_CAP_8BIT);
+    }
     if (!buf) { snprintf(err, errsz, "not enough free memory for a %u KB cart", (unsigned)((st.st_size + 1023) / 1024)); return 1; }
     FILE *f = fopen(e->path, "rb");
     if (!f) { free(buf); snprintf(err, errsz, "cannot open %s", e->path); return 1; }

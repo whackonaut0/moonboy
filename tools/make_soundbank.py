@@ -358,6 +358,56 @@ def emit_c(b, insts, zones, samples, data_cache):
     c.append('const mb_soundbank_t mb_soundbank = {%d, %d, %d, insts, zones, samples};' % (len(insts), len(zones), len(samples)))
     return '\n'.join(c) + '\n'
 
+def emit_blob(b, insts, zones, samples, data_cache):
+    """The same bank, packed for a cart to carry (core/mb_bankblob.c reads this).
+
+    The console holds a cart whole and points straight into it, so a soundfont inside one costs its
+    own bytes and nothing else - no copy, no streaming buffer. What changes from the C version is
+    that pointers become offsets: this is written on a PC and read on a console, and a pointer
+    written on one means nothing on the other."""
+    import struct
+    HDR = 40
+    keys = []
+    for smp in samples:
+        if smp.data not in keys: keys.append(smp.data)
+    pcm = bytearray(); at = {}
+    for k in keys:
+        at[k] = len(pcm)
+        pcm += bytes((v & 0xFF) for v in data_cache[k])
+
+    names = bytearray()
+    for it in insts:
+        names += it['name'].encode('utf-8', 'replace') + b'\0'
+
+    t_inst = bytearray()
+    for it in insts:
+        t_inst += struct.pack('<HBBBBBBHH', it['first'], it['nz'], it['attack'] & 0xFF,
+                              it['decay'] & 0xFF, it['sustain'] & 0xFF, it['release'] & 0xFF,
+                              it['flags'] & 0xFF, 0, 0)
+    t_zone = bytearray()
+    for lo, hi, si in zones:
+        t_zone += struct.pack('<BBHB', lo, hi, si, 0)
+    t_smp = bytearray()
+    for smp in samples:
+        t_smp += struct.pack('<IHHHHBB', at[smp.data], smp.length, smp.ls, smp.le, smp.rate, smp.root, 0)
+
+    for nm, t, w in (("instrument", t_inst, 12), ("zone", t_zone, 5), ("sample", t_smp, 14)):
+        n = len(insts) if nm == "instrument" else (len(zones) if nm == "zone" else len(samples))
+        if n and len(t) != n * w:
+            raise BankError("internal: the %s table packed to %d bytes, not %d x %d - core/mb_bankblob.c "
+                            "reads fixed widths and would read nonsense" % (nm, len(t), n, w))
+
+    off_i = HDR
+    off_z = off_i + len(t_inst)
+    off_s = off_z + len(t_zone)
+    off_n = off_s + len(t_smp)
+    off_p = off_n + len(names)
+    head = b'MBSF' + struct.pack('<HHHHHHIIIIII', 1, 0, len(insts), len(zones), len(samples), 0,
+                                 off_i, off_z, off_s, off_p, off_n, len(names))
+    if len(head) != HDR:
+        raise BankError("internal: the soundfont header packed to %d bytes, not %d" % (len(head), HDR))
+    return bytes(head + t_inst + t_zone + t_smp + names + pcm)
+
 def ranges_text(zs):
     ks = sorted(zs)
     out = []; a = b_ = None
@@ -402,6 +452,13 @@ def emit_md(b, insts, zones, samples, data_cache, total):
 def cmd_build(args):
     d = os.path.abspath(args.dir or os.path.join(ROOT, 'data', 'soundbank'))
     b, insts, zones, samples, data_cache, total = build_bank(d)
+    if args.blob:
+        # A soundfont for a cart to carry, rather than a bank compiled into the console.
+        blob = emit_blob(b, insts, zones, samples, data_cache)
+        with open(args.blob, 'wb') as f: f.write(blob)
+        print("wrote %s: %d instruments, %d zones, %d samples, %.1f KB"
+              % (args.blob, len(insts), len(zones), len(samples), len(blob) / 1024.0))
+        return 0
     cfile = emit_c(b, insts, zones, samples, data_cache); mfile = emit_md(b, insts, zones, samples, data_cache, total)
     if args.out:                                           # experiments: write somewhere else and leave the console's own bank alone
         os.makedirs(args.out, exist_ok=True)
@@ -605,6 +662,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build'); b.add_argument('dir', nargs='?'); b.add_argument('--check', action='store_true'); b.add_argument('--out', help='write the two files into this folder instead (to try a bank without changing the console)')
+    b.add_argument('--blob', help='write a packed soundfont for a cart to carry (core/mb_bankblob.c reads it) instead of a bank compiled into the console')
     i = sub.add_parser('import-sf2'); i.add_argument('file'); i.add_argument('outdir', nargs='?')
     i.add_argument('--gm', action='store_true'); i.add_argument('--map', action='append'); i.add_argument('--list', action='store_true')
     a = ap.parse_args()

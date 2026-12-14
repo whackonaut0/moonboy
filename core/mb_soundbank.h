@@ -7,6 +7,7 @@
 #ifndef MB_SOUNDBANK_H
 #define MB_SOUNDBANK_H
 #include <stdint.h>
+#include <stddef.h>
 
 #define MB_BANK_MAX_INSTRUMENTS  128        /* instrument numbers 0..127; an sfx stores 128 + number in its type byte */
 #define MB_BANK_MAX_SAMPLES      1023
@@ -55,5 +56,12 @@ extern const mb_soundbank_t mb_soundbank;        /* generated: core/mb_soundbank
  * Change it only while no audio is being rendered. */
 void mb_soundbank_use(const mb_soundbank_t *b);
 const mb_soundbank_t *mb_soundbank_get(void);
+
+/* A soundfont carried by a cart, read in place out of the cart's own bytes (core/mb_bankblob.c).
+ * `data` must stay put and unchanged for as long as the bank is in use: the sound is read from it
+ * directly and never copied. Returns a handle for mb_bankblob_free, or NULL with a reason. */
+void *mb_bankblob_open(const uint8_t *data, size_t len, const mb_soundbank_t **out,
+                       char *err, size_t errcap);
+void  mb_bankblob_free(void *handle);
 
 #endif

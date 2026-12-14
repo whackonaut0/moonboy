@@ -13,7 +13,7 @@ add_compile_definitions(MB_VERSION="${MB_VERSION}" MB_BUILD_DATE="${MB_BUILD_DAT
 file(GLOB LUA_SRC ${MB_ROOT}/third_party/lua-5.4.8/*.c)
 add_library(main SHARED
   ${LUA_SRC}
-  ${MB_ROOT}/core/mb_core.c ${MB_ROOT}/core/mb_gfx.c ${MB_ROOT}/core/mb_palettes.c ${MB_ROOT}/core/mb_fonts.c ${MB_ROOT}/core/mb_audio.c ${MB_ROOT}/core/mb_soundbank.c
+  ${MB_ROOT}/core/mb_core.c ${MB_ROOT}/core/mb_gfx.c ${MB_ROOT}/core/mb_palettes.c ${MB_ROOT}/core/mb_fonts.c ${MB_ROOT}/core/mb_audio.c ${MB_ROOT}/core/mb_soundbank.c ${MB_ROOT}/core/mb_bankblob.c
   ${MB_ROOT}/core/mb_cart.c ${MB_ROOT}/core/mb_lua.c
   ${MB_ROOT}/host/mb_pack.c
   ${MB_ROOT}/host/mb_sound.c

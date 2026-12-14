@@ -29,7 +29,7 @@ target_compile_options(mb_lua PRIVATE -w)
 
 # ---- portable core (also compiled into the ESP32 firmware) ----
 add_library(mb_core STATIC
-  core/mb_core.c core/mb_gfx.c core/mb_palettes.c core/mb_fonts.c core/mb_audio.c core/mb_soundbank.c core/mb_cart.c core/mb_lua.c)
+  core/mb_core.c core/mb_gfx.c core/mb_palettes.c core/mb_fonts.c core/mb_audio.c core/mb_soundbank.c core/mb_bankblob.c core/mb_cart.c core/mb_lua.c)
 target_include_directories(mb_core PUBLIC core)
 target_link_libraries(mb_core PUBLIC mb_lua)
 if(NOT MSVC)
@@ -73,6 +73,24 @@ if(MB_BUILD_TESTS)
   add_executable(mb_fw_tests tests/test_fw_pure.c)
   target_link_libraries(mb_fw_tests PRIVATE mb_fw_pure)
   add_test(NAME firmware_helpers COMMAND mb_fw_tests)
+
+  # A soundfont a cart carries, generated from the console's own bank definition by the same tool a
+  # game developer uses, and read back by the same code the console uses. The point is that the
+  # writer and the reader agree: they are in different languages and a field that moved by one byte
+  # in one of them is silent until a note plays out of somebody else's memory.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/test.mbsf
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_soundbank.py build
+              ${CMAKE_SOURCE_DIR}/data/soundbank --blob ${CMAKE_BINARY_DIR}/test.mbsf
+      DEPENDS ${CMAKE_SOURCE_DIR}/data/soundbank/bank.txt ${CMAKE_SOURCE_DIR}/tools/make_soundbank.py
+      COMMENT "Packing a soundfont for the cart-soundfont test")
+    add_custom_target(test_soundfont DEPENDS ${CMAKE_BINARY_DIR}/test.mbsf)
+    add_executable(mb_bankblob_tests tests/test_bankblob.c)
+    target_link_libraries(mb_bankblob_tests PRIVATE mb_host)
+    add_dependencies(mb_bankblob_tests test_soundfont)
+    add_test(NAME cart_soundfont COMMAND mb_bankblob_tests ${CMAKE_BINARY_DIR}/test.mbsf)
+  endif()
 endif()
 
 if(MB_BUILD_EMU)
