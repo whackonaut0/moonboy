@@ -1,5 +1,5 @@
 /* Moonboy core: public C API.
- * The same core is linked into the emulator (desktop/Android) and the ESP32-C6 firmware. */
+ * The same core is linked into the emulator (desktop/Android) and the ESP32-S3 firmware. */
 #ifndef MOONBOY_H
 #define MOONBOY_H
 

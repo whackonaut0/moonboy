@@ -1,4 +1,4 @@
-/* 4 x WS2812B-V6 on GPIO4 through the RMT peripheral. [PROP]: the LEDs are not on the Waveshare board; this is the
+/* 4 x WS2812B-V6 on PIN_LED_DATA (GPIO18 on this board) through the RMT peripheral. [PROP]: the LEDs are not on the Waveshare board; this is the
  * Moonboy proposal from the working document (data on header J4 pin 7, 3V3 supply, firmware brightness cap).
  *
  * Bit timing is chosen inside the WS2812B-V6 datasheet ranges quoted in the working document:

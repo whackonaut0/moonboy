@@ -59,13 +59,13 @@ patterns is on the order of 25 KB.
 | | Limit | Where |
 |---|---|---|
 | Files in a cart | 64 | `MB_CART_MAX_FILES` |
-| Cart size, desktop emulator | 512 KB | `MB_CART_MAX_BYTES` |
+| Cart size | 8 MB, at most 80 files | `MB_CART_MAX_BYTES`, `MB_CART_MAX_FILES` |
 | Cart size, loaded from SD | **128 KB** | `CONFIG_MB_CART_MAX_KB` (PROPOSED, 16-512) |
 | Carts built into the firmware | not copied to RAM, not limited by the above | firmware |
 | Lua heap | **192 KB**, or **128 KB** for a 320 x 240 cart that also asks for 3D | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_3D` |
 | Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
 | Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
-| Board RAM | 512 KB total, no PSRAM | ESP32-C6 |
+| Board RAM | 512 KB internal SRAM **plus 8 MB PSRAM** | ESP32-S3R8. The framebuffer stays internal; the Lua heap goes to PSRAM |
 
 ## Controls
 

@@ -1,7 +1,9 @@
-/* ST7789 240x320 panel on the shared SPI bus, used in landscape (320 x 240) with the 160 x 120 game screen at 2x.
+/* ST7789 240x320 panel on the shared SPI bus, used in landscape (320 x 240). A 320 x 240 cart is drawn
+ * pixel for pixel; a 160 x 120 cart is doubled into the same panel.
  *
  * Set-up follows Waveshare's IDF BSP [WS]: 80 MHz SPI clock, mode 0, RGB element order, esp_lcd ST7789 driver,
- * colour inversion on, LCD reset through the CH32V003 (EXIO1) with 200 ms low / 200 ms high, backlight off until the
+ * colour inversion on, LCD reset on a real pin (PIN_LCD_RST) with 200 ms low / 200 ms high - the C6 board did this
+ * through a CH32V003 helper chip, this one does not have one - backlight off until the
  * first frame has been sent. The landscape orientation is NOT taken from Waveshare (their examples are portrait):
  * it is chosen with CONFIG_MB_LCD_ORIENTATION and has to be confirmed on the real board with the diagnostics cart. */
 #include <string.h>

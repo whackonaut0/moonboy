@@ -10,7 +10,7 @@ All game logic lives in one portable C library, `core/`. It knows nothing about 
               +-----------------+------------------+
               |                 |                  |
         emu/ (SDL2)        android/ (SDL2)    firmware/ (ESP-IDF)
-     Windows and Linux     Java shell + JNI    ESP32-C6 drivers
+     Windows and Linux     Java shell + JNI    ESP32-S3 drivers
 ```
 
 * **Emulator (`emu/`)** uses SDL2 for the window, keyboard, sound and files. The same source builds for Linux and Windows. It also contains the cart packer (`host/mb_pack.c`) and a headless mode for automated tests and screenshots.
@@ -23,12 +23,12 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 
 | Item | Value |
 |---|---|
-| Screen | 160 x 120, one byte per pixel holding a colour id 0..254 (50 palettes x 5 shades: id = palette x 5 + shade - 1). The 80 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
-| 3D | a second 160 x 120 framebuffer for the right eye (+19,200 bytes); used only when the player's 3D setting is on |
+| Screen | 320 x 240, one byte per pixel holding a colour id (50 palettes x 5 shades: id = palette x 5 + shade - 1). 160 x 120 is still available for a cart that wants it. The 250 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
+| 3D | a second framebuffer for the right eye (75 KB at 320 x 240); used only when the player's 3D setting is on |
 | Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
 | Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices playing from the console's built-in instrument bank (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`; see `docs/SOUNDBANK.md`) |
-| Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 192 KB; 5,000,000 instruction guard per callback |
-| Cart | at most 64 files, 512 KB; format "MBC2" (the old 16-colour "MBC1" is refused with a message) |
+| Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 4 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
+| Cart | at most 80 files, 8 MB; format "MBC2" (the old 16-colour "MBC1" is refused with a message) |
 | Save | 4096 bytes per cart, keyed by a checksum (FNV-1a) of the whole cart file |
 
 ## Host interface
@@ -38,7 +38,7 @@ The host gives the core a small set of callbacks (`mb_host_t` in `core/moonboy.h
 Each frame the host:
 
 1. calls `mb_tick(mb, buttons)` with the button bitmask, which runs `_update` and then `_draw`,
-2. passes the player's 3D setting with `mb_set_stereo()` before the tick, reads the 160 x 120 framebuffer of colour ids with `mb_pixels()` and turns ids into RGB with `mb_library_rgb()`. If `mb_stereo_active()` is true it also reads the right-eye image with `mb_pixels_right()` and mixes the two for red/cyan glasses (`mb_anaglyph_rgb()`: red from the brightness of the left pixel, green and blue from the right pixel); otherwise it shows the one image,
+2. passes the player's 3D setting with `mb_set_stereo()` before the tick, reads the framebuffer of colour ids with `mb_pixels()` and turns ids into RGB with `mb_library_rgb()`. If `mb_stereo_active()` is true it also reads the right-eye image with `mb_pixels_right()` and mixes the two for red/cyan glasses (`mb_anaglyph_rgb()`: red from the brightness of the left pixel, green and blue from the right pixel); otherwise it shows the one image,
 3. receives LED changes through the `led_write` callback,
 4. separately, the audio thread calls `mb_audio_render()` to pull samples.
 
@@ -49,12 +49,13 @@ Each frame the host:
 | `main.c` | startup, the game task, the battery task, the cart menu loop and the "leave cart" chord |
 | `hal.h` | pin numbers, I2C addresses and the HAL function list |
 | `hal_i2c.c` | shared I2C bus (new ESP-IDF driver API) |
-| `hal_ch32.c` | the board's CH32V003 helper chip: backlight, battery ADC, I/O expander lines (protocol taken from Waveshare's code) |
-| `hal_display.c` | ST7789 over SPI; the 160 x 120 frame is doubled to 320 x 240 in 20-row strips with DMA, double-buffered. In 3D it uses two lookup tables (red bits from the left image, green and blue bits from the right) and ORs them per pixel |
+| `hal_panel.c` | backlight through LEDC, the panel and touch reset lines, and the battery reading (this board has no helper chip: the C6 board's CH32V003 is gone, and with it `hal_ch32.c`) |
+| `hal_display.c` | ST7789 over SPI; a 320 x 240 frame goes out pixel for pixel in 20-row strips with DMA, double-buffered, and a 160 x 120 cart is doubled into the same panel. In 3D it uses two lookup tables (red bits from the left image, green and blue bits from the right) and ORs them per pixel |
 | `hal_buttons.c` | MCP23017 expander reader (proposed hardware) with the BOOT button as a fallback |
-| `hal_leds.c` | WS2812 LED chain on GPIO4 through the RMT peripheral, brightness cap |
-| `hal_audio.c` + `vendor/es8311/` | I2S plus the ES8311 codec driver (Espressif, Apache-2.0, patched) |
-| `hal_storage.c` | NVS saves and the SD card (SPI mode) |
+| `hal_leds.c` | WS2812B-V6 LED chain on GPIO18 through the RMT peripheral, brightness cap |
+| `hal_audio.c` | I2S straight out to a PCM5101 DAC. There is no codec on this board and nothing to configure over I2C; volume is applied in software. The audio task is pinned to core 1 |
+| `hal_touch.c` | probes for a CST328 at 0x1A (V1 boards) and a CST3530 at 0x58 (V2 boards, June 2026 onward) and uses whichever answers |
+| `hal_storage.c` | NVS saves and the SD card (1-bit SD mode, not SPI - faster, and it keeps card reads off the display's SPI bus) |
 | `carts.c`, `launcher.c` | built-in and SD-card carts, and the menu |
 | `mb_fw_pure.c` | hardware-free helper functions (colour table to RGB565, 3D lookup tables, pixel doubling, battery maths, debounce, LED scaling, exit chord). These are unit-tested on the PC |
 

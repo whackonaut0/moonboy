@@ -76,5 +76,5 @@ It was tested on one third-party SoundFont for pitch (two keys checked against t
 
 ## Not checked yet
 
-* How the bank sounds on the real speaker, how much CPU 12 voices take on the ESP32-C6, and the speed of reading samples from flash while the screen is drawing: all untested until the board arrives (see `docs/BRINGUP.md`, section D).
+* How the bank sounds on the real speaker, how much CPU 12 voices take on the ESP32-S3, and the speed of reading samples from flash while the screen is drawing: all untested until the board arrives (see `docs/BRINGUP.md`, section D).
 * The placeholder instruments have been checked by measurement (pitch within about 0.1 cent, seamless loops, level) but nobody has listened to them on a speaker.

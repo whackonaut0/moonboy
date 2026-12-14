@@ -4,7 +4,7 @@ For artists making graphics for Moonboy games. Every number here is a hard limit
 
 ## The screen
 
-* **160 x 120 game pixels.** The console shows each game pixel as a 2 x 2 block on the 320 x 240 panel, so a game pixel is always a sharp square.
+* **320 x 240 game pixels** - the panel's own resolution, one game pixel to one screen pixel. A cart may ask for 160 x 120 instead (`screen:` in `meta.txt`), and then each game pixel is shown as a sharp 2 x 2 block. The small screen was the default while the console lived on a board with 512 KB of memory and no PSRAM; on the S3 board it is a choice, not a limit.
 * **Colour comes from 50 fixed palettes of 4 colours** (see "Colour: palettes and shades"). Everything on screen, every tile, sprite, shape and letter, is drawn with one of them, and different things can use different palettes in the same frame.
 * Pixels are square. There is no sub-pixel drawing, no scaling and no rotation: everything you draw is a hand-placed pixel.
 
@@ -72,7 +72,7 @@ Players can switch on a red/cyan 3D mode in the console's settings. A game decid
 2. **8 x 8 sprites**: large pixel grids, nine to a page.
 3. **16 x 16 characters**: four to a page.
 4. **24 x 24 icons**: four to a page.
-5. **Screen**: the full 160 x 120 screen as a grid, with the 8 x 8 tile lines marked.
+5. **Screen**: the full screen as a grid, with the 8 x 8 tile lines marked - 320 x 240 is 40 x 30 tiles, 160 x 120 is 20 x 15.
 6. **The 50 palettes**: every palette with its five shades and hex codes (read from `data/palettes.txt`, so it always matches the console).
 7. **The five guide greys**, and a shade planner.
 

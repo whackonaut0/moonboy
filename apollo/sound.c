@@ -141,6 +141,8 @@ static void au_cb(void *user, Uint8 *stream, int len)
     SDL_UnlockMutex(au_lock);
 }
 
+static char au_why[200];
+
 void sound_audio_init(void)
 {
     au_lock = SDL_CreateMutex();
@@ -148,8 +150,14 @@ void sound_audio_init(void)
     memset(&want, 0, sizeof want);
     want.freq = MB_AUDIO_RATE; want.format = AUDIO_S16SYS; want.channels = 1;
     want.samples = 512; want.callback = au_cb;
+    /* The result of this was thrown away, so when it failed - and it always failed, because the
+       audio subsystem was never started - the editor had no idea it was mute. */
     au_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!au_dev) snprintf(au_why, sizeof au_why, "%s", SDL_GetError());
 }
+
+/* Why there is no sound, or NULL when there is. */
+const char *sound_audio_problem(void) { return au_dev ? NULL : (au_why[0] ? au_why : "no audio device"); }
 
 void sound_stop(void)
 {

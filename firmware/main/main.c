@@ -1,4 +1,4 @@
-/* Moonboy firmware for the Waveshare ESP32-C6-Touch-LCD-2.8.
+/* Moonboy firmware for the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690).
  *
  * Flow: bring up the hardware, print a hardware report on the serial console (USB), run the Moonboy home screen (a cart
  * of its own, see system/), and run whichever cart the player picks there. All carts, the home screen included, run on the

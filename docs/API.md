@@ -295,4 +295,4 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
-Limits: at most 64 files and 512 KB per cart on the desktop emulator. On the device, carts built into the firmware are not limited by RAM; carts on the SD card are loaded into RAM and limited by `CONFIG_MB_CART_MAX_KB` (default 128 KB, PROPOSED, to be measured).
+Limits: at most 80 files and 8 MB per cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). On the device, carts built into the firmware are not limited by RAM; carts on the SD card are loaded into PSRAM. **PROPOSED, to be measured on hardware.**

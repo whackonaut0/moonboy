@@ -11,7 +11,7 @@
 | Linux emulator | Built and run headless; screenshots of the sample carts inspected |
 | All sample carts (`hello walk storm snake slope jukebox diag depth`), the template, and examples (`dots tiles coroutine stereo`) | `tools/check_examples.sh`: each runs headless for 200 frames, flat and with 3D on, without Lua errors. This shows they start and run, not that they are fun or that the colours look right on the real panel |
 | Cart packer (`--pack`) | Used to build all sample carts; input parsing rules read back from the code |
-| ESP32-C6 firmware | Compiles with ESP-IDF v5.5.6 with 0 warnings in project code (Lua sources built with warnings off); the image is 0xd27e0 bytes (73 % of the 3 MB app partition free) |
+| ESP32-S3 firmware | Retargeted from the C6 on 2026-12-14. Compiles with ESP-IDF v5.5.x. The app partition is now **4 MB** of a 16 MB flash, with about 12 MB as a FAT `carts` partition. **The image size quoted here was measured on the C6 and has not been re-measured since the retarget.** |
 | 3D picture | In the emulator: a cart with `depth()` renders the expected red/cyan parallax; the firmware's lookup-table mix is tested on the PC to give the same RGB565 values as the core's mix, also byte-swapped |
 
 ## 2. Built but NOT run
@@ -49,9 +49,9 @@
 
 * **What it is.** Decision (yours): the console is a "beefed-up Game Boy Color", so it has a fixed, built-in bank of recorded instruments, like the palettes. Games choose instruments by number: `inote(inst, midi, frames [, vol])`, `instrument_name(n)`, `instrument_keys(n)`, and `inst=N` in `sfx.txt` (instrument sfx work in music patterns on any lane; the step's third part may be `tie`). 12 sample voices. Details: `docs/API.md` section 6 and `docs/ARCHITECTURE.md`.
 * **The placeholder bank** (23 instruments, 55 samples, 220 KB): made by `tools/synth_placeholder_bank.py` from formulas only (no recording or third-party sound in it). Its licence is **unassigned**, not CC0; you choose when you replace it with your own CC0-sourced soundfont.
-* **Your own bank**: `docs/SOUNDBANK.md` (a folder of WAV files plus `bank.txt`, or a `.sf2` through `import-sf2`). Limits: 128 instruments, 1536 KB of sample data (the 3 MB app partition has about 2.2 MB free with the placeholder bank in).
+* **Your own bank**: `docs/SOUNDBANK.md` (a folder of WAV files plus `bank.txt`, or a `.sf2` through `import-sf2`). Limits: 128 instruments, 1536 KB of sample data; the placeholder bank is 1,106 KB across 75 samples, `const` in flash and read in place, so it costs no RAM. The app partition is 4 MB.
 * **Checked:** 379 core checks (pitch, octaves, rates, levels, release timing, envelopes, zones, voice stealing, sfx.txt round trip and error messages, tie, a pinned mix checksum), the AddressSanitizer build, all 26 example runs, the firmware build, rendered screenshots of the jukebox cart (new INSTRUMENTS tab and a band song). Pitch of the SoundFont importer was checked on one third-party SF2 file (not shipped).
-* **Not checked:** how it sounds (nobody has listened to it on a speaker), CPU use of 12 voices and the speed of reading samples from flash while drawing on the ESP32-C6, the importer on other SoundFonts, the Windows exe. Many loud voices at once can clip (the sum is clamped).
+* **Not checked:** how it sounds (nobody has listened to it on a speaker), CPU use of 12 voices and the speed of reading samples from flash while drawing on the ESP32-S3, the importer on other SoundFonts, the Windows exe. Many loud voices at once can clip (the sum is clamped).
 * **Open for you:** the final soundfont and its licence; the placeholder's instrument numbers will not carry over to the final bank unless you keep the same order. `docs/SOUNDBANK.md` explains the build.
 
 ## 2e. The beeps and boops are gone (added 2026-11-30)
@@ -91,7 +91,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | Button expander MCP23017 at address 0x20, button-to-pin map | | **Proposed hardware, still awaiting your OK**; without it, only the BOOT button works |
 | LED data pin GPIO4 (header J4 pin 7) | | Proposed wiring |
 | LED timing (T0H 0.3 µs, T0L 0.9 µs, T1H 0.9 µs, T1L 0.6 µs, reset 300 µs) | | Values lie inside the WS2812B-V6 datasheet ranges quoted in the working document; not yet tried |
-| Flash image layout | 8 MB-safe, 3 MB app | Flash size (8 or 16 MB) is open item O-8 |
+| Flash image layout | 16 MB: 4 MB app, ~12 MB FAT `carts` partition | Settled by the move to the S3 board (ESP32-S3R8, 16 MB flash / 8 MB PSRAM) |
 
 ## 3a. The speaker grille (fixed 2026-12-01, same day)
 
@@ -116,13 +116,13 @@ compared named features **with each other** and so could never see a feature mer
 The schematic names GPIO2 `I2S_ASDOUT` (the codec's output, i.e. the microphone line) and GPIO20 `I2S_DSDIN` (the codec's input, i.e. the speaker line). Waveshare's example code does the opposite: the ESP32 sends speaker audio on GPIO2 and reads the microphone on GPIO20. Working document v0.2 (pin table) follows the schematic wording and therefore **needs a correction or a note**. The firmware defaults to Waveshare's code; `MB_I2S_DATA_PINS` switches. Only a test on the board can settle it. A question for Waveshare should be added after O-15 in the question list (call it O-16; the list in v0.2 ends at O-15).
 
 ### 4.2 RAM fit is not measured
-Static RAM use was about 105 KB before this version. On top of that come the Lua heap (limit 192 KB), the core state (67,272 bytes now; it was about 44 KB before the second 3D framebuffer, +19,200 bytes, and the map palettes, +4,096 bytes, were added), display buffers (about 26 KB) and task stacks. Whether it all fits in the ESP32-C6's RAM has to be measured on the board. The firmware logs free heap and per-240-frame statistics (fps, core time, present time, Lua memory) to the USB serial console. **If it does not fit, the Lua heap limit must be lowered.**
+Static RAM use was about 105 KB before this version, measured on the C6. The Lua heap limit is now **4 MB and lives in PSRAM**, not in internal SRAM; the framebuffer stays internal (75 KB at 320 x 240, 150 KB in 3D). **None of these numbers has been re-measured since the move to the S3 board**, which has 8 MB of PSRAM and 512 KB of internal SRAM. The firmware logs free heap and per-240-frame statistics (fps, core time, present time, Lua memory) to the USB serial console. **If it does not fit, the Lua heap limit must be lowered.**
 
 ### 4.3 Frame rate
 **Decision (yours, 2026-11-30): 60 frames per second is the default** and the goal ("smooth as butter"); the home screen runs at 60 too. Whether the real board reaches it is **not known**: sending a whole 320 x 240 RGB565 frame (153.6 KB) over SPI at 80 MHz takes about 15 ms by calculation, which leaves little room at 60 fps (16.7 ms per frame). Measure first when the board arrives (BRINGUP.md prints the fps). `setfps(30)` stays available for heavy games.
 
 ### 4.4 Audio codec driver
-The ES8311 driver is Espressif's standalone driver, patched. Waveshare's code uses a different library (esp_codec_dev), so register behaviour may differ. Untested.
+**Removed 2026-12-14 with the move to the S3 board.** That board has no codec: audio is plain I2S to a PCM5101 DAC, with volume applied in software, so there is no driver to patch and nothing to configure over I2C.
 
 ### 4.5 Saves
 A cart's save slot is keyed by the `id:` line of its `meta.txt` when it has one (stable across rebuilds); without an id it is keyed by a checksum of the entire cart file, so a rebuilt cart gets a fresh slot. Changed in SDK v0.2: the sample carts now have ids, so any save made with SDK v0.1 sample carts is not found by v0.2.
@@ -131,7 +131,7 @@ A cart's save slot is keyed by the `id:` line of its `meta.txt` when it has one 
 The palette list comes from Lospec. Each palette's author is credited in `docs/PALETTES.md` and `data/palettes.txt`. Lospec's terms and each author's wishes about reuse have not been checked by me; the final list should be checked (or made from your own palettes) before release.
 
 ### 4.7 No license chosen yet
-Moonboy's own code has **no license file** because that is your decision (the plan says open source and free). Third-party parts keep their licenses: Lua (MIT), SDL2 (zlib), stb (public domain / MIT), Espressif ES8311 driver (Apache-2.0). Until a license is added, others have no legal right to reuse the code. Common choices: MIT (very permissive) for software; for hardware designs and documents you may want a Creative Commons licence. Tell me which and I will add the files.
+Moonboy's own code has **no license file** because that is your decision (the plan says open source and free). Third-party parts keep their licenses: Lua (MIT), SDL2 (zlib), stb (public domain / MIT). Until a license is added, others have no legal right to reuse the code. Common choices: MIT (very permissive) for software; for hardware designs and documents you may want a Creative Commons licence. Tell me which and I will add the files.
 
 ## 5. Waveshare questions that still matter for the firmware
 

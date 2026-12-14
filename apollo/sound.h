@@ -33,6 +33,8 @@ int  steps_parse(const char *text, step_t *out, int max);
 void steps_write(char *out, int cap, const step_t *s, int n);
 
 void sound_audio_init(void);
+/* Why there is no sound, or NULL when there is. The editor must say so rather than be quietly mute. */
+const char *sound_audio_problem(void);
 void sound_audio_quit(void);
 void sound_tick(void);                 /* call once a frame; keeps a looping preview going */
 void sound_stop(void);

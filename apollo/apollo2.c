@@ -2064,7 +2064,14 @@ int main(int argc, char **argv)
     }
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    /* Audio was never started. Every sound the editor made went to a device that had been refused
+       at birth, and because nobody read the result of opening it, the editor said nothing: the
+       play buttons worked, the meters moved, and the room stayed quiet. */
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+        /* Sound is not worth refusing to start over - a machine with no sound card can still be
+           used to make a game - so fall back to video alone and say so, loudly, later. */
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    }
     char wtitle[96];
     snprintf(wtitle, sizeof wtitle, "Apollo Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
     SDL_Window *win = SDL_CreateWindow(wtitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,

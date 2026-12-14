@@ -2,11 +2,14 @@
 
 Print this page and write the results on it. **Nothing here has been run on the real board yet**; the expected outputs come from reading the firmware source. If reality differs, that is useful information, so write it down.
 
-Date: ______________  Board: Waveshare ESP32-C6-Touch-LCD-2.8 (SKU 35065)  Module marking / flash size: ______________
+Date: ______________  Board: Waveshare **ESP32-S3-Touch-LCD-2.8 (SKU 27690)**  Module marking / flash size: ______________
+
+Board revision, from the touch line in section B: **V1 (CST328)** / **V2 (CST3530)** - circle one. You do not
+need to know before you start; the firmware works it out.
 
 ## Safety first
 
-* This checklist does not cover the battery. Connect and charge it only as Waveshare's own instructions say, and use only the battery that came with the board. The power-key and battery behaviour is still an open question to Waveshare (O-1 to O-5, O-9).
+* This checklist does not cover the battery. **No battery comes with this board.** If you fit one, use a protected 3.7 V LiPo with the correct MX1.25 plug and polarity for Waveshare's header, checked against their documentation - a reversed cell can vent or catch fire. The power-key and battery behaviour is still an open question to Waveshare (O-1 to O-5, O-9).
 * Do not attach the LED strip or the button expander for the first run. The firmware works without them (BOOT button = A).
 * Do not leave a charging battery unattended during bring-up.
 
@@ -14,7 +17,7 @@ Date: ______________  Board: Waveshare ESP32-C6-Touch-LCD-2.8 (SKU 35065)  Modul
 
 1. Install ESP-IDF **v5.5.4** (Waveshare's stated version) or v5.5.6 (the version this firmware was compiled with), following Espressif's install guide. Open the IDF terminal.
 2. In the Moonboy folder: `cd firmware`
-3. `idf.py set-target esp32c6`
+3. `idf.py set-target esp32s3`
 4. `idf.py build`  - expect it to finish without errors. Write down the final "Project build complete" lines and the app size: ______________
 5. Plug the board into the PC with the USB-C port. Find the serial port (Windows: COMx in Device Manager; Linux: /dev/ttyACM0).
 6. `idf.py -p <PORT> flash monitor`  (to leave the monitor: Ctrl + ])
@@ -27,17 +30,24 @@ The firmware prints a hardware report between `---- hardware report ----` lines.
 
 | Expected line | OK | Value / notes |
 |---|---|---|
-| `Moonboy firmware 0.3.0` | [ ] | |
-| `I2C scan: N device(s)` with devices at 0x18 (audio codec) and 0x24 (board helper chip) | [ ] | N = ____ ; addresses: __________ |
-| `CH32V003 reg 0x02 (direction)` and `reg 0x03 (output)` printed | [ ] | 0x02 = ____  0x03 = ____ |
-| `battery ADC raw ... -> ... mV` | [ ] | raw ____ mV ____ (measure the battery with a multimeter: ____ mV) |
+| `Moonboy firmware <version>` | [ ] | version: ____________ |
+| `I2C scan (shared bus): N device(s)` | [ ] | N = ____ ; addresses: __________ |
+| ...with `0x51  (PCF85063 RTC, expected)` | [ ] | |
+| ...with `0x6B  (QMI8658 IMU, expected)` | [ ] | |
+| ...and **no** `0x20 (MCP23017 button expander, ours)` yet - the expander is not attached for the first run | [ ] | |
+| `touch bus: CST328 at 0x1A (V1 board)` **or** `CST3530 at 0x58 (V2 board)` | [ ] | which: __________ |
+| `battery <n> mV`, or `no battery reading on this board` if nothing is fitted | [ ] | reads ____ mV (multimeter: ____ mV) |
 | `ST7789 ready, landscape 320x240, orientation A` | [ ] | |
-| `I2S + ES8311 running ... data out on GPIO2` | [ ] | |
-| `no button expander at 0x20: BOOT button acts as A` (expected for now) | [ ] | |
-| `no usable SD card` or `SD card mounted` | [ ] | card in slot? Y / N |
+| `I2S -> PCM5101 at <rate> Hz, data out on GPIO47, volume <n>` | [ ] | rate ____ volume ____ |
+| `no usable SD card (...)` or `SD card mounted: ...` | [ ] | card in slot? Y / N |
 | `free heap ... bytes, largest block ... bytes` | [ ] | free ____  largest ____ |
+| `PSRAM <n> bytes free of <n>, internal <n> free` | [ ] | **PSRAM free ____ of ____** - if PSRAM reads 0, stop: the build is not configured for the 8 MB part and nothing else on this page will mean anything |
 
-Error lines to report exactly as printed: `I/O chip not answering`, `display failed to start`, `ES8311 init failed`, `LED output not available`, `audio not available`.
+Anything at an address the firmware does not know prints `(not in the address table for this board)`. Write
+those down - they are the most interesting thing on the page.
+
+Error lines to report exactly as printed: `display failed to start`, `touch bus: nothing answered`,
+`home screen could not start`, `NVS needs erasing`.
 
 ## C. Screen and menu
 
@@ -103,11 +113,12 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 | Check | OK | Notes |
 |---|---|---|
 | Press BOOT in the diag cart (acts as A): a marimba note is heard | [ ] | |
-| If silent: set "Audio data line" to the schematic option, rebuild, test again | [ ] | worked with: GPIO2 / GPIO20 |
+| If silent: check the speaker is in the board's own speaker socket. There is no codec to configure and no pin to choose on this board - audio is I2S straight to a PCM5101 on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47 | [ ] | |
 | Volume comfortable, no loud clicks or hiss | [ ] | |
 | The boot sound plays on the splash screen: a shooting star, falling fast | [ ] | |
 | STORM: thunder (drum-kit crash) and wind play without crackle or dropouts | [ ] | |
 | While STORM plays, the screen and buttons stay smooth (12 sample voices reading from flash: CPU and flash speed are unmeasured) | [ ] | fps shown in the monitor line: |
+| The Lua heap runs from PSRAM on this board, which is slower per access than internal SRAM. If the frame rate is poor while nothing is playing, say so - the fallback is to move the heap into internal SRAM and spill only cart data to PSRAM (`MB_LUA_MEM_LIMIT` in `core/mb_config.h`) | [ ] | |
 
 ## E. Speed and memory
 

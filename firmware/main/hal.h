@@ -1,8 +1,10 @@
-/* Moonboy firmware: hardware abstraction for the Waveshare ESP32-C6-Touch-LCD-2.8.
+/* Moonboy firmware: hardware abstraction for the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690).
  *
  * Status tags used in comments throughout the firmware:
  *   [WS]   taken from Waveshare's own example code or docs for this exact board (github.com/waveshareteam/
- *          ESP32-C6-Touch-LCD-2.8). Not yet run by us on hardware, because the board has not arrived.
+ *          ESP32-S3-Touch-LCD-2.8). Not yet run by us on hardware.
+ *          A pin marked [WS] is the board's own wiring and is not ours to choose. A pin marked [PROP] is
+ *          something we are adding to the board, and is the only kind you solder to.
  *   [SCH]  read from the official schematic.
  *   [PROP] a Moonboy proposal (matches the working document); nothing on the real board confirms it yet.
  */

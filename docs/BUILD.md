@@ -21,7 +21,8 @@ The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short 
 
 | Part | Qty | Roughly | Why |
 |---|---|---|---|
-| Waveshare ESP32-C6-Touch-LCD-2.8, battery version (SKU 35065) | 1 | $25 | The console. Screen, touch, audio codec, SD slot, battery charger, USB-C |
+| Waveshare **ESP32-S3**-Touch-LCD-2.8 (**SKU 27690**) | 1 | $26 | The console. Screen, touch, I2S DAC, SD slot, battery charger, USB-C. Comes with a 2030 8 ohm speaker and SH1.0 cables |
+| 3.7 V LiPo with an MX1.25 plug, 1000-2000 mAh | 1 | $10 | **Not included with this board.** The older C6 board had a battery version; this one does not |
 | MCP23017 I/O expander board | 1 | $6 | Reads the nine buttons over I2C at address 0x20 |
 | Tactile switches, 6 mm | 9 | $8/pack | D-pad x 4, A, B, X, Y, START |
 | LED stick, 8 x **WS2812B-V6** | 1 | $6 | Four of the eight are used, under the screen. **Must be the V6** |
@@ -82,7 +83,8 @@ are guesses. Print the front first and offer the board up to it before printing 
 The four screw posts are at (33, 8), (33, 66), (104.5, 8) and (104.5, 64), which is as far apart as they can
 go while clearing every opening, the logo patch and the antenna keep-out.
 
-There is a **15 mm antenna keep-out** from the left edge of the board: no battery, no speaker, no metal. The
+There is a **15 mm antenna keep-out** from the left edge of the board - measured against the C6 outline and
+**not yet re-measured for the S3** - : no battery, no speaker, no metal. The
 screws are metal, so the posts stay out of it, which is why the left pair sit at x = 33 rather than in the
 corners. The left and right ends of the shell are therefore held by the walls alone; if it flexes, that is
 the first thing to change.
@@ -101,10 +103,11 @@ Nine switches to the MCP23017, one side of each switch to ground:
 | A3 | RIGHT | A7 | Y |
 | B0 | START | | |
 
-The expander goes on the board's I2C bus at **0x20**, which does not clash with the audio codec (0x18) or the
-board's helper chip (0x24). The firmware turns on the expander's internal pull-ups, so no resistors.
+The expander goes on the board's main I2C bus (**SDA GPIO11, SCL GPIO10**) at **0x20**. Nothing else on that
+bus answers there: the IMU is at 0x6B and the real time clock at 0x51. The touch panel is on a bus of its own
+and cannot clash at all. The firmware turns on the expander's internal pull-ups, so no resistors.
 
-The LED stick runs on the board's own **3.3 V**, with its data line straight off GPIO4. No level shifter and
+The LED stick runs on the board's own **3.3 V**, with its data line off **GPIO18**. No level shifter and
 no 5 V rail - but only if it is a **WS2812B-V6**. The original WS2812B wants 3.7-5.3 V and a data line above
 2.7 V, which 3.3 V logic cannot reliably provide; the V6 is rated from 3.3 V and its data threshold is
 0.55-0.6 of the supply, about 1.9 V at 3.3 V, which a 3.3 V pin clears easily. World Semi's own change notice
@@ -120,7 +123,7 @@ holding START.
 
 ```
 cd firmware
-idf.py set-target esp32c6
+idf.py set-target esp32s3
 idf.py build
 idf.py -p <PORT> flash monitor
 ```
@@ -149,7 +152,7 @@ Three samples ship in flash: **MOON SLOPE**, **STORM** and **DIAGNOSTICS**. Writ
 ## 7. Using it
 
 * **START held 3 seconds** closes whatever is running and returns to the home screen.
-* Settings holds volume, brightness, the LED strip, 3D, the system palette (45 of them) and the system font
+* Settings holds volume, brightness, the LED strip, 3D, the system palette (50 of them) and the system font
   (8 of them). Everything is remembered across a power cycle.
 * The splash waits for a button press. It never advances on its own.
 
@@ -168,9 +171,18 @@ Nobody knows the answers to these yet. The first person to build one finds out.
    leave a charging battery unattended.
 4. **Button feel.** 6 mm tactile switches under a printed d-pad may be awful. Untried.
 5. **Shell fit.** Printed clearances are guesses, as above.
-6. **Audio pin.** GPIO2 or GPIO20 depending on the board revision; `menuconfig` has both, and bring-up tells
-   you which.
-7. **Cart size limit on the device.** 512 KB in the emulator, 128 KB proposed in flash. Not settled.
+6. ~~**Audio pin.**~~ **Answered by the move to the S3 board.** There is no codec to address: audio is plain
+   I2S to a PCM5101 DAC on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47. Nothing to select in `menuconfig`.
+7. **Cart size limit on the device.** `MB_CART_MAX_BYTES` is 8 MB and at most 80 files. The flash `carts`
+   partition is about 12 MB, so a handful of carts fit without an SD card. Unmeasured on hardware.
+8. **Which touch controller you got.** V1 boards carry a CST328 at 0x1A, V2 boards (since 5 June 2026) a
+   CST3530 at 0x58. The firmware probes for both and uses whichever answers, so you do not need to know -
+   but if touch does not work, bring-up tells you which one was found.
+9. **The shell against the new board outline.** Every opening on the face - screen window, buttons, LEDs,
+   speaker, logo patch - is unchanged, because the panel is the same 2.8 inch 240 x 320 part. **The USB-C
+   opening, the microSD slot, the edge buttons and the antenna keep-out were positioned against the C6
+   board's outline and have not been re-measured against the S3's 73.06 x 50.54 mm.** Offer the board up to a
+   printed front before you print anything else.
 
 ---
 
@@ -178,7 +190,9 @@ Nobody knows the answers to these yet. The first person to build one finds out.
 
 This is the part that matters when other people build one.
 
-* Lithium batteries: use only the one that came with the board, charge it as Waveshare says, never leave it
+* Lithium batteries: **this board does not come with one.** If you fit a battery, use a protected 3.7 V LiPo
+  with the right MX1.25 plug and the correct polarity for Waveshare's header - check it against their
+  documentation, because a reversed cell can vent or catch fire. Charge it as Waveshare says, never leave it
   unattended while charging, and never run a damaged or swollen cell.
 * Do not enclose the battery against the antenna keep-out or under the speaker magnet.
 * Check your LED wiring twice before power-up; a NeoPixel stick wired backwards gets hot.
