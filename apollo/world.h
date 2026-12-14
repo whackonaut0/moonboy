@@ -83,6 +83,8 @@ typedef struct {
     int    show_grid, show_flags, dim_others, show_triggers, show_screen;
     /* placing actors: the mode, what you are about to drop, and which one is selected */
     int    actmode, act_kind, act_pick, act_sel, act_drag;
+    /* drawing triggers straight onto the map: the mode, which one is picked, and the rubber band */
+    int    trigmode, trig_sel, trig_move, trig_draw, trig_x0, trig_y0, trig_x1, trig_y1;
     int    vis[NLAYER];
 } world_t;
 

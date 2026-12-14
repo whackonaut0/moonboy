@@ -216,6 +216,46 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             ui_row1(20); ui_label_dim("%d x %d tiles at %dpx", m->w, m->h, world_ts());
         }
 
+        if (W.trigmode) {
+            ui_sep();
+            ui_row1(24); ui_title("Triggers");
+            ui_table *tg = tbl_find("trigger");
+            trigger_t *t = (tg && W.trig_sel >= 0 && W.trig_sel < tg->n) ? tbl_at(tg, W.trig_sel) : NULL;
+            if (t && t->map != W.cur) t = NULL;
+            if (!t) {
+                ui_label_wrap("Drag a box on the map where something should happen. Click one you "
+                              "have already drawn to pick it up.");
+            } else {
+                ui_row(2, (const int[]){ -1, 20 }, 26);
+                ui_text("Name", t->name, (int)sizeof t->name);
+                ui_next();
+                ui_row(2, (const int[]){ -1, 20 }, 26);
+                ui_dropdown("When", &t->when, apollo_when_list(), apollo_when_count());
+                ui_next();
+                ui_row1(20);
+                ui_label_dim("%d x %d tiles at %d,%d", t->w < 1 ? 1 : t->w, t->h < 1 ? 1 : t->h, t->x, t->y);
+                ui_space(4);
+                ui_row(2, (const int[]){ -1, 1 }, 28);
+                if (ui_button("Say what happens >")) { tg->sel = W.trig_sel; s_goto = 16; }
+                ui_tip("Opens this trigger on the TRIGGERS tab, where its steps are.");
+                ui_next();
+                ui_space(2);
+                {   /* what it does now, so you can see it without leaving the map */
+                    int steps[8];
+                    int n = script_steps(&TRIGGER_S, t, steps, 8);
+                    ui_table *at = tbl_find("action");
+                    for (int i = 0; i < n; i++) {
+                        if (!at || steps[i] >= at->n) continue;
+                        char sum[160];
+                        action_summary((const action_t *)tbl_at(at, steps[i]), sum, sizeof sum);
+                        ui_row1(20);
+                        ui_label_dim("%d. %s", i + 1, sum);
+                    }
+                    if (!n) { ui_row1(20); ui_label_dim("Nothing happens yet."); }
+                }
+            }
+        }
+
         ui_sep();
         ui_row1(24); ui_title("Layers");
         for (int l = NLAYER - 1; l >= 0; l--) {
@@ -258,7 +298,9 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             ui_label_wrap("%d x %d screen = %d x %s tiles", sw, sh, sw / ts, tall);
         }
 
+
         /* ---- actors ---- */
+
         ui_sep();
         ui_row1(24); ui_title("Actors");
         if (!W.actmode) {
@@ -371,7 +413,9 @@ void tab_map(ui_rect area, SDL_Renderer *r)
     ui_rect mid = ui_r(area.x + sidew + 8, area.y, area.w - sidew - palw - 16, area.h);
     char title[128];
     /* It said "painting on Ground" while you were placing actors, which is not what you were doing. */
-    if (W.actmode)
+    if (W.trigmode)
+        snprintf(title, sizeof title, "%s  -  drawing triggers", m ? m->name : "no map");
+    else if (W.actmode)
         snprintf(title, sizeof title, "%s  -  placing actors", m ? m->name : "no map");
     else
         snprintf(title, sizeof title, "%s  -  %s on %s", m ? m->name : "no map",
@@ -385,17 +429,22 @@ void tab_map(ui_rect area, SDL_Renderer *r)
            six are one choice: five ways of laying tiles down and one for putting actors on top. */
         int barh = 0;
         if (m) {
-            int ws6[6] = { 0, 0, 0, 0, 0, 0 };
-            ui_row(6, ws6, 26);
+            int ws7[7] = { 0, 0, 0, 0, 0, 0, 0 };
+            ui_row(7, ws7, 26);
             for (int k = 0; k < 5; k++) {
-                int on = (W.tool == k && !W.actmode);
-                if (ui_toggle(TOOLS[k], &on)) { W.tool = k; W.actmode = 0; }
+                int on = (W.tool == k && !W.actmode && !W.trigmode);
+                if (ui_toggle(TOOLS[k], &on)) { W.tool = k; W.actmode = 0; W.trigmode = 0; }
                 ui_tip(TOOLTIP[k]);
             }
             {
                 int on = W.actmode;
-                if (ui_toggle("Actors", &on)) W.actmode = on;
+                if (ui_toggle("Actors", &on)) { W.actmode = on; if (on) W.trigmode = 0; }
                 ui_tip("Put people, enemies and mounts on the map, and drag them about.");
+            }
+            {
+                int on = W.trigmode;
+                if (ui_toggle("Triggers", &on)) { W.trigmode = on; if (on) W.actmode = 0; }
+                ui_tip("Draw a box where something should happen, then say what happens.");
             }
             barh = 26 + 8;
         }
@@ -473,9 +522,11 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     if (!t->show_on_map || t->map != W.cur) continue;
                     ui_rect b = ui_r(c.x + t->x * z - map_px, c.y + t->y * z - map_py,
                                      (t->w < 1 ? 1 : t->w) * z, (t->h < 1 ? 1 : t->h) * z);
-                    ui_fill(b, (ui_col){ 240, 206, 118, 40 });
+                    int picked = (W.trigmode && i == W.trig_sel);
+                    ui_fill(b, picked ? (ui_col){ 240, 206, 118, 80 } : (ui_col){ 240, 206, 118, 40 });
                     ui_line_rect(b, UI_GOLD);
                     ui_line_rect(ui_r(b.x + 1, b.y + 1, b.w - 2, b.h - 2), UI_GOLD);
+                    if (picked) ui_line_rect(ui_r(b.x - 2, b.y - 2, b.w + 4, b.h + 4), UI_PALE);
                     if (b.w > 40) ui_draw_text(b.x + 4, b.y + 3, t->name, UI_GOLD);
                 }
             }
@@ -526,7 +577,50 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 if (W.tool != 4 && world_has_sheet()) draw_tile(r, W.sel_tile, d, 140, W.sel_pal);
                 ui_line_rect(d, UI_MINT);
 
-                if (W.actmode) {
+                if (W.trigmode) {
+                    /* A trigger is a place on the map where something happens, so it is drawn on
+                       the map. Typing x, y, width and height into four boxes and then going to look
+                       at where they landed is not editing, it is arithmetic. */
+                    ui_table *tg = tbl_find("trigger");
+                    int over = -1;
+                    if (tg) for (int i = tg->n - 1; i >= 0; i--) {
+                        trigger_t *t = tbl_at(tg, i);
+                        if (t->map != W.cur) continue;
+                        int tw = t->w < 1 ? 1 : t->w, th = t->h < 1 ? 1 : t->h;
+                        if (cx >= t->x && cx < t->x + tw && cy >= t->y && cy < t->y + th) { over = i; break; }
+                    }
+                    if (ui_press(c)) {
+                        if (over >= 0) {
+                            W.trig_sel = over; W.trig_move = 1;
+                            trigger_t *t = tbl_at(tg, over);
+                            W.trig_x0 = cx - t->x; W.trig_y0 = cy - t->y;   /* where you took hold */
+                        } else {
+                            W.trig_draw = 1;
+                            W.trig_x0 = W.trig_x1 = cx; W.trig_y0 = W.trig_y1 = cy;
+                        }
+                    }
+                    if (W.trig_draw && ui_down()) { W.trig_x1 = cx; W.trig_y1 = cy; }
+                    if (W.trig_move && ui_down() && tg && W.trig_sel >= 0 && W.trig_sel < tg->n) {
+                        trigger_t *t = tbl_at(tg, W.trig_sel);
+                        int nx = cx - W.trig_x0, ny = cy - W.trig_y0;
+                        if (nx < 0) nx = 0;
+                        if (ny < 0) ny = 0;
+                        if (nx != t->x || ny != t->y) {
+                            undo_stroke_begin("move a trigger");
+                            t->x = nx; t->y = ny;
+                        }
+                    }
+                    /* the box being drawn, shown as it is dragged out */
+                    if (W.trig_draw) {
+                        int ax = W.trig_x0 < W.trig_x1 ? W.trig_x0 : W.trig_x1;
+                        int ay = W.trig_y0 < W.trig_y1 ? W.trig_y0 : W.trig_y1;
+                        int bw = (W.trig_x0 > W.trig_x1 ? W.trig_x0 : W.trig_x1) - ax + 1;
+                        int bh = (W.trig_y0 > W.trig_y1 ? W.trig_y0 : W.trig_y1) - ay + 1;
+                        ui_rect b = ui_r(c.x + ax * z - map_px, c.y + ay * z - map_py, bw * z, bh * z);
+                        ui_fill(b, (ui_col){ 240, 206, 118, 50 });
+                        ui_line_rect(b, UI_PALE);
+                    }
+                } else if (W.actmode) {
                     /* Placing actors takes the canvas over entirely: paint tools would fight it for
                      * the same clicks, and a stray brush stroke while you are arranging enemies is
                      * exactly the kind of thing that makes an editor feel like an obstacle. */
@@ -586,6 +680,37 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                                       (x1 - x0 + 1) * z, (y1 - y0 + 1) * z), UI_GOLD);
                 }
             } else if (!ui_down()) { rect_on = 0; undo_stroke_end(); }
+        }
+
+        /* Letting go finishes whatever was being dragged. This sits outside the "is the mouse over
+           a cell" test on purpose: releasing the button past the edge of the map must still end the
+           drag, or the box follows the mouse around afterwards. */
+        if (!ui_down()) {
+            if (W.trig_move) { W.trig_move = 0; undo_stroke_end(); }
+            if (W.trig_draw) {
+                W.trig_draw = 0;
+                int ax = W.trig_x0 < W.trig_x1 ? W.trig_x0 : W.trig_x1;
+                int ay = W.trig_y0 < W.trig_y1 ? W.trig_y0 : W.trig_y1;
+                int bw = (W.trig_x0 > W.trig_x1 ? W.trig_x0 : W.trig_x1) - ax + 1;
+                int bh = (W.trig_y0 > W.trig_y1 ? W.trig_y0 : W.trig_y1) - ay + 1;
+                ui_table *tg = tbl_find("trigger");
+                if (tg && m) {
+                    int k = tbl_add(tg);
+                    if (k < 0) {
+                        snprintf(msg, sizeof msg, "That is all %d triggers a game can hold.", TRIGGER_S.max);
+                    } else {
+                        trigger_t *t = tbl_at(tg, k);
+                        snprintf(t->name, sizeof t->name, "Trigger %d", k + 1);
+                        t->map = W.cur;
+                        t->x = (short)ax; t->y = (short)ay;
+                        t->w = (short)bw; t->h = (short)bh;
+                        t->show_on_map = 1;
+                        W.trig_sel = k;
+                        snprintf(msg, sizeof msg,
+                                 "Made \"%s\". Say what happens to it on the left.", t->name);
+                    }
+                }
+            }
         }
         ui_clip_off();
         ui_draw_text(c.x + 8, c.y + c.h - ui_line_h() - 6,

@@ -1075,6 +1075,8 @@ static void paint_demo_room(void)
             snprintf(a->tag, sizeof a->tag, "test%d", b);
         }
         W.actmode = 1; W.act_sel = 0;     /* so a screenshot of this shows the thing it is about */
+        /* and the same for the trigger tools, so both modes can be photographed */
+        if (getenv("APOLLO_TRIGMODE")) { W.actmode = 0; W.trigmode = 1; W.trig_sel = 0; }
 }
 
 /* Write a project, and read one back and check it. Together these are the promise that a project

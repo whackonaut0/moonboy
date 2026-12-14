@@ -111,6 +111,24 @@ static int new_action(int what, const char *owner, int nth)
     return k;
 }
 
+/* The steps of a record that has a step list, in order, empties left out. Reads them through the
+ * schema rather than walking the struct, because "act1 to act8 are eight ints in a row" is true
+ * today and is nobody's promise. */
+int script_steps(const ui_schema *s, const void *rec, int *out, int max)
+{
+    if (!s || !s->script_key || !rec) return 0;
+    int fi0 = -1;
+    for (int i = 0; i < s->nf; i++)
+        if (s->f[i].key && !strcmp(s->f[i].key, s->script_key)) { fi0 = i; break; }
+    if (fi0 < 0) return 0;
+    int k = 0;
+    for (int i = 0; i < s->script_n && k < max; i++) {
+        int v = *(const int *)((const unsigned char *)rec + s->f[fi0 + i].off);
+        if (v >= 0) out[k++] = v;
+    }
+    return k;
+}
+
 int ui_script(const ui_schema *s, void *rec, int fi0, int n, const char *owner)
 {
     if (n > MAXSTEP) n = MAXSTEP;

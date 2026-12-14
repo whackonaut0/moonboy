@@ -731,6 +731,8 @@ static const char *const WHAT[] = {
 #define WHAT_N ((int)(sizeof WHAT / sizeof *WHAT))
 
 /* The step list needs these too, and it is a different file. */
+const char *const *apollo_when_list(void)  { return WHEN; }
+int                apollo_when_count(void) { return 8; }
 const char *const *apollo_what_list(void)  { return WHAT; }
 int                apollo_what_count(void) { return WHAT_N; }
 const char        *apollo_what_name(int i) { return (i >= 0 && i < WHAT_N) ? WHAT[i] : "?"; }
