@@ -399,6 +399,21 @@ void ui_panel_end(void) { if (S.np > 1) S.np--; }
 
 ui_rect ui_panel_rect(void) { return P()->r; }
 
+/* Narrow the current panel from the left, so a block of rows reads as belonging to the row above
+ * it. Always paired with ui_outdent and the same number. */
+void ui_indent(int px)
+{
+    panel_t *p = P();
+    p->r.x += px; p->r.w -= px;
+    p->col_x[0] = p->r.x; p->col_w[0] = p->r.w;
+}
+void ui_outdent(int px)
+{
+    panel_t *p = P();
+    p->r.x -= px; p->r.w += px;
+    p->col_x[0] = p->r.x; p->col_w[0] = p->r.w;
+}
+
 void ui_row(int n, const int *widths, int h)
 {
     panel_t *p = P();

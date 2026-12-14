@@ -292,6 +292,17 @@ typedef struct {
 
 extern const ui_schema PATTERN_S, ACTION_S, TRIGGER_S, TALK_S;
 
+/* The kinds of step an action can be, for anything that has to offer the choice. */
+const char *const *apollo_what_list(void);
+int                apollo_what_count(void);
+const char        *apollo_what_name(int i);
+
+/* One line saying what a step does, for a list you read rather than a record you open. */
+void action_summary(const action_t *a, char *out, int cap);
+/* The step list itself: n consecutive reference fields of `s` starting at field fi0, each holding
+ * an action number or -1. `owner` names what they belong to, for naming new steps. */
+int  ui_script(const ui_schema *s, void *rec, int fi0, int n, const char *owner);
+
 #endif   /* APOLLO_GAMEDATA_H - this closes the include guard, which used to close halfway up the file
             and left everything below it unprotected. Nothing had included this header twice, so it
             never showed until something did. */

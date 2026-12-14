@@ -241,6 +241,16 @@ int ui_form(const ui_schema *s, void *rec)
         const ui_field *f = &s->f[i];
         unsigned char *p = (unsigned char *)rec + f->off;
 
+        /* Eight dropdowns in a column, each asking you to name a thing you wrote in another tab,
+           is not how anybody writes a scene. Where a schema says these fields are a list of steps,
+           they are drawn as one. */
+        if (s->script_key && f->key && !strcmp(f->key, s->script_key)) {
+            changed |= ui_script(s, rec, i, s->script_n,
+                                 s->name_cap ? (const char *)((unsigned char *)rec + s->name_off) : NULL);
+            i += s->script_n - 1;
+            continue;
+        }
+
         if (f->when) {                       /* does this field apply right now? */
             int shown = 1;
             for (int k = 0; k < s->nf; k++)

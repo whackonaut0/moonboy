@@ -38,6 +38,8 @@ void    ui_sep(void);                  /* a hairline across the panel */
 ui_rect ui_next(void);
 ui_rect ui_last_rect(void);            /* the cell most recently claimed */
 ui_rect ui_panel_rect(void);           /* the inside of the current panel */
+void    ui_indent(int px);             /* narrow the panel from the left; pair with ui_outdent */
+void    ui_outdent(int px);
 void    ui_scroll_begin(const char *id, int h);   /* a scrolling region inside a panel */
 void    ui_scroll_end(void);
 

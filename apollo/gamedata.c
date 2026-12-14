@@ -729,6 +729,11 @@ static const char *const WHAT[] = {
  "Have a conversation",
 };
 #define WHAT_N ((int)(sizeof WHAT / sizeof *WHAT))
+
+/* The step list needs these too, and it is a different file. */
+const char *const *apollo_what_list(void)  { return WHAT; }
+int                apollo_what_count(void) { return WHAT_N; }
+const char        *apollo_what_name(int i) { return (i >= 0 && i < WHAT_N) ? WHAT[i] : "?"; }
 /* which action kinds each field belongs to, as a bitmask over WHAT */
 #define W_WORDS   (1u<<1)
 #define W_ITEM    ((1u<<2)|(1u<<3))
@@ -863,7 +868,8 @@ static const ui_field TRIGGER_F[] = {
  { "notes", "Designer notes", F_NOTE, F(trigger_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },
 };
 const ui_schema TRIGGER_S = { "trigger", "TRIGGERS", "trigger", sizeof(trigger_t),
-    offsetof(trigger_t, name), sizeof(((trigger_t *)0)->name), TRIGGER_F, (int)(sizeof TRIGGER_F / sizeof *TRIGGER_F), 128 };
+    offsetof(trigger_t, name), sizeof(((trigger_t *)0)->name), TRIGGER_F, (int)(sizeof TRIGGER_F / sizeof *TRIGGER_F), 128,
+    "act1", 8 };   /* act1..act8 are a list of steps, not eight separate questions */
 
 static const ui_field PATTERN_F[] = {
  { "name", "Name", F_TEXT, F(pattern_t, name), 0,0,0, NULL,0, NULL, NULL, 0 },

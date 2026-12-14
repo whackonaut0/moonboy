@@ -58,6 +58,10 @@ typedef struct {
     size_t name_off, name_cap;    /* where the display name lives */
     const ui_field *f; int nf;
     int max;                      /* how many the console can hold */
+    /* A run of reference fields that is really a list of steps rather than a set of separate
+     * questions. Named by the first one's key; `script_n` says how many follow it. The form draws
+     * the step list in their place - see ui_script in script.c. Leave NULL and nothing changes. */
+    const char *script_key; int script_n;
 } ui_schema;
 
 /* A growable list of records of one kind. */
