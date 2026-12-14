@@ -32,6 +32,11 @@
 /* How an imported PNG measured up. */
 enum { IMP_GREYS, IMP_PALETTE, IMP_DIRTY };
 
+/* How art that is not already in the console's colours gets reduced to five shades. */
+enum { RED_NEAREST, RED_SPREAD, RED_FLAT };
+/* What counts as nothing, for art that has no transparency of its own. */
+enum { BG_ALPHA, BG_CORNER, BG_DARKEST, BG_LIGHTEST };
+
 typedef struct {
     char path[512];
     char name[64];
@@ -39,6 +44,13 @@ typedef struct {
     int  w, h;
     int  cell, cols, rows;
     int  pal;                        /* the palette this sheet is previewed in */
+
+    /* How to read art that is not already in five greys or in a palette. Kept on the sheet so
+     * changing one re-reads the same file rather than asking for it again. */
+    int  reduce;                     /* RED_* */
+    int  levels;                     /* -4..+4, shifts the banding lighter or darker */
+    int  bg;                         /* BG_* */
+    int  lum_lo, lum_hi;             /* the light and dark ends actually found in the art */
 
     int  verdict;                    /* IMP_* */
     int  matched_pal;                /* when drawn in a palette's own colours, which one */

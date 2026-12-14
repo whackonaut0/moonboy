@@ -55,6 +55,23 @@ static int palette_shade(int r, int g, int b, int pal)
     return 0;
 }
 
+static int lum_of(int r, int g, int b) { return (r * 30 + g * 59 + b * 11) / 100; }
+
+/* Spread what the art actually uses across the five shades, rather than snapping each pixel to
+ * whichever of five fixed greys it happens to sit nearest. Most art is drawn in the middle of the
+ * range: snapping sends nearly all of it to one or two shades and the picture comes out flat.
+ * Stretching the art's own darkest-to-lightest across the five keeps the drawing readable. */
+static int spread_shade(int lum, int lo, int hi, int levels)
+{
+    if (hi <= lo) return 3;
+    int t = (lum - lo) * 1000 / (hi - lo);       /* 0..1000 across what the art uses */
+    t += levels * 90;                            /* the slider, about a fifth of a shade a step */
+    if (t < 0) t = 0;
+    if (t > 1000) t = 1000;
+    int sh = 1 + t * 5 / 1001;
+    return sh < 1 ? 1 : sh > 5 ? 5 : sh;
+}
+
 static int nearest_grey(int r, int g, int b)
 {
     int lum = (r * 30 + g * 59 + b * 11) / 100, best = 1, bd = 1 << 30;
@@ -117,6 +134,14 @@ int sheet_import(const char *path, SDL_Renderer *r)
     free(buf);
     if (!px) return -1;
 
+    /* The choices made about this sheet last time, so that changing one of them re-reads the file
+     * with the rest left alone. */
+    int keep_reduce = RED_SPREAD, keep_levels = 0, keep_bg = BG_ALPHA;
+    for (int i = 0; i < NSHEET; i++) if (!strcmp(SHEET[i].path, path)) {
+        keep_reduce = SHEET[i].reduce; keep_levels = SHEET[i].levels; keep_bg = SHEET[i].bg;
+        break;
+    }
+
     /* Which palette, if any, does this art appear to be painted in? Count exact hits per palette. */
     long hits[NPAL]; memset(hits, 0, sizeof hits);
     long opaque = 0;
@@ -139,14 +164,46 @@ int sheet_import(const char *path, SDL_Renderer *r)
     for (int i = 0; i < PALCACHE; i++) s->cache[i].pal = -1;
 
     s->w = w; s->h = h;
+    s->reduce = keep_reduce; s->levels = keep_levels; s->bg = keep_bg;
     s->shade = malloc((size_t)w * h);
     if (!s->shade) { free(px); return -1; }
+
+    /* What counts as nothing. Art drawn without transparency - and most art scanned, exported from
+     * an old tool, or pulled off a sheet is - needs to be told which colour is the backdrop. */
+    int bg_r = -1, bg_g = 0, bg_b = 0;
+    if (s->bg == BG_CORNER && w > 0 && h > 0) {
+        bg_r = px[0]; bg_g = px[1]; bg_b = px[2];
+    } else if (s->bg == BG_DARKEST || s->bg == BG_LIGHTEST) {
+        int want = (s->bg == BG_DARKEST) ? 1 << 30 : -1;
+        for (long i = 0; i < (long)w * h; i++) {
+            if (px[i * 4 + 3] < 128) continue;
+            int l = lum_of(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+            if ((s->bg == BG_DARKEST && l < want) || (s->bg == BG_LIGHTEST && l > want)) {
+                want = l; bg_r = px[i * 4]; bg_g = px[i * 4 + 1]; bg_b = px[i * 4 + 2];
+            }
+        }
+    }
+
+    /* The light and dark ends the art actually uses, for spreading across the five shades. The
+     * backdrop is left out of this, or a black background would drag the whole range down. */
+    int lo = 255, hi = 0;
+    for (long i = 0; i < (long)w * h; i++) {
+        if (px[i * 4 + 3] < 128) continue;
+        int R = px[i * 4], G = px[i * 4 + 1], B = px[i * 4 + 2];
+        if (bg_r >= 0 && R == bg_r && G == bg_g && B == bg_b) continue;
+        int l = lum_of(R, G, B);
+        if (l < lo) lo = l;
+        if (l > hi) hi = l;
+    }
+    if (hi < lo) { lo = 0; hi = 255; }
+    s->lum_lo = lo; s->lum_hi = hi;
 
     /* Read every pixel into a shade, and keep count of anything that was not a legal colour. */
     for (long i = 0; i < (long)w * h; i++) {
         int A = px[i * 4 + 3];
         if (A < 128) { s->shade[i] = 0; continue; }
         int R = px[i * 4], G = px[i * 4 + 1], B = px[i * 4 + 2];
+        if (bg_r >= 0 && R == bg_r && G == bg_g && B == bg_b) { s->shade[i] = 0; continue; }
         int sh = grey_shade(R, G, B);
         if (!sh && best >= 0) sh = palette_shade(R, G, B, best);
         if (!sh) {
@@ -155,7 +212,11 @@ int sheet_import(const char *path, SDL_Renderer *r)
             int seen = 0;
             for (int k = 0; k < s->nbad; k++) if (s->bad_rgb[k] == rgb) seen = 1;
             if (!seen && s->nbad < 4) s->bad_rgb[s->nbad++] = rgb;
-            sh = nearest_grey(R, G, B);
+            switch (s->reduce) {
+            case RED_SPREAD:  sh = spread_shade(lum_of(R, G, B), lo, hi, s->levels); break;
+            case RED_FLAT:    sh = 4; break;        /* a silhouette: every solid pixel one shade */
+            default:          sh = nearest_grey(R, G, B); break;
+            }
         }
         s->shade[i] = (unsigned char)sh;
     }
@@ -447,7 +508,10 @@ void pal_pick_draw(SDL_Renderer *r, int winw, int winh)
 int ui_palette_field(const char *label, int *pal)
 {
     ui_rect row = ui_next();
+    /* Give the label the room it needs and no more. Taking 46% of a narrow panel for the word
+       "Show in" left the palette's name with seven characters to say "Sadness" in. */
     int lw = row.w * 46 / 100; if (lw > 300) lw = 300; if (lw < 54) lw = 54;
+    { int need = ui_text_w(label) + 14; if (lw > need) lw = need; }
     ui_rect lab = ui_r(row.x, row.y, lw - 6, row.h);
     ui_rect ctl = ui_r(row.x + lw, row.y, row.w - lw, row.h);
     ui_draw_text(lab.x, lab.y + (lab.h - ui_line_h() + 4) / 2, label, UI_PALE);
@@ -472,7 +536,10 @@ int ui_palette_field(const char *label, int *pal)
 int ui_sprite_field(const char *label, int *id, SDL_Renderer *r)
 {
     ui_rect row = ui_next();
+    /* Give the label the room it needs and no more. Taking 46% of a narrow panel for the word
+       "Show in" left the palette's name with seven characters to say "Sadness" in. */
     int lw = row.w * 46 / 100; if (lw > 300) lw = 300; if (lw < 54) lw = 54;
+    { int need = ui_text_w(label) + 14; if (lw > need) lw = need; }
     ui_rect lab = ui_r(row.x, row.y, lw - 6, row.h);
     ui_rect ctl = ui_r(row.x + lw, row.y, row.w - lw, row.h);
     ui_draw_text(lab.x, lab.y + (lab.h - ui_line_h() + 4) / 2, label, UI_PALE);

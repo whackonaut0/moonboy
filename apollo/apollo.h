@@ -199,6 +199,10 @@ void draw_sheet_block(SDL_Renderer *r, int tx, int ty, int w, int h, int dx, int
 /* the tabs */
 void tab_tileset(mu_Context *ctx, int w, int h);
 void tab_map(mu_Context *ctx, int w, int h);
+/* Apollo's own PNG writer, used for the sheet it exports - and for tests that need a picture to
+ * read back. Not stb's: that one crashed on Windows and this project does not use it. */
+int  png_write_rgba(const char *path, int w, int h, const unsigned char *rgba);
+
 int  mapedit_take_goto(void);   /* a tab the map panel asked to jump to, or -1 */
 int  mapedit_take_play(void);   /* the map panel asking for a test run from its marker */
 void tab_actors(mu_Context *ctx, int w, int h);

@@ -878,6 +878,43 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
             ui_row1(20); ui_label_dim("%d pictures  (%d across, %d down)",
                                       sheet_cells(spr_sheet_sel), sh->cols, sh->rows);
             ui_row1(26); ui_palette_field("Show in", &sh->pal);
+
+            /* How art that is not already in the console's colours should be read. Until now there
+               was no choice: anything else was snapped to whichever of five fixed greys each pixel
+               sat nearest, which sends most of a normally-lit drawing into one or two shades and
+               flattens it. */
+            if (sh->verdict == IMP_DIRTY) {
+                /* Short names: this panel is narrow and a clipped option is worse than a terse
+                   one. The sentence that explains each is in the help beside it. */
+                static const char *const REDUCE[] = { "Nearest shade", "Spread", "Silhouette" };
+                static const char *const BGS[] = { "See-through", "Top-left pixel",
+                                                   "Darkest colour", "Lightest colour" };
+                ui_sep();
+                ui_row1(24); ui_title("Reading the colours");
+                int before_r = sh->reduce, before_b = sh->bg, before_l = sh->levels;
+                const int rw[2] = { -1, 26 };
+                ui_row(2, rw, 26); ui_dropdown("Shades", &sh->reduce, REDUCE, 3);
+                ui_help("Spread stretches the art's own darkest and lightest across the five "
+                        "shades, which keeps a drawing readable. Nearest shade sends each pixel "
+                        "to whichever of the five it already sits closest to, which suits art "
+                        "drawn in the console's colours and flattens anything else. Silhouette "
+                        "makes every solid pixel one shade.");
+                ui_row(2, rw, 26); ui_dropdown("Nothing is", &sh->bg, BGS, 4);
+                ui_help("What counts as empty. Use see-through for art with real transparency; "
+                        "the others are for art drawn on a backdrop.");
+                if (sh->reduce == RED_SPREAD) {
+                    ui_row(2, rw, 26); ui_int("Levels", &sh->levels, -4, 4);
+                    ui_help("Shifts the whole picture lighter or darker before it is cut into "
+                            "the five shades.");
+                    ui_row1(18); ui_label_dim("Uses %d to %d of 255", sh->lum_lo, sh->lum_hi);
+                }
+                if (sh->reduce != before_r || sh->bg != before_b || sh->levels != before_l) {
+                    /* Re-read the same file with the new answers; the sheet keeps them. */
+                    char again[512];
+                    snprintf(again, sizeof again, "%s", sh->path);
+                    sheet_import(again, NULL);
+                }
+            }
             {
                 char rep[256];
                 sheet_report(spr_sheet_sel, rep, sizeof rep);
@@ -1593,6 +1630,81 @@ static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
     return bad;
 }
 
+/* Art that is not in the console's colours has to come out of the importer still looking like the
+ * drawing. Snapping each pixel to whichever of five fixed greys it sits nearest does not: a
+ * normally-lit drawing lives in the middle of the range and lands almost entirely on one or two
+ * shades. This takes a picture drawn the way a picture is actually drawn and counts how many of the
+ * five shades survive each way of reading it. */
+int  png_write_rgba(const char *path, int w, int h, const unsigned char *rgba);
+
+/* A drawing the way a drawing is actually made: colour, lit from one side, living in the middle of
+ * the range rather than running black to white. This is the case the old importer handled worst. */
+static int make_test_art(const char *path)
+{
+    enum { S = 64 };
+    unsigned char *px = calloc(S * S * 4, 1);
+    if (!px) return 0;
+    for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) {
+        double dx = x - S / 2.0, dy = y - S / 2.0, r = sqrt(dx * dx + dy * dy);
+        if (r > S / 2.0 - 4) continue;
+        double sh = 0.55 + 0.25 * cos(atan2(dy, dx) - 2.2) * (r / (S / 2.0 - 4));
+        unsigned char *p = px + (y * S + x) * 4;
+        p[0] = (unsigned char)(150 * sh); p[1] = (unsigned char)(120 * sh);
+        p[2] = (unsigned char)(90 * sh);  p[3] = 255;
+    }
+    int ok = png_write_rgba(path, S, S, px);
+    free(px);
+    return ok;
+}
+
+static int check_import(const char *png)
+{
+    sheets_init(); tables_init(); world_init();
+    char own[600] = "";
+    if (!png) {
+        snprintf(own, sizeof own, "apollo-import-test.png");
+        if (!make_test_art(own)) { puts("FAIL: could not make a picture to read"); return 1; }
+        png = own;
+    }
+    if (sheet_import(png, NULL) < 0) { printf("FAIL: could not read %s\n", png); return 1; }
+    sheet_t *sh = &SHEET[0];
+    if (sh->verdict != IMP_DIRTY) {
+        puts("FAIL: that art is already in the console's colours, so it proves nothing here");
+        return 1;
+    }
+    int bad = 0, counts[3][6];
+    const int modes[3] = { RED_NEAREST, RED_SPREAD, RED_FLAT };
+    const char *names[3] = { "snap", "spread", "flat" };
+    for (int m = 0; m < 3; m++) {
+        SHEET[0].reduce = modes[m];
+        char again[512]; snprintf(again, sizeof again, "%s", SHEET[0].path);
+        if (sheet_import(again, NULL) < 0) { puts("FAIL: re-reading it failed"); return 1; }
+        memset(counts[m], 0, sizeof counts[m]);
+        for (long i = 0; i < (long)SHEET[0].w * SHEET[0].h; i++) counts[m][SHEET[0].shade[i]]++;
+    }
+    for (int m = 0; m < 3; m++) {
+        int used = 0;
+        for (int k = 1; k <= 5; k++) if (counts[m][k]) used++;
+        printf("     %-7s uses %d of the five shades\n", names[m], used);
+        if (modes[m] == RED_SPREAD && used < 5) {
+            puts("FAIL: spreading the art's own range should reach all five shades");
+            bad = 1;
+        }
+        if (modes[m] == RED_FLAT && used != 1) {
+            puts("FAIL: a silhouette is one shade");
+            bad = 1;
+        }
+    }
+    {   /* and the thing the option exists for: spreading must not be worse than snapping */
+        int a = 0, b = 0;
+        for (int k = 1; k <= 5; k++) { if (counts[0][k]) a++; if (counts[1][k]) b++; }
+        if (b < a) { puts("FAIL: spreading used fewer shades than snapping"); bad = 1; }
+    }
+    if (own[0]) remove(own);
+    if (!bad) puts("ok   art that is not in the console's colours can be read three ways");
+    return bad;
+}
+
 /* A test run has to actually begin where the marker is. The three numbers are written by the
  * ordinary export path, so the thing worth proving is that an override reaches the cart at all -
  * including a zero, which the exporter leaves out and the engine used to read as two. */
@@ -1870,6 +1982,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
         else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
         else if (!strcmp(argv[i], "--check-play")) return check_play();
+        else if (!strcmp(argv[i], "--check-import"))
+            return check_import(i + 1 < argc ? argv[i + 1] : NULL);
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);

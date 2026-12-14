@@ -130,7 +130,7 @@ static void png_chunk(FILE *f, const char *type, const unsigned char *data, size
 }
 
 /* w x h RGBA, top row first. Returns 1 on success. */
-static int png_write_rgba(const char *path, int w, int h, const unsigned char *rgba)
+int png_write_rgba(const char *path, int w, int h, const unsigned char *rgba)
 {
     if (w <= 0 || h <= 0) return 0;
     size_t rowbytes = (size_t)w * 4, rawlen = (size_t)h * (rowbytes + 1);
