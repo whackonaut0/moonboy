@@ -6,6 +6,45 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.20.0 - 2026-12-14
+
+**Sound works at all.** Apollo never started SDL's audio subsystem, so every
+attempt to open an audio device failed, and the one line that opened it threw
+the result away. The play buttons worked, the piano roll worked, the meters
+moved, and the room stayed quiet. It had never worked on any build.
+
+**The console carries three instruments; a game brings the rest.** The built-in
+bank went from 48 instruments and 1,106 KB to three and 130.8 KB - Concert Harp,
+Marimba and Vibraphone, which is what the console's own menus need. Instrument
+numbers are not renumbered: 6, 19 and 20 are what they always were, so a cart
+asking for 19 gets a Marimba or a clear error, never a different instrument.
+
+Nothing was thrown away. The 48-instrument VCSL set is now `default.mbsf`, the
+soundfont Apollo starts you with and writes into every cart it exports - 1,108
+KB, about 14% of a cart. It is a plain file beside the editor, so you can
+replace it, and a game that needs twelve instruments rather than forty-eight
+should ship a smaller one.
+
+No streaming machinery, because none is needed: a cart is already held whole in
+memory and the engine already points straight into it, so a soundfont inside one
+costs its own bytes and not one more.
+
+**MB_AUDIO_RATE is fixed at 22050 Hz**, settled before a cart ecosystem existed
+because changing it later invalidates every sound ever baked. It is the output
+rate; each sample carries its own, so samples that do not need the top octave are
+stored at 16000 and take 27% less room.
+
+**Two allocation faults fixed.** The cart blob let the allocator decide where an
+8 MB cart went, which with 512 KB of internal memory was a configuration-
+dependent crash waiting for whoever loaded a big one. And the internal-versus-
+PSRAM split written during the board migration was never actually installed, so
+the framebuffer could have ended up in PSRAM and been written pixel by pixel
+across a slow bus.
+
+**Docs.** Fourteen files still described the ESP32-C6 board. The build guide told
+you to wire the LED stick's data line to GPIO4, which on the S3 is the touch
+panel's interrupt.
+
 ## 0.19.0 - 2026-12-14
 
 **Sixteen steps instead of eight.** Eight was not a scene, it was a door. The
