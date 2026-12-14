@@ -789,9 +789,18 @@ static void piano_roll(ui_rect r, sound_t *sd)
         }
     }
     ui_line_rect(ui_r(r.x, r.y, r.w, rows * CELLH), UI_EDGE);
-    ui_draw_text(r.x, r.y + rows * CELLH + 2,
-                 "Click to write a note, drag to draw a run, click one again to take it out. Wheel to move up and down.",
-                 UI_MINT_DIM);
+    {   /* this ran off the right edge and ended at "Wheel to move up and" */
+        const char *a = "Click to write a note, drag to draw a run, click one again to take it out.";
+        const char *b = "Wheel moves up and down.";
+        int y = r.y + rows * CELLH + 2;
+        if (ui_text_w(a) + 12 + ui_text_w(b) <= r.w) {
+            ui_draw_text(r.x, y, a, UI_MINT_DIM);
+            ui_draw_text(r.x + ui_text_w(a) + 12, y, b, UI_MINT_DIM);
+        } else {
+            ui_draw_text(r.x, y, a, UI_MINT_DIM);
+            ui_draw_text(r.x, y + ui_line_h(), b, UI_MINT_DIM);
+        }
+    }
 }
 
 /* Has any slider moved since the last frame? Cheaper and far less error-prone than hooking every
@@ -1848,16 +1857,22 @@ int main(int argc, char **argv)
                     if (cur == 14) {
                         ui_row1(22); ui_checkbox("Show the piano roll", &show_roll);
                         if (show_roll) {
+                            /* The roll draws its own help underneath itself, so the space booked
+                               here has to cover both. It covered one line of help; the help needs
+                               two when the panel is narrow, and the second landed on top of the
+                               line below. Book the roll plus two lines and let it breathe. */
+                            int help_h = 2 * ui_line_h() + 6;
                             ui_row1(268);
                             piano_roll(ui_next(), (sound_t *)tbl_sel(&T[d].t));
-                            eat += 290;
+                            ui_space(help_h);
+                            eat += 268 + help_h + 8;
                         }
                         eat += 26;
                     }
-                    ui_row1(20);
-                    ui_label_dim(cur == 15
+                    ui_label_wrap("%s", cur == 15
                         ? "Four sounds play at once, one per lane. The song is the patterns in order."
-                        : "One instrument of the console's bank, playing notes. Move a slider and the notes rewrite themselves; draw one in and they are yours.");
+                        : "One instrument of the console's bank, playing notes. Move a slider and the "
+                          "notes rewrite themselves; draw one in and they are yours.");
                     in = ui_panel_rect();
                     in.h -= eat; in.y += eat;
                 }
