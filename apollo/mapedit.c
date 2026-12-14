@@ -32,6 +32,7 @@ static void draw_tile(SDL_Renderer *r, int tile, ui_rect dst, int alpha, int pal
  * "Load a tileset first." was a full stop: true, unhelpful, and no clue that the answer is on
  * another tab. The editor's tab index lives in main, so leave the request here and let it collect. */
 static int s_goto = -1;
+static int s_play = 0;      /* the map panel asking for a test run from the marker */
 
 void tab_tileset(ui_rect area, SDL_Renderer *r)
 {
@@ -214,6 +215,26 @@ void tab_map(ui_rect area, SDL_Renderer *r)
             ui_row1(26); int c2 = ui_int("Height", &h, 1, MAXMAPH);
             if (c1 || c2) world_resize_map(m, w, h);
             ui_row1(20); ui_label_dim("%d x %d tiles at %dpx", m->w, m->h, world_ts());
+
+            /* Trying a scene used to mean playing the game from its beginning until you reached
+               the scene. The marker says where a test run starts; the real start of the game is
+               not touched. */
+            ui_space(4);
+            ui_row(2, (const int[]){ -1, 1 }, 28);
+            if (ui_button("> Play from here")) {
+                if (!W.test_set || W.test_map != W.cur) {
+                    W.test_set = 1; W.test_map = W.cur;
+                    W.test_x = m->w / 2; W.test_y = m->h / 2;
+                }
+                s_play = 1;
+            }
+            ui_tip("Build the game and start it on this map, at the marker. "
+                   "ctrl+click the map to move the marker.");
+            ui_next();
+            if (W.test_set && W.test_map == W.cur)
+                ui_label_wrap("Starts at %d,%d. ctrl+click the map to move it.", W.test_x, W.test_y);
+            else
+                ui_label_wrap("ctrl+click the map to say where a test run begins.");
         }
 
         if (W.trigmode) {
@@ -577,7 +598,11 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 if (W.tool != 4 && world_has_sheet()) draw_tile(r, W.sel_tile, d, 140, W.sel_pal);
                 ui_line_rect(d, UI_MINT);
 
-                if (W.trigmode) {
+                if (ui_ctrl() && ui_press(c)) {
+                    /* Whatever tool is in hand: ctrl says "start a test run here", not "paint". */
+                    W.test_set = 1; W.test_map = W.cur; W.test_x = cx; W.test_y = cy;
+                    snprintf(msg, sizeof msg, "A test run will start at %d,%d.", cx, cy);
+                } else if (W.trigmode) {
                     /* A trigger is a place on the map where something happens, so it is drawn on
                        the map. Typing x, y, width and height into four boxes and then going to look
                        at where they landed is not editing, it is arithmetic. */
@@ -712,6 +737,16 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                 }
             }
         }
+        /* Where a test run begins, if it is on this map. Drawn last so nothing hides it. */
+        if (W.test_set && W.test_map == W.cur && m) {
+            int z = world_ts() * map_zoom / 100;
+            if (z < 1) z = 1;
+            ui_rect b = ui_r(c.x + W.test_x * z - map_px, c.y + W.test_y * z - map_py, z, z);
+            ui_fill(b, (ui_col){ 120, 230, 170, 90 });
+            ui_line_rect(b, UI_MINT);
+            ui_line_rect(ui_r(b.x - 2, b.y - 2, b.w + 4, b.h + 4), UI_MINT);
+            ui_draw_text(b.x + z + 4, b.y + 1, "start", UI_MINT);
+        }
         ui_clip_off();
         ui_draw_text(c.x + 8, c.y + c.h - ui_line_h() - 6,
                      "ctrl+wheel zooms   right-drag pans", UI_MINT_DIM);
@@ -722,3 +757,4 @@ void tab_map(ui_rect area, SDL_Renderer *r)
 const char *mapedit_msg(void) { return msg; }
 
 int mapedit_take_goto(void) { int t = s_goto; s_goto = -1; return t; }
+int mapedit_take_play(void) { int t = s_play; s_play = 0; return t; }

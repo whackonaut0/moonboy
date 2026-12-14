@@ -1387,7 +1387,10 @@ function _init()
   map_i = (D.game.start_map or 0) + 1
   if not D.maps[map_i] then map_i = 1 end
   load_map()
-  player.x, player.y = (D.game.start_x or 2) * TILE, (D.game.start_y or 2) * TILE
+  -- The cart leaves a zero out to save room, and the engine reads a missing field as zero. These
+  -- two read it as two, so a game could not begin at the top-left corner of its first map: 0 went
+  -- in and the player came out at 2,2. It also made "start a test run here" impossible at 0,0.
+  player.x, player.y = (D.game.start_x or 0) * TILE, (D.game.start_y or 0) * TILE
   player.max_hp = D.game.max_hp or 6
   player.hp     = player.max_hp
   player.inv_t, player.atk_t, player.swing = 0, 0, 0
@@ -2554,7 +2557,7 @@ local function update_death()
   if (g.respawn or 0) == 3 then return end       -- game over: the title screen is not ours to show yet
   if (g.permadeath or 0) ~= 0 then return end
   if (g.respawn or 0) == 0 then
-    player.x, player.y = (g.start_x or 2) * TILE, (g.start_y or 2) * TILE
+    player.x, player.y = (g.start_x or 0) * TILE, (g.start_y or 0) * TILE
   elseif (g.respawn or 0) == 1 then
     player.x, player.y = player.sx, player.sy    -- the last door, which is where this map began
   end                                            -- 2 is where you fell, so nothing moves

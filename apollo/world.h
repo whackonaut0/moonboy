@@ -85,6 +85,8 @@ typedef struct {
     int    actmode, act_kind, act_pick, act_sel, act_drag;
     /* drawing triggers straight onto the map: the mode, which one is picked, and the rubber band */
     int    trigmode, trig_sel, trig_move, trig_draw, trig_x0, trig_y0, trig_x1, trig_y1;
+    /* where a test run should drop you in, so a scene can be tried without playing up to it */
+    int    test_set, test_map, test_x, test_y;
     int    vis[NLAYER];
 } world_t;
 

@@ -125,6 +125,7 @@ static int spr_sheet_sel;
 void tab_tileset(ui_rect area, SDL_Renderer *r);
 void tab_map(ui_rect area, SDL_Renderer *r);
 int  mapedit_take_goto(void);   /* a tab the map panel asked to jump to, or -1 */
+int  mapedit_take_play(void);   /* the map panel asking for a test run from its marker */
 static char proj[512] = "moon-of-the-dead.moon";
 static char status[800] = "";
 
@@ -1592,6 +1593,60 @@ static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
     return bad;
 }
 
+/* A test run has to actually begin where the marker is. The three numbers are written by the
+ * ordinary export path, so the thing worth proving is that an override reaches the cart at all -
+ * including a zero, which the exporter leaves out and the engine used to read as two. */
+static int check_play(void)
+{
+    sheets_init(); tables_init(); world_init();
+    seed();
+    ui_table *tabs[NDATA];
+    for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+
+    const struct { int map, x, y; } want[] = { { 0, 0, 0 }, { 0, 7, 3 }, { 1, 12, 9 } };
+    int bad = 0;
+    char dir[] = "apollo-play-tmp", rep[2048];
+    for (unsigned k = 0; k < sizeof want / sizeof *want; k++) {
+        gameplay_t g = *(gameplay_t *)tbl_sel(&GAME);
+        g.start_map = want[k].map; g.start_x = want[k].x; g.start_y = want[k].y;
+        if (!apollo_export(dir, tabs, &g, rep, sizeof rep)) {
+            printf("FAIL: export refused: %s\n", rep); bad = 1; continue;
+        }
+        char path[600]; snprintf(path, sizeof path, "%s/data.lua", dir);
+        FILE *f = fopen(path, "rb");
+        if (!f) { puts("FAIL: no data.lua"); bad = 1; continue; }
+        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+        char *b = malloc((size_t)n + 1);
+        if (!b || fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); fclose(f); bad = 1; continue; }
+        b[n] = 0; fclose(f);
+
+        /* The exporter leaves a zero out on purpose, so a zero is proved by its absence - and by
+           the engine reading a missing one as zero, which is what the fallback change above is. */
+        /* Tile positions are written in the console's own units, so read the factor out of the
+           cart rather than repeating the exporter's arithmetic here and agreeing with its bugs. */
+        int sub = 0;
+        { const char *w = strstr(b, "D.sub=");
+          if (!w) w = strstr(b, "sub=");
+          if (w) sub = atoi(strchr(w, '=') + 1); }
+        if (sub < 1) sub = world_ts() / 8;
+        if (sub < 1) sub = 1;
+
+        char look[64]; int ok = 1;
+        snprintf(look, sizeof look, "start_map=%d,", want[k].map);
+        if (want[k].map && !strstr(b, look)) ok = 0;
+        snprintf(look, sizeof look, "start_x=%d,", want[k].x * sub);
+        if (want[k].x && !strstr(b, look)) ok = 0;
+        snprintf(look, sizeof look, "start_y=%d,", want[k].y * sub);
+        if (want[k].y && !strstr(b, look)) ok = 0;
+        if (!want[k].x && strstr(b, "start_x=")) ok = 0;   /* zero must not be written as anything */
+        if (!ok) { printf("FAIL: a test run from map %d at %d,%d did not reach the cart\n",
+                          want[k].map, want[k].x, want[k].y); bad = 1; }
+        free(b);
+    }
+    if (!bad) puts("ok   a test run starts where the marker is, zero included");
+    return bad;
+}
+
 static int check_export_covers(void)
 {
     sheets_init(); tables_init(); world_init();
@@ -1814,6 +1869,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--check-art-saved") && i + 1 < argc) return check_art_saved(argv[i + 1]);
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
         else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
+        else if (!strcmp(argv[i], "--check-play")) return check_play();
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
@@ -2085,6 +2141,24 @@ int main(int argc, char **argv)
         else if (cur == 2) {
             undo_watch_actors();              /* placing and dragging actors is undoable like anything else */
             tab_map(area, r);
+            if (mapedit_take_play()) {
+                /* A test run starts where the marker is. The project is not touched: the start
+                   is overridden on a copy, so the game still begins where the author put it. */
+                ui_table *tabs[NDATA];
+                for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+                gameplay_t g = *(gameplay_t *)tbl_sel(&GAME);
+                g.start_map = W.test_map;
+                g.start_x   = W.test_x;
+                g.start_y   = W.test_y;
+                char where[600] = "", why[800] = "";
+                if (!export_and_pack(proj, tabs, &g, where, sizeof where, why, sizeof why))
+                    snprintf(status, sizeof status, "CANNOT PLAY: %.700s", why);
+                else if (!launch_emulator(where, why, sizeof why))
+                    snprintf(status, sizeof status, "Built it, but %.400s", why);
+                else
+                    snprintf(status, sizeof status, "Testing from %d,%d on map %d",
+                             W.test_x, W.test_y, W.test_map + 1);
+            }
             {   /* the map panel can ask to be taken to the tab that fixes what it is missing */
                 int want = mapedit_take_goto();
                 if (want >= 0) {
