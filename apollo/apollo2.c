@@ -35,6 +35,58 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
 #define NDATA 19
 #define NTAB  (4 + NDATA)
 #define FIRST_DATA 4
+/* What each of these things is, in a sentence, for the moment a tab is empty.
+ *
+ * An empty tab used to be a black rectangle and the line "This tab is empty. Press + new on the
+ * left to make one." That is every tab in a new project, so it was most of what the editor showed
+ * somebody opening it for the first time - and it never said what the thing on this tab IS. If you
+ * do not already know what a Status or a Faction is for, the editor would not tell you.
+ *
+ * One sentence on what it is, one on why you would want one, and the button right where you are
+ * looking instead of in the corner. Written for somebody who has never used an editor like this. */
+typedef struct { const char *what; const char *why; const char *make; } empty_t;
+static const empty_t EMPTY[NTAB] = {
+    {0},{0},{0},{0},                                    /* ART, TILES, MAP and GAME are never empty */
+    { "A meter is a bar that goes up and down.",
+      "Health, fuel, hunger, a boss's shield - anything the player watches.", "Add a meter" },
+    { "A variable remembers one thing for you.",
+      "Whether a door is open, how many coins, which ending the player earned.", "Add a variable" },
+    { "An enemy is something that wants to hurt the player.",
+      "How much it takes, how hard it hits, how it moves and when it notices you.", "Add an enemy" },
+    { "An NPC is somebody who is not trying to kill you.",
+      "They talk, sell things, follow you, or just stand there looking like they live here.", "Add an NPC" },
+    { "A mount is something the player rides.",
+      "A horse, a truck, a boat - faster than walking, and it can cross what you cannot.", "Add a mount" },
+    { "A weapon is what the player attacks with.",
+      "Its reach, its damage, how fast it swings, and what it sounds like.", "Add a weapon" },
+    { "A projectile is anything that flies.",
+      "Bullets, arrows, fireballs, a thrown rock. What it hits and what it does on the way.", "Add a projectile" },
+    { "An item is anything the player can carry.",
+      "Keys, food, ammunition, treasure, the thing a quest asked for.", "Add an item" },
+    { "An effect is something you see or feel for a moment.",
+      "An explosion, a screen shake, a flash of light, a puff of dust.", "Add an effect" },
+    { "A status is something that sticks to you for a while.",
+      "Poisoned, burning, slowed, shielded. It ticks away and then it is gone.", "Add a status" },
+    { "A sound is one noise.",
+      "A footstep, a gunshot, a door. Built from one instrument of the console's bank.", "Add a sound" },
+    { "A song is patterns played in order.",
+      "Four sounds at once, one to a lane. Write a few patterns and arrange them.", "Add a song" },
+    { "A trigger is a patch of the map that makes something happen.",
+      "Walk in and a door opens, a fight starts, somebody speaks.", "Add a trigger" },
+    { "An action is one thing the game does.",
+      "Give an item, play a sound, move the camera. Triggers and conversations run them in order.", "Add an action" },
+    { "A quest is something the player is trying to finish.",
+      "Fetch this, kill that, reach here, talk to them - and what they get for doing it.", "Add a quest" },
+    { "A recipe turns things you have into something you do not.",
+      "Two scraps and a rag make a bandage. Known from the start, or taught by an item.", "Add a recipe" },
+    { "A crop is something the player plants and comes back for.",
+      "A seed goes in the ground and grows over a few days into something worth picking.", "Add a crop" },
+    { "A faction is a side.",
+      "Bandits, villagers, the army. Who they fight, who they trade with, what they think of you.", "Add a faction" },
+    { "A conversation is a thing somebody says.",
+      "Up to six boxes of talking, and a question the player can answer.", "Add a conversation" },
+};
+
 static const char *const TABNAME[NTAB] = {
     "ART", "TILES", "MAP", "GAME",
     "METERS", "VARIABLES",
@@ -1810,8 +1862,22 @@ int main(int argc, char **argv)
                     in.h -= eat; in.y += eat;
                 }
                 if (!T[d].t.n) {
-                    ui_row1(26);
-                    ui_label("This tab is empty. Press \"+ new\" on the left to make one.");
+                    const empty_t *e = &EMPTY[cur];
+                    ui_space(8);
+                    if (e->what) {
+                        ui_row1(26); ui_label(e->what);
+                        ui_label_wrap("%s", e->why);
+                        ui_space(10);
+                        ui_row(3, (const int[]){ 200, -1, 1 }, 30);
+                        if (ui_button(e->make)) tbl_add(&T[d].t);
+                        ui_next(); ui_next();
+                        ui_space(6);
+                        ui_row1(22);
+                        ui_label_dim("You can also press \"+ new\" on the left, or copy one you already have.");
+                    } else {
+                        ui_row1(26);
+                        ui_label("This tab is empty. Press \"+ new\" on the left to make one.");
+                    }
                 } else {
                     ui_scroll_begin("form", in.h);
                     ui_form(T[d].s, tbl_sel(&T[d].t));
