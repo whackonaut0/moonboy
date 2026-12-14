@@ -261,7 +261,9 @@ void tab_map(ui_rect area, SDL_Renderer *r)
         /* ---- actors ---- */
         ui_sep();
         ui_row1(24); ui_title("Actors");
-        ui_row1(26); ui_checkbox("Place actors on this map", &W.actmode);
+        if (!W.actmode) {
+            ui_label_wrap("Press \"Actors\" over the map to put people, enemies and mounts down.");
+        }
         if (W.actmode && m) {
             static const char *const KINDKEY[ACT_KINDS] = { "enemy", "npc", "mount" };
             ui_row1(26);
@@ -321,19 +323,6 @@ void tab_map(ui_rect area, SDL_Renderer *r)
         ui_row1(20); ui_label_dim("Every cell remembers its own palette.");
         ui_row1(20); ui_label_dim("Pick tells you what a cell is using.");
 
-        ui_sep();
-        ui_row1(24); ui_title("Tool");
-        {
-            int ws3[] = { 0, 0, 0 };
-            for (int i = 0; i < 5; i += 3) {
-                ui_row(3, ws3, 26);
-                for (int k = i; k < i + 3 && k < 5; k++) {
-                    int on = (W.tool == k);
-                    if (ui_toggle(TOOLS[k], &on)) W.tool = k;
-                    ui_tip(TOOLTIP[k]);
-                }
-            }
-        }
     }
     ui_panel_end();
 
@@ -381,11 +370,37 @@ void tab_map(ui_rect area, SDL_Renderer *r)
     /* ---- middle: the map ---- */
     ui_rect mid = ui_r(area.x + sidew + 8, area.y, area.w - sidew - palw - 16, area.h);
     char title[128];
-    snprintf(title, sizeof title, "%s  -  painting on %s", m ? m->name : "no map", LAYER_NAME[W.layer]);
+    /* It said "painting on Ground" while you were placing actors, which is not what you were doing. */
+    if (W.actmode)
+        snprintf(title, sizeof title, "%s  -  placing actors", m ? m->name : "no map");
+    else
+        snprintf(title, sizeof title, "%s  -  %s on %s", m ? m->name : "no map",
+                 W.tool == 4 ? "erasing" : W.tool == 3 ? "picking from" : "painting", LAYER_NAME[W.layer]);
     ui_panel(mid, title);
     {
         ui_rect in = ui_panel_rect();
-        ui_rect c = ui_canvas("mapcanvas", in, &map_zoom, &map_px, &map_py);
+        /* The tool used to be the last thing in the left-hand panel, under the layers, the actors
+           and the palette - the control you reach for most often, below the fold, where a map
+           editor has never put it. It sits over the map now, which is where you are looking. The
+           six are one choice: five ways of laying tiles down and one for putting actors on top. */
+        int barh = 0;
+        if (m) {
+            int ws6[6] = { 0, 0, 0, 0, 0, 0 };
+            ui_row(6, ws6, 26);
+            for (int k = 0; k < 5; k++) {
+                int on = (W.tool == k && !W.actmode);
+                if (ui_toggle(TOOLS[k], &on)) { W.tool = k; W.actmode = 0; }
+                ui_tip(TOOLTIP[k]);
+            }
+            {
+                int on = W.actmode;
+                if (ui_toggle("Actors", &on)) W.actmode = on;
+                ui_tip("Put people, enemies and mounts on the map, and drag them about.");
+            }
+            barh = 26 + 8;
+        }
+        ui_rect cv = ui_r(in.x, in.y + barh, in.w, in.h - barh);
+        ui_rect c = ui_canvas("mapcanvas", cv, &map_zoom, &map_px, &map_py);
         int z = (int)(world_ts() * map_zoom); if (z < 1) z = 1;
 
         if (m) {

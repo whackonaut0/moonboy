@@ -6,6 +6,45 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.16.0 - 2026-12-14
+
+Three things the editor was asking you for and then throwing away.
+
+**Every variable you made was deleted on export.** Variables are the switches and
+counters a game is built on - has the player got the key, how many crystals, is the
+gate open. The exporter looked them up under the wrong name, found nothing, wrote an
+empty list, and said nothing. Every game built in Apollo shipped with no memory of
+anything that had happened in it.
+
+**Every projectile went the same way**, for the same reason. Anything that fires,
+throws, spits or shoots was missing from the cart.
+
+**Half of every trigger was dropped.** The whole "Only if" section - *needs this item*,
+*and this variable is...*, *set off by* - along with *wait first* and *every X seconds*,
+was asked for in the form and never written out. A locked door that needed a key was
+simply an unlocked door. The engine has understood all of it for weeks; nothing was
+arriving.
+
+**The check that should have caught this now asks a question it cannot fudge.** It used
+to look for a field's name in the exported file, and only in two of the nineteen tabs -
+the two already known to have been wrong once. It now changes a field, exports again and
+sees whether a single byte of the cart moved, across all nineteen tabs, in under five
+seconds. It then reads every name back out of the cart and looks it up in the engine the
+cart ships with: 188 names written, 164 read, and the remaining 24 listed by name with
+the reason each is not read yet. A name that is neither read nor on that list fails the
+build, so the list can only shrink.
+
+**The map editor has a toolbar.** Paint, Fill, Rectangle, Pick, Erase and Actors sit in a
+row over the map. The tool used to be the last thing in the left-hand panel, under the
+layers, the actors and the palette - the control you reach for most, below the fold.
+
+**Smaller things.** Empty tabs say what the tab is for and offer a button, instead of
+"this tab is empty" nineteen times over. Help text that ran off the edge of the panel
+wraps. Animation previews are captioned "as it will look" rather than repeating the name
+of the thing, and the empty preview no longer has the word "no" sitting in it. An export
+that stops for a reason it has already written down says that reason instead of "Could
+not write into <dir>". Apollo was reporting the wrong version number in its corner.
+
 ## 0.15.0 - 2026-12-08
 
 The console stops being smaller than a Game Boy Color.

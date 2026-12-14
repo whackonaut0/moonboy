@@ -1333,10 +1333,11 @@ static int check_art_saved(const char *png)
 
 /* Every byte the export produced, rolled into one number. Not a checksum anyone else has to agree
  * with - it only has to differ when the cart differs. */
-static unsigned long cart_hash(const char *dir)
+static unsigned long long cart_hash(const char *dir)
 {
     static const char *fixed[] = { "data.lua", "main.lua", "meta.txt", "sfx.txt", "music.txt", "sheet.png" };
-    unsigned long h = 1469598103934665603UL;
+    /* unsigned long is 32 bits on Windows, which truncated this constant. */
+    unsigned long long h = 1469598103934665603ULL;
     char path[600];
     for (int i = 0; i < (int)(sizeof fixed / sizeof *fixed) + 64; i++) {
         if (i < (int)(sizeof fixed / sizeof *fixed))
@@ -1346,7 +1347,7 @@ static unsigned long cart_hash(const char *dir)
         FILE *f = fopen(path, "rb");
         if (!f) continue;
         int c;
-        while ((c = fgetc(f)) != EOF) { h ^= (unsigned char)c; h *= 1099511628211UL; }
+        while ((c = fgetc(f)) != EOF) { h ^= (unsigned char)c; h *= 1099511628211ULL; }
         fclose(f);
     }
     return h;
@@ -1540,7 +1541,7 @@ static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
                    TABNAME[FIRST_DATA + ti], rep);
             bad = 1; continue;
         }
-        unsigned long base = cart_hash(dir);
+        unsigned long long base = cart_hash(dir);
         for (int fi = 0; fi < sc->nf; fi++) {
             const ui_field *f = &sc->f[fi];
             if (!f->key || !f->key[0] || f->type == F_TITLE || f->type == F_ANIM) continue;
@@ -1556,7 +1557,7 @@ static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
             /* With the parent switched on the cart has already moved, so the line to measure from
                is the one with it on - otherwise the parent's own change would be read as the
                child's and a dead field would pass. */
-            unsigned long from = base;
+            unsigned long long from = base;
             if (put_back) {
                 if (!strcmp(sc->kind, "sound") && ((sound_t *)rec)->shape) sfx_shape_write((sound_t *)rec);
                 if (apollo_export(dir, tabs, g, rep, sizeof rep)) from = cart_hash(dir);
@@ -1572,7 +1573,7 @@ static int check_fields_live(const char *dir, ui_table *tabs[], gameplay_t *g)
                it here too, exactly as the SOUNDS tab does, or every shape field reads as dead. */
             if (!strcmp(sc->kind, "sound") && ((sound_t *)rec)->shape) sfx_shape_write((sound_t *)rec);
             int ok = apollo_export(dir, tabs, g, rep, sizeof rep);
-            unsigned long now = ok ? cart_hash(dir) : from + 1;   /* a refusal is not "no change" */
+            unsigned long long now = ok ? cart_hash(dir) : from + 1;   /* a refusal is not "no change" */
 
             field_put(f, rec, old);
             if (put_back && par) *(int *)((char *)rec + par->off) = (int)pold;
