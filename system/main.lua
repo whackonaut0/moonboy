@@ -19,6 +19,12 @@ local W, H = SCREEN_W, SCREEN_H
 local CARD_STEP = 52          -- distance between card centres, pixels
 
 local S_SPLASH, S_HOME, S_SETTINGS, S_CREDITS = 1, 2, 3, 4
+
+-- The console's own sounds, by name rather than by number, so that the error sound has somewhere to
+-- be referred to from before it exists. SFX_ERROR is reserved and unwritten: see system/sfx.txt.
+local SFX_BOOT, SFX_BOOT_SPARKLE = 0, 1
+local SFX_MOVE, SFX_FORWARD, SFX_BACK, SFX_LAUNCH, SFX_TICK, SFX_LAND = 2, 3, 4, 5, 6, 7
+local SFX_ERROR = 8
 local scene = S_SPLASH
 local t = 0                   -- frames (60 per second) since power on
 local scene_t = 0

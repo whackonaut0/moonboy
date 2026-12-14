@@ -146,7 +146,8 @@ local function update_play()
   local vx = speed * VX[heading + 3]
   px = px + vx
   py = py + vy
-  if jump > 0 then jump = jump - 1; if jump == 0 then inote(26, 36, 4, 8) end end
+  -- PLACEHOLDER remaps, as in storm/main.lua: the drum kit is no longer in the console's bank.
+  if jump > 0 then jump = jump - 1; if jump == 0 then inote(19, 36, 4, 8) end end   -- was 26, bass drum
 
   if crash == 0 then
     local c0x, c0y = math.floor(px / 16), math.floor(py / 16)
@@ -159,7 +160,7 @@ local function update_play()
             if jump == 0 and dx < 14 and dy < 3 then jump = JUMP_TIME; inote(19, 79, 14, 10) end
           elseif jump == 0 and dx < HIT_W[kind] and dy < 3 then
             crash = CRASH_TIME; speed = 0
-            inote(27, 38, 12, 12)
+            inote(19, 48, 12, 12)         -- was 27, snare
           end
         end
       end
@@ -168,14 +169,14 @@ local function update_play()
 
   local av = 1.0 + math.min(py / 3000, 1.0)
   gap = math.min(gap + vy - av, MAX_GAP)
-  if gap < 40 and t % 3 == 0 then inote(34, 42, 3, 5) end
+  if gap < 40 and t % 3 == 0 then inote(19, 84, 3, 5) end   -- was 34, hi-hat
   if gap <= 0 then
     buried = true
     state = "over"; t = 0
     local m = math.floor(py / 8)
     if m > best then best = m; savedata(tostring(best)) end
     silence()
-    inote(35, 49, 30, 12)
+    inote(20, 84, 30, 12)             -- was 35, crash cymbal
   end
 end
 

@@ -4,12 +4,12 @@
 
 Every Moonboy has the same instruments built in, the way every Moonboy has the same 45 palettes. A game does not carry samples of its own: it picks an instrument by **number**.
 
-- In a sound effect (`sfx.txt`): `sfx 3 inst=0 speed=6` and then notes, for example `C4 E4 G4`.
+- In a sound effect (`sfx.txt`): `sfx 3 inst=6 speed=6` and then notes, for example `C4 E4 G4`.
 - Straight from Lua: `inote(instrument, midi_note, frames [, volume])`, for example `inote(3, 60, 30)` plays middle C for half a second.
 - Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
 - An instrument only sounds on keys its zones cover; a key outside them is silent.
 
-**Bank:** Moonboy VCSL
+**Bank:** Moonboy system
 
 > **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
 > the number, never the sound, so changing the bank's order changes what every existing game
@@ -22,55 +22,10 @@ Every Moonboy has the same instruments built in, the way every Moonboy has the s
 
 | No. | Name | Keys that sound | Attack | Decay | Sustain | Release | Kind | Sample data |
 |---:|---|---|---:|---:|---:|---:|---|---:|
-| 0 | Grand Piano | C-1-G9 | 0 ms | 1402 ms | 0 % | 184 ms | one sample, fades out | 71.1 KB |
-| 1 | Upright Piano | C-1-G9 | 0 ms | 1302 ms | 0 % | 159 ms | one sample, fades out | 43.1 KB |
-| 2 | Harpsichord | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 38.8 KB |
-| 3 | FM Piano | C-1-G9 | 0 ms | 1001 ms | 0 % | 142 ms | one sample, fades out | 38.8 KB |
-| 4 | Clavisynth | C-1-G9 | 0 ms | 701 ms | 20 % | 117 ms | one sample, fades out | 25.4 KB |
-| 5 | Pipe Organ | C-1-G9 | 33 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 30.1 KB |
 | 6 | Concert Harp | C-1-G9 | 0 ms | 1202 ms | 0 % | 159 ms | one sample, fades out | 31.8 KB |
-| 7 | Folk Harp | C-1-G9 | 0 ms | 1001 ms | 0 % | 142 ms | one sample, fades out | 37.3 KB |
-| 8 | Strumstick | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 33.6 KB |
-| 9 | Dan Tranh | C-1-G9 | 0 ms | 901 ms | 0 % | 117 ms | one sample, fades out | 34.5 KB |
-| 10 | Psaltery | C-1-G9 | 0 ms | 901 ms | 0 % | 134 ms | one sample, fades out | 34.5 KB |
-| 11 | Kalimba | C-1-G9 | 0 ms | 801 ms | 0 % | 108 ms | one sample, fades out | 30.1 KB |
-| 12 | Tenor Sax | C-1-G9 | 42 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 30.1 KB |
-| 13 | Saxello | C-1-G9 | 42 ms | 0 ms | 100 % | 108 ms | one sample, fades out | 30.1 KB |
-| 14 | Alto Recorder | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 25.8 KB |
-| 15 | Bass Recorder | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 22.3 KB |
-| 16 | Ocarina | C-1-G9 | 25 ms | 0 ms | 100 % | 92 ms | one sample, fades out | 25.8 KB |
-| 17 | Harmonica | C-1-G9 | 33 ms | 0 ms | 100 % | 100 ms | one sample, fades out | 25.8 KB |
-| 18 | Didgeridoo | C-1-G9 | 42 ms | 0 ms | 100 % | 142 ms | one sample, fades out | 4.0 KB |
 | 19 | Marimba | C-1-G9 | 0 ms | 901 ms | 0 % | 108 ms | one sample, fades out | 51.7 KB |
 | 20 | Vibraphone | C-1-G9 | 0 ms | 1502 ms | 0 % | 200 ms | one sample, fades out | 47.4 KB |
-| 21 | Xylophone | C-1-G9 | 0 ms | 501 ms | 0 % | 83 ms | one sample, fades out | 18.4 KB |
-| 22 | Glockenspiel | C-1-G9 | 0 ms | 1202 ms | 0 % | 167 ms | one sample, fades out | 38.8 KB |
-| 23 | Balafon | C-1-G9 | 0 ms | 801 ms | 0 % | 108 ms | one sample, fades out | 28.1 KB |
-| 24 | Tubular Bells | C-1-G9 | 0 ms | 1802 ms | 0 % | 242 ms | one sample, fades out | 56.0 KB |
-| 25 | Hand Chimes | C-1-G9 | 0 ms | 1302 ms | 0 % | 192 ms | one sample, fades out | 43.1 KB |
-| 26 | Bass Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
-| 27 | Snare Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 8.6 KB |
-| 28 | Tom High | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
-| 29 | Tom Low | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 10.8 KB |
-| 30 | Bongos | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 6.5 KB |
-| 31 | Conga | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 8.6 KB |
-| 32 | Darbuka | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 6.5 KB |
-| 33 | Timpani | C-1-G9 | 0 ms | 1101 ms | 0 % | 150 ms | one sample, fades out | 19.4 KB |
-| 34 | Hi-Hat | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 5.4 KB |
-| 35 | Crash Cymbal | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 14.1 KB |
-| 36 | Claps | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 5.4 KB |
-| 37 | Cowbell | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 7.5 KB |
-| 38 | Woodblock | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 4.3 KB |
-| 39 | Claves | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 4.3 KB |
-| 40 | Tambourine | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 7.5 KB |
-| 41 | Shaker | C-1-G9 | 0 ms | 0 ms | 100 % | 33 ms | plays to its end | 6.5 KB |
-| 42 | Triangle | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 12.5 KB |
-| 43 | Anvil | C-1-G9 | 0 ms | 0 ms | 100 % | 50 ms | plays to its end | 11.8 KB |
-| 44 | Gong | C-1-G9 | 0 ms | 0 ms | 100 % | 92 ms | plays to its end | 18.8 KB |
-| 45 | Brake Drum | C-1-G9 | 0 ms | 0 ms | 100 % | 42 ms | plays to its end | 9.7 KB |
-| 46 | Slit Drum | C-1-G9 | 0 ms | 601 ms | 0 % | 83 ms | one sample, fades out | 10.8 KB |
-| 47 | Vibraslap | C-1-G9 | 0 ms | 0 ms | 100 % | 58 ms | plays to its end | 10.9 KB |
 
-Total sample data: 1105.5 KB (75 samples, 75 zones, 48 instruments; budget 1536 KB).
+Total sample data: 130.8 KB (7 samples, 7 zones, 3 instruments; budget 1536 KB).
 
 Attack, decay and release are shown in milliseconds, rounded to the engine's 8.3 ms tick. "Sustain" is the level the note holds at after the decay.

@@ -14,7 +14,10 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/c"
 printf 'title: PITCH\nid: pitchtest\n' > "$T/c/meta.txt"
 bad=0
-for spec in 0:69:Piano 1:60:Upright 6:60:Harp 12:57:TenorSax 14:69:AltoRecorder 19:69:Marimba 21:72:Xylophone 25:60:Kalimba 23:60:Balafon; do
+# Trimmed 2026-12-14 with the bank: of the nine pitched instruments this used to check, only the Harp
+# and the Marimba are still in the console. The Vibraphone is the third survivor and stays out for the
+# reason above - it is a bell.
+for spec in 6:60:Harp 19:69:Marimba; do
   inst=${spec%%:*}; rest=${spec#*:}; note=${rest%%:*}; nm=${rest#*:}
   cat > "$T/c/main.lua" << LUA
 function _init() inote($inst, $note, 120, 15) end

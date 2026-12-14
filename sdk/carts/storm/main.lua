@@ -9,8 +9,12 @@ for i = 1, 40 do rain[i] = { x = irnd(SCREEN_W), y = irnd(SCREEN_H), s = 2 + irn
 function bolt()
   flash = 10
   ledall(220, 230, 255)
-  inote(35, 49, 4, 15)               -- crack: the crash cymbal of the drum kit (instrument 21)
-  inote(33, 36, 40, 12)              -- rumble: the wind (instrument 22), low
+-- PLACEHOLDER. The console's bank was cut back to the three instruments its own menus need;
+-- the drum kit went with it, because games bring their own samples now. These calls were
+-- remapped onto what is left so the cart still runs. It does not sound like it did, and it
+-- is not meant to: this is a sample cart waiting to be replaced.
+  inote(20, 84, 4, 15)               -- crack: was the crash cymbal (35), now a vibraphone, struck high
+  inote(19, 36, 40, 12)              -- rumble: was the timpani (33), now a marimba, as low as it goes
 end
 
 function _update()

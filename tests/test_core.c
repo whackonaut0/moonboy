@@ -1232,7 +1232,10 @@ static void test_builtin_bank(void)
         mb_free(mb);
     }
     g_checks++;
-    mb_t *mb = run_cart("function _init() print(instrument_name(0)) end function _draw() end", 0); CHECK(strlen(g_log) > 0 && strcmp(g_log, "nil") != 0); mb_free(mb);
+    /* Instrument 0 left the console with the rest of the general bank; 6 is the Concert Harp, which the
+       boot sound needs and which is therefore not going anywhere. The point of the check is unchanged:
+       an instrument that exists has a name, and asking for it does not come back nil. */
+    mb_t *mb = run_cart("function _init() print(instrument_name(6)) end function _draw() end", 0); CHECK(strlen(g_log) > 0 && strcmp(g_log, "nil") != 0); mb_free(mb);
 }
 
 /* ---- the home screen's privileged `sys` table ---- */

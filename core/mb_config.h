@@ -62,7 +62,12 @@
 /* Moonboy has no SELECT button: D-pad, A, B, X, Y, START. */
 
 /* ---- audio ---------------------------------------------------------- */
-#define MB_AUDIO_RATE       22050   /* PROPOSED */
+/* FIXED 2026-12-14 by the director, and recorded in CONSTITUTION.md. This is the OUTPUT and mixing
+ * rate, not a storage rate: every sample carries its own recorded rate and the mixer resamples, so
+ * individual samples are recorded at 16000 where the material does not need the top end. Changing
+ * this number invalidates every baked sfx and every cart's audio, which is why it was settled before
+ * a cart ecosystem existed rather than after. */
+#define MB_AUDIO_RATE       22050
 #define MB_AUDIO_CHANNELS   4       /* lanes of sound effects and music (a pattern has one sfx per lane) */
 #define MB_SVOICES          12      /* sampled-instrument voices that can sound at once (4 follow the sequencer lanes, the rest serve inote() and ringing-out notes) */
 

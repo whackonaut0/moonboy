@@ -6,7 +6,7 @@ function _init()
     for i = 1, 3 do
       for f = 1, 30 do coroutine.yield() end   -- wait 30 frames
       shake = 8
-      inote(26, 36, 8, 12)
+      inote(19, 36, 8, 12)   -- was 26, bass drum; the drum kit left the console bank, see sdk/carts/storm
     end
   end)
 end

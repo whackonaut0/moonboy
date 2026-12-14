@@ -1,83 +1,22 @@
-bank "Moonboy VCSL"
+bank "Moonboy system"
 license "CC0 1.0 (public domain dedication)"
 credit "Versilian Community Sample Library (VCSL), Versilian Studios, CC0 - https://github.com/sgossner/VCSL"
 maxrate 22050
 
-instrument 0 "Grand Piano" attack=0 decay=1400 sustain=0 release=180
-    zone 0-42 samples/00_grandpiano_0.wav rate=22050 root=22
-    zone 43-83 samples/00_grandpiano_1.wav rate=22050 root=62
-    zone 84-127 samples/00_grandpiano_2.wav rate=22050 root=104
-
-instrument 1 "Upright Piano" attack=0 decay=1300 sustain=0 release=160
-    zone 0-54 samples/01_uprightpia_0.wav rate=22050 root=12
-    zone 55-127 samples/01_uprightpia_1.wav rate=22050 root=96
-
-instrument 2 "Harpsichord" attack=0 decay=900 sustain=0 release=120
-    zone 0-55 samples/02_harpsichor_0.wav rate=22050 root=26
-    zone 56-127 samples/02_harpsichor_1.wav rate=22050 root=84
-
-instrument 3 "FM Piano" attack=0 decay=1000 sustain=0 release=140
-    zone 0-54 samples/03_fmpiano_0.wav rate=22050 root=12
-    zone 55-127 samples/03_fmpiano_1.wav rate=22050 root=96
-
-instrument 4 "Clavisynth" attack=0 decay=700 sustain=20 release=120
-    zone 0-60 samples/04_clavisynth_0.wav rate=22050 root=24
-    zone 61-127 samples/04_clavisynth_1.wav rate=22050 root=96
-
-instrument 5 "Pipe Organ" attack=30 decay=0 sustain=100 release=90
-    zone 0-60 samples/05_pipeorgan_0.wav rate=22050 root=24
-    zone 61-127 samples/05_pipeorgan_1.wav rate=22050 root=96
+; TRIMMED 2026-12-14. The console no longer carries a general instrument bank: games bring their own
+; samples on the cart. What stays is only what the console itself needs to make its own noises -
+; the boot chime, the menu, starting a cart, and the error sound.
+;
+; The full 48-instrument VCSL bank is kept at archive/bank-full-48-instruments.txt and every WAV it
+; names is still in samples/. Nothing was thrown away; it is simply no longer flashed.
+;
+; INSTRUMENT NUMBERS ARE NOT RENUMBERED, on purpose. 6, 19 and 20 are what they always were. A cart
+; that asks for instrument 19 gets a Marimba or it gets silence - what it must never get is whatever
+; happened to be shuffled into slot 19 by a tidy-up.
 
 instrument 6 "Concert Harp" attack=0 decay=1200 sustain=0 release=160
     zone 0-64 samples/06_concerthar_0.wav rate=22050 root=28
     zone 65-127 samples/06_concerthar_1.wav rate=22050 root=101
-
-instrument 7 "Folk Harp" attack=0 decay=1000 sustain=0 release=140
-    zone 0-64 samples/07_folkharp_0.wav rate=22050 root=36
-    zone 65-127 samples/07_folkharp_1.wav rate=22050 root=92
-
-instrument 8 "Strumstick" attack=0 decay=900 sustain=0 release=120
-    zone 0-65 samples/08_strumstick_0.wav rate=22050 root=50
-    zone 66-127 samples/08_strumstick_1.wav rate=22050 root=81
-
-instrument 9 "Dan Tranh" attack=0 decay=900 sustain=0 release=120
-    zone 0-65 samples/09_dantranh_0.wav rate=22050 root=47
-    zone 66-127 samples/09_dantranh_1.wav rate=22050 root=83
-
-instrument 10 "Psaltery" attack=0 decay=900 sustain=0 release=130
-    zone 0-74 samples/10_psaltery_0.wav rate=22050 root=70
-    zone 75-127 samples/10_psaltery_1.wav rate=22050 root=78
-
-instrument 11 "Kalimba" attack=0 decay=800 sustain=0 release=110
-    zone 0-65 samples/11_kalimba_0.wav rate=22050 root=59
-    zone 66-127 samples/11_kalimba_1.wav rate=22050 root=71
-
-instrument 12 "Tenor Sax" attack=40 decay=0 sustain=100 release=110
-    zone 0-66 samples/12_tenorsax_0.wav rate=22050 root=44
-    zone 67-127 samples/12_tenorsax_1.wav rate=22050 root=88
-
-instrument 13 "Saxello" attack=40 decay=0 sustain=100 release=110
-    zone 0-73 samples/13_saxello_0.wav rate=22050 root=58
-    zone 74-127 samples/13_saxello_1.wav rate=22050 root=88
-
-instrument 14 "Alto Recorder" attack=25 decay=0 sustain=100 release=90
-    zone 0-70 samples/14_altorecord_0.wav rate=22050 root=65
-    zone 71-127 samples/14_altorecord_1.wav rate=22050 root=76
-
-instrument 15 "Bass Recorder" attack=25 decay=0 sustain=100 release=90
-    zone 0-53 samples/15_bassrecord_0.wav rate=22050 root=41
-    zone 54-127 samples/15_bassrecord_1.wav rate=22050 root=65
-
-instrument 16 "Ocarina" attack=25 decay=0 sustain=100 release=90
-    zone 0-77 samples/16_ocarina_0.wav rate=22050 root=69
-    zone 78-127 samples/16_ocarina_1.wav rate=22050 root=85
-
-instrument 17 "Harmonica" attack=30 decay=0 sustain=100 release=100
-    zone 0-78 samples/17_harmonica_0.wav rate=22050 root=60
-    zone 79-127 samples/17_harmonica_1.wav rate=22050 root=96
-
-instrument 18 "Didgeridoo" attack=40 decay=0 sustain=100 release=140
-    zone C-1-G9 samples/18_didgeridoo_0.wav rate=16000 root=C4
 
 instrument 19 "Marimba" attack=0 decay=900 sustain=0 release=110
     zone 0-53 samples/19_marimba_0.wav rate=22050 root=41
@@ -87,89 +26,3 @@ instrument 19 "Marimba" attack=0 decay=900 sustain=0 release=110
 instrument 20 "Vibraphone" attack=0 decay=1500 sustain=0 release=200
     zone 0-64 samples/20_vibraphone_0.wav rate=22050 root=53
     zone 65-127 samples/20_vibraphone_1.wav rate=22050 root=76
-
-instrument 21 "Xylophone" attack=0 decay=500 sustain=0 release=80
-    zone 0-81 samples/21_xylophone_0.wav rate=22050 root=67
-    zone 82-127 samples/21_xylophone_1.wav rate=22050 root=96
-
-instrument 22 "Glockenspiel" attack=0 decay=1200 sustain=0 release=170
-    zone 0-69 samples/22_glockenspi_0.wav rate=22050 root=55
-    zone 70-127 samples/22_glockenspi_1.wav rate=22050 root=84
-
-instrument 23 "Balafon" attack=0 decay=800 sustain=0 release=110
-    zone 0-75 samples/23_balafon_0.wav rate=22050 root=61
-    zone 76-127 samples/23_balafon_1.wav rate=22050 root=89
-
-instrument 24 "Tubular Bells" attack=0 decay=1800 sustain=0 release=240
-    zone 0-50 samples/24_tubularbel_0.wav rate=22050 root=48
-    zone 51-127 samples/24_tubularbel_1.wav rate=22050 root=52
-
-instrument 25 "Hand Chimes" attack=0 decay=1300 sustain=0 release=190
-    zone 0-78 samples/25_handchimes_0.wav rate=22050 root=60
-    zone 79-127 samples/25_handchimes_1.wav rate=22050 root=96
-
-instrument 26 "Bass Drum" release=40 oneshot
-    zone C-1-G9 samples/26_bassdrum_0.wav rate=22050 root=C4
-
-instrument 27 "Snare Drum" release=40 oneshot
-    zone C-1-G9 samples/27_snaredrum_0.wav rate=22050 root=C4
-
-instrument 28 "Tom High" release=40 oneshot
-    zone C-1-G9 samples/28_tomhigh_0.wav rate=22050 root=C4
-
-instrument 29 "Tom Low" release=40 oneshot
-    zone C-1-G9 samples/29_tomlow_0.wav rate=22050 root=C4
-
-instrument 30 "Bongos" release=40 oneshot
-    zone C-1-G9 samples/30_bongos_0.wav rate=22050 root=C4
-
-instrument 31 "Conga" release=40 oneshot
-    zone C-1-G9 samples/31_conga_0.wav rate=22050 root=C4
-
-instrument 32 "Darbuka" release=40 oneshot
-    zone C-1-G9 samples/32_darbuka_0.wav rate=22050 root=C4
-
-instrument 33 "Timpani" attack=0 decay=1100 sustain=0 release=150
-    zone C-1-G9 samples/33_timpani_0.wav rate=22050 root=C4
-
-instrument 34 "Hi-Hat" release=30 oneshot
-    zone C-1-G9 samples/34_hihat_0.wav rate=22050 root=C4
-
-instrument 35 "Crash Cymbal" release=60 oneshot
-    zone C-1-G9 samples/35_crashcymba_0.wav rate=16000 root=C4
-
-instrument 36 "Claps" release=30 oneshot
-    zone C-1-G9 samples/36_claps_0.wav rate=22050 root=C4
-
-instrument 37 "Cowbell" release=40 oneshot
-    zone C-1-G9 samples/37_cowbell_0.wav rate=22050 root=C4
-
-instrument 38 "Woodblock" release=30 oneshot
-    zone C-1-G9 samples/38_woodblock_0.wav rate=22050 root=C4
-
-instrument 39 "Claves" release=30 oneshot
-    zone C-1-G9 samples/39_claves_0.wav rate=22050 root=C4
-
-instrument 40 "Tambourine" release=40 oneshot
-    zone C-1-G9 samples/40_tambourine_0.wav rate=22050 root=C4
-
-instrument 41 "Shaker" release=30 oneshot
-    zone C-1-G9 samples/41_shaker_0.wav rate=22050 root=C4
-
-instrument 42 "Triangle" release=60 oneshot
-    zone C-1-G9 samples/42_triangle_0.wav rate=16000 root=C4
-
-instrument 43 "Anvil" release=50 oneshot
-    zone C-1-G9 samples/43_anvil_0.wav rate=22050 root=C4
-
-instrument 44 "Gong" release=90 oneshot
-    zone C-1-G9 samples/44_gong_0.wav rate=16000 root=C4
-
-instrument 45 "Brake Drum" release=40 oneshot
-    zone C-1-G9 samples/45_brakedrum_0.wav rate=22050 root=C4
-
-instrument 46 "Slit Drum" attack=0 decay=600 sustain=0 release=80
-    zone C-1-G9 samples/46_slitdrum_0.wav rate=22050 root=C4
-
-instrument 47 "Vibraslap" release=60 oneshot
-    zone C-1-G9 samples/47_vibraslap_0.wav rate=16000 root=C4
