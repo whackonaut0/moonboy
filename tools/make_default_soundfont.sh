@@ -10,4 +10,5 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 cp "$ROOT/data/soundbank/archive/bank-full-48-instruments.txt" "$WORK/bank.txt"
 ln -s "$ROOT/data/soundbank/samples" "$WORK/samples"
-python3 "$ROOT/tools/make_soundbank.py" build "$WORK" --blob "$OUT"
+# The instrument list a game developer picks from is this soundfont's, not the console's three.
+python3 "$ROOT/tools/make_soundbank.py" build "$WORK" --blob "$OUT" --md "$ROOT/docs/INSTRUMENTS.md" "$@"
