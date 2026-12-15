@@ -1,0 +1,71 @@
+/* Styling for the Moonboy manual. Light background because it is meant to be printed and read,
+   with the console's own accent green for headings and rules. */
+@page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+
+body {
+  font-family: "DejaVu Sans", "Helvetica", sans-serif;
+  font-size: 10.2pt; line-height: 1.52; color: #1b1f24; margin: 0;
+}
+
+h1 {
+  font-size: 30pt; letter-spacing: -0.5px; margin: 0 0 2mm 0;
+  color: #0e1116; border-bottom: 3px solid #2f9e68; padding-bottom: 3mm;
+}
+h2 {
+  font-size: 17pt; margin: 11mm 0 3mm 0; color: #0e1116;
+  border-bottom: 1.5px solid #c8d2cc; padding-bottom: 1.6mm;
+  page-break-before: always; page-break-after: avoid;
+}
+h1 + h2, h2:first-of-type { page-break-before: avoid; }
+h3 { font-size: 12.8pt; margin: 7mm 0 2mm 0; color: #16503a; page-break-after: avoid; }
+h4 { font-size: 11pt; margin: 5mm 0 1.5mm 0; color: #16503a; }
+
+p { margin: 0 0 2.6mm 0; }
+strong { color: #0e1116; }
+a { color: #1d6b4a; text-decoration: none; }
+
+/* Tables: the manual leans on them heavily, so they have to be readable. */
+table {
+  border-collapse: collapse; width: 100%; margin: 3mm 0 4mm 0;
+  font-size: 9.3pt; page-break-inside: avoid;
+}
+th {
+  background: #eef3f0; text-align: left; padding: 1.8mm 2.4mm;
+  border-bottom: 1.5px solid #2f9e68; color: #0e1116; font-weight: 600;
+}
+td { padding: 1.6mm 2.4mm; border-bottom: 1px solid #e3e8e5; vertical-align: top; }
+tr:nth-child(even) td { background: #fafcfb; }
+
+/* Code */
+code {
+  font-family: "DejaVu Sans Mono", monospace; font-size: 9pt;
+  background: #f1f4f2; padding: 0.4mm 1mm; border-radius: 2px; color: #1a4a35;
+}
+pre {
+  background: #14181d; color: #d8e2dc; padding: 3.5mm 4mm; border-radius: 3px;
+  border-left: 3px solid #2f9e68; overflow-x: auto; page-break-inside: avoid;
+  font-size: 8.7pt; line-height: 1.42; margin: 3mm 0;
+}
+pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+
+/* Screenshots */
+img {
+  max-width: 100%; display: block; margin: 3mm auto 1.5mm auto;
+  border: 1px solid #c3ccc7; border-radius: 2px; page-break-inside: avoid;
+}
+/* A paragraph holding only an image is its caption line in markdown's output. */
+table img { margin: 1mm auto; border-width: 1px; }
+
+blockquote {
+  margin: 3.5mm 0; padding: 2.6mm 4mm; background: #f4f8f6;
+  border-left: 3px solid #2f9e68; color: #22303a; page-break-inside: avoid;
+}
+blockquote p:last-child { margin-bottom: 0; }
+
+ul, ol { margin: 0 0 3mm 0; padding-left: 6mm; }
+li { margin-bottom: 1.1mm; }
+
+hr { border: 0; border-top: 1px solid #d8e0db; margin: 6mm 0; }
+
+/* The contents list reads better without bullets. */
+h2#contents + ol { list-style-position: inside; padding-left: 2mm; }

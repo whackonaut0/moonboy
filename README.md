@@ -39,6 +39,10 @@ ctest --test-dir build-linux
 build-linux/emu/moonboy-emu sdk/carts/diag        # the diagnostics cart; slope and storm are the other two
 ```
 
+**New here?** `docs/MANUAL.md` (and `docs/MANUAL.pdf`) is the whole system explained with
+pictures — the console, the firmware, the SDK and every tab of the editor. If you are taking
+over the project rather than using it, start at `handoff/README.md`.
+
 To make a game rather than run one, open `sdk/examples/hello/hello.apollo` in Apollo. It is the
 smallest project the editor will open - about 25 lines - and `sdk/examples/hello/README.md` explains
 every one of them.
