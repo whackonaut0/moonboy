@@ -11,10 +11,11 @@
 set -e
 EMU="${1:?usage: check_firmware_carts.sh path/to/moonboy-emu}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/_winpath.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 stale=""
 for c in slope storm diag; do
-  "$EMU" --pack "$T/$c.mbc" "$ROOT/sdk/carts/$c" >/dev/null
+  "$EMU" --pack "$(winpath "$T/$c.mbc")" "$(winpath "$ROOT/sdk/carts/$c")" >/dev/null
   cmp -s "$T/$c.mbc" "$ROOT/firmware/main/carts/$c.mbc" || stale="$stale $c"
 done
 if [ -n "$stale" ]; then

@@ -13,6 +13,7 @@ set -e
 EMU="$1"
 [ -n "$EMU" ] || { echo "usage: check_diag_cart.sh path/to/moonboy-emu" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/_winpath.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 
 CART="$ROOT/sdk/carts/diag"
@@ -25,20 +26,20 @@ if ! cmp -s "$T/regen.mbsf" "$CART/bank.mbsf"; then
   exit 1
 fi
 
-"$EMU" --pack "$T/diag.mbc" "$CART" >/dev/null
+"$EMU" --pack "$(winpath "$T/diag.mbc")" "$(winpath "$CART")" >/dev/null
 
 # 1. Walk all six pages with X, then back round with Y, and insist the cart is still running.
 #    Six X presses wraps to page 1 again, which also proves the wrap does not go out of range.
 seq_in="6-7:X;12-13:X;18-19:X;24-25:X;30-31:X;36-37:X;42-43:Y;48-49:Y"
-out="$("$EMU" "$T/diag.mbc" --headless --frames 90 --input "$seq_in" 2>&1)"
+out="$("$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 90 --input "$seq_in" 2>&1 || true)"
 echo "$out" | grep -q "state=running" || { echo "FAIL: diag did not survive a walk through its pages:" >&2; echo "$out" >&2; exit 1; }
 
 # 2. Twelve voices. Page 5 is four X presses away; A is the twelve-note chord.
-"$EMU" "$T/diag.mbc" --headless --frames 120 \
-    --input "6-7:X;12-13:X;18-19:X;24-25:X;40-41:A" --wav "$T/chord.wav" >/dev/null 2>&1
+"$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 120 \
+    --input "6-7:X;12-13:X;18-19:X;24-25:X;40-41:A" --wav "$(winpath "$T/chord.wav")" >/dev/null 2>&1
 # And with no key pressed at all it must be silent, or "a noise came out" proves nothing.
-"$EMU" "$T/diag.mbc" --headless --frames 120 \
-    --input "6-7:X;12-13:X;18-19:X;24-25:X" --wav "$T/quiet.wav" >/dev/null 2>&1
+"$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 120 \
+    --input "6-7:X;12-13:X;18-19:X;24-25:X" --wav "$(winpath "$T/quiet.wav")" >/dev/null 2>&1
 
 python3 -I - "$T/chord.wav" "$T/quiet.wav" <<'PY'
 import math, struct, sys, wave

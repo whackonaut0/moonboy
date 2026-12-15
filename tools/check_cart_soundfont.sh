@@ -10,6 +10,8 @@
 set -e
 EMU="$1"; FONT="$2"
 [ -n "$EMU" ] && [ -n "$FONT" ] || { echo "usage: check_cart_soundfont.sh path/to/moonboy-emu path/to/default.mbsf" >&2; exit 2; }
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/_winpath.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 
 # Instrument 15 is a Bass Recorder in the default soundfont, and nothing at all in the console.
@@ -20,8 +22,8 @@ for which in with without; do
 done
 cp "$FONT" "$T/with/bank.mbsf"
 
-"$EMU" --pack "$T/with.mbc" "$T/with" >/dev/null
-"$EMU" "$T/with.mbc" --headless --frames 60 --wav "$T/with.wav" >/dev/null 2>&1
+"$EMU" --pack "$(winpath "$T/with.mbc")" "$(winpath "$T/with")" >/dev/null
+"$EMU" "$(winpath "$T/with.mbc")" --headless --frames 60 --wav "$(winpath "$T/with.wav")" >/dev/null 2>&1
 peak=$(python3 -c "
 import wave, struct
 w = wave.open('$T/with.wav'); d = w.readframes(w.getnframes())
@@ -30,8 +32,8 @@ print(max(abs(x) for x in v))")
 [ "$peak" -gt 500 ] || { echo "FAIL: a cart carrying its own soundfont played nothing (peak $peak)" >&2; exit 1; }
 echo "ok   a cart played instrument 15, which the console does not have (peak $peak)"
 
-"$EMU" --pack "$T/without.mbc" "$T/without" >/dev/null
-if "$EMU" "$T/without.mbc" --headless --frames 10 >"$T/out.txt" 2>&1; then
+"$EMU" --pack "$(winpath "$T/without.mbc")" "$(winpath "$T/without")" >/dev/null
+if "$EMU" "$(winpath "$T/without.mbc")" --headless --frames 10 >"$T/out.txt" 2>&1; then
   echo "FAIL: the same cart without its soundfont ran anyway" >&2; exit 1
 fi
 grep -q "inote" "$T/out.txt" || { echo "FAIL: it was refused, but not with a message naming the call" >&2; sed 's/^/  /' "$T/out.txt" >&2; exit 1; }

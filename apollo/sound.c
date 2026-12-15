@@ -53,6 +53,14 @@ const unsigned char *soundfont_bytes(size_t *len) { if (len) *len = s_font_len; 
  * the editor starts you with should be a file you can replace. */
 static void soundfont_load(void)
 {
+    /* Idempotent: loading a soundfont when one is already loaded releases the old one first.
+       sound_init() is called more than once in the same process - the --check-art-saved run does it
+       twice - and without this each call leaked a handle and the whole 1.1 MB of soundfont bytes.
+       LeakSanitizer in CI had been reporting 2.3 MB in apollo_art_saved since before 0.20.0. */
+    if (s_font) { mb_bankblob_free(s_font); s_font = NULL; }
+    free(s_font_bytes); s_font_bytes = NULL; s_font_len = 0;
+    s_font_why[0] = 0; s_font_path[0] = 0;
+
     char *base = SDL_GetBasePath();
     const char *tries[4]; int nt = 0;
     char a[700], b[700];
