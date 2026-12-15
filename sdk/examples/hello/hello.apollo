@@ -1,0 +1,30 @@
+# Moonboy project. Written by Apollo. Safe to read and to keep in version control.
+# Opening this in a different Apollo is fine: unknown lines are skipped, missing ones default.
+#
+# This is the SMALLEST project Apollo will open and export. Everything Apollo can do that is not
+# here is simply left out, and takes its default. Apollo will fill the rest in the moment you save,
+# so this file is small only until you touch it - that is normal and not a mistake.
+format = 1
+
+[gameplay 0]
+title = Hello
+player_spr = 4096
+player_size = 1
+start_x = 4
+start_y = 4
+
+# Walk speed in tiles per frame. Leave it out and the player simply does not move - a field that is
+# not set reads as zero everywhere in Moonboy, it is never an error.
+walk = 0.9
+run = 1.6
+
+# One sound. "shape" picks the kind of noise, "steps" is the tune as note:length pairs.
+[sound 0]
+name = Blip
+shape = 1
+inst = 4
+note = 60
+len = 8
+level = 12
+speed = 8
+steps = C5:6 G5:8

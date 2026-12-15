@@ -491,7 +491,7 @@ local function update_player()
   end
   player.running = btn(B) and not player.crouching
                    and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
-  local sp = player.running and g.run or g.walk
+  local sp = (player.running and g.run or g.walk) or 0   -- see line above: a missing speed is 0, not nil
   if player.crouching then sp = sp * 0.5 end
   if U.riding then
     local m = mount_rec(U.riding)

@@ -39,6 +39,13 @@ ctest --test-dir build-linux
 build-linux/emu/moonboy-emu sdk/carts/diag        # the diagnostics cart; slope and storm are the other two
 ```
 
+To make a game rather than run one, open `sdk/examples/hello/hello.apollo` in Apollo. It is the
+smallest project the editor will open - about 25 lines - and `sdk/examples/hello/README.md` explains
+every one of them.
+
+```
+```
+
 **Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package, **but it has never been started** (see the status page). Keep both files in the same folder. The CI workflow can also build it with MSYS2.
 
 **Android:** run `tools/android_prepare.sh <path to a built moonboy-emu>`, then `cd android && ./gradlew assembleDebug` (needs the Android SDK and NDK). **Never built so far.**

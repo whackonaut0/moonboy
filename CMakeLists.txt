@@ -113,6 +113,10 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME bringup_onepage COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
   # A doc that points at a missing file is worse than one that says nothing.
   add_test(NAME doc_paths COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_doc_paths.sh)
+  # The beginner's example must export AND run - exporting alone hid a frame-one crash.
+  if(TARGET apollo2)
+    add_test(NAME example_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_example_cart.sh $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
+  endif()
 endif()
 endif()
 
