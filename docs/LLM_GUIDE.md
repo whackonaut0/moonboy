@@ -14,7 +14,7 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 2. Use **only** the functions documented below. Do not invent functions. If something you need is not listed, say so and write it in plain Lua.
 3. The game defines the global functions `_init()` (optional), `_update()` (logic and input) and `_draw()` (drawing). Do not draw inside `_update` and do not change game state inside `_draw`.
 4. The screen is **320 x 240** pixels (a cart may ask for 160 x 120 instead, in `meta.txt`). There is **no** SELECT button. Buttons: `LEFT RIGHT UP DOWN A B X Y START`. `START` held for 3 seconds is reserved by the console: it closes the game and returns to the home screen. A long press on START is therefore not yours to use.
-5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **45 fixed palettes** (numbered 0..44), and each palette has exactly **five colours**, called **shades** 1 (darkest) to 4 (lightest). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
+5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **50 fixed palettes** (numbered 0..49), and each palette has exactly **five colours**, called **shades** 1 (darkest) to 5 (lightest). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
    * `palette(p)` chooses which of the 50 palettes the next drawing calls use. `palette()` returns the current one.
    * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..4 is an error. `cls()` clears to shade 1.
    * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
@@ -28,12 +28,12 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 7. **3D is optional and off by default.** The player can switch on red/cyan 3D in the console's Settings. A game that wants it calls `depth(d)` (a whole number -8..8, positive = toward the player, negative = behind the screen) before drawing something, and must call it again every frame (it resets before each `_update` and `_draw`). `stereo()` tells you whether 3D is on. Games must stay fully playable and readable flat; do not rely on 3D, and do not put essential information at a depth other than 0.
 8. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.
 9. **Not available:** `io`, `os`, `require`, `load`, `dofile`, `debug`, `utf8`, `math.random`, `math.randomseed`. For random numbers use `rnd(n)` (fraction, 0 up to n) and `irnd(n)` (whole number 0..n-1).
-10. Memory is small: stay under about 100 KB of Lua data (`mem()` shows KB used; the hard limit is 192 KB). Avoid creating new tables or strings every frame in `_update` and `_draw` where you can; reuse them.
+10. The Lua heap is **2 MB** (`mem()` shows KB in use). That is a lot of room for a game of this kind, so write clearly rather than sparingly - but still avoid creating new tables or strings every frame in `_update` and `_draw`, because the cost there is the collector's time, not the space.
 11. Each of `_update` and `_draw` must finish quickly (at 60 fps there are about 16 ms per frame). The console stops a callback that runs more than 5,000,000 Lua instructions.
 12. Save data is one string of at most 4096 bytes: `savedata(str)` and `loaddata()`. Convert numbers with `tostring` / `tonumber`.
 13. Prefer the built-in drawing functions to per-pixel loops. Draw order is the order of the calls. Text uses the Moonboy Round font in mixed case: capitals are 7 pixels tall, a text line is 10 pixels high (put lines at least 10 pixels apart; `
 ` moves down 10), and every letter has its own width of 1 to 5 pixels, so never place text by counting characters: use `textw(str)` to centre or right-align it. About 27 capitals or 29 lower-case letters fit across the screen, and 12 lines fit down it.
-14. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..44, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
+14. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..49, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
 15. Keep code simple and commented. The user may be a beginner.
 16. **Every sound is an instrument of the console's built-in bank** (recorded piano, strings, bass, drums and so on). Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. Games can not add their own samples; only the instrument numbers listed in "The instrument bank" at the end of this file exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
 
@@ -261,13 +261,13 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 
 **Runaway guard.** Each callback (`main.lua`, `_init`, `_update`, `_draw`) may run at most 5,000,000 Lua VM instructions; after that the cart stops with "script ran too long". This is a guard against infinite loops, not a speed measure. How much a real device can do per frame has to be measured on the hardware.
 
-**Memory.** The Lua heap is limited to 192 KB (PROPOSED). `mem()` returns the amount in use, in KB.
+**Memory.** The Lua heap is **2 MB**, in PSRAM. `mem()` returns the amount in use, in KB; `hwinfo().lua_limit` returns the limit in bytes. The cart itself may be up to 5 MB. These two are one decision and move together - see `docs/DECISIONS_LEDGER.md`.
 
 ## 2. Screen, colours, numbers
 
 * The screen is **320 x 240** pixels, the panel's own resolution. (It was 160 x 120, doubled up to the panel, while the console lived on a board with 512 KB of memory.) (0,0) is the top-left pixel.
-* The constants `SCREEN_W` (160) and `SCREEN_H` (120) are available to every cart.
-* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
+* The constants `SCREEN_W` and `SCREEN_H` are available to every cart and hold the screen **this cart asked for**: 320 and 240 unless its `meta.txt` says `screen: 160x120`. Use them rather than writing 320 and 240 into the code, so a cart that changes its mind does not have to be rewritten.
+* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 5 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
 * A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..4 is a Lua error (it is not silently clamped).
 * Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
 * Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
@@ -404,7 +404,7 @@ There is no SELECT button.
 | `btn(b)` | true while button `b` is held. |
 | `btnp(b)` | true only in the frame in which button `b` was pressed (no key repeat). |
 | `btn()` / `btnp()` | The same for all buttons as a number: bit `b` is set if button `b` is down / was just pressed. |
-| `touch()` | While a finger is on the screen: `x, y` in game pixels (0..159, 0..119). Otherwise `nil`. One finger only. Use it like `local x, y = touch(); if x then ... end`. |
+| `touch()` | While a finger is on the screen: `x, y` in this cart's own game pixels - `0..SCREEN_W-1`, `0..SCREEN_H-1`, so 0..319 and 0..239 unless the cart asked for the small screen. Otherwise `nil`. One finger only. Use it like `local x, y = touch(); if x then ... end`. |
 | `touchp()` | `x, y` only in the frame in which the touch began, otherwise `nil` (use this for taps and on-screen buttons). |
 | `touchr()` | `x, y` (last position) only in the frame in which the finger was lifted, otherwise `nil`. |
 
@@ -509,8 +509,50 @@ Numbers and tables must be turned into a string first (for example `tostring(sco
 | Call | What it does |
 |---|---|
 | `mem()` | Lua memory in use, in KB (a fraction). |
+| `hwinfo()` | A table of read-only facts about the machine the cart is running on. See below. |
 | `print(...)` | Writes to the developer log (the terminal for the emulator, the USB serial console on the device). Arguments are separated by a tab; one message is at most 255 characters. It does not draw anything on the screen. |
 | `include(name)` | Run another `.lua` file of the cart once and return what it returns (later calls return the same value). `name` is a plain file name of at most 31 characters, with or without `.lua`; no folders. |
+
+### The diagnostic API: `hwinfo()`
+
+`hwinfo()` returns a **fresh table** describing the machine. It is for diagnostic and "about" screens.
+
+**Facts, not permissions.** Nothing in this table lets a cart do anything it could not do before: there is no setting here, no handle, and no switch. The console never reads the table back, so **a cart cannot write anything through it** - assigning to a field changes a table that is thrown away, and the next call returns the real values again. It is a report.
+
+Always present, because the console knows them wherever it is running:
+
+| Key | Meaning |
+|---|---|
+| `cart_bytes` | the size of this cart in bytes |
+| `lua_used`, `lua_limit` | Lua heap in use and allowed, in bytes |
+| `screen_w`, `screen_h`, `fps` | the screen this cart asked for, and its frame rate |
+| `stereo` | the player's 3D setting (true/false) |
+| `hardware` | **true only on a real Moonboy board** |
+
+Present **only when `hardware` is true**, filled in by the firmware:
+
+| Key | Meaning |
+|---|---|
+| `sram_free` | free internal SRAM right now, in bytes |
+| `sram_flat`, `sram_3d` | internal SRAM a game is left with, measured at boot; `sram_3d` can be negative |
+| `psram_total`, `psram_free` | 0 total means no PSRAM was found |
+| `touch` | the touch controller that answered: `"CST328"`, `"CST3530"`, or `""` |
+| `board` | the chip, e.g. `"esp32s3"` |
+
+**Always check `hardware` before reading the second group.** On a desktop those keys are absent, so reading one gives `nil` rather than a zero that looks like a measurement.
+
+```lua
+local h = hwinfo()
+if h.hardware and h.psram_total == 0 then
+  text("NO PSRAM", 10, 10, 5)      -- a real finding
+else
+  text("CART " .. h.cart_bytes .. "B", 10, 10, 5)   -- true everywhere
+end
+```
+
+`sram_flat` and `sram_3d` are taken once at boot, before any cart ran, and are deliberately not recomputed: by the time a cart asks, its own tile sheet and framebuffer are already subtracted, and recomputing would subtract them twice and report a smaller machine than this is. They are the same two numbers the firmware prints to the serial log at boot.
+
+`sdk/carts/diag` is the worked example - it is the cart used on hardware day.
 
 ## 11. Standard Lua that is available
 
@@ -529,7 +571,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `sheet.png` | Optional. PNG, at most 512 x 512. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
 | `map.csv` | Optional. Up to 256 rows of up to 256 cells separated by commas or spaces. A cell is a tile number 0..4095, or `tile:palette` (palette 0..49), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
 | `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
-| `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..44, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
+| `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..49, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |

@@ -30,6 +30,8 @@ Last reviewed: 2026-12-14. Nothing in here has run on a real board.
 | Memory split | framebuffer and tile sheet internal, map and cart in PSRAM | `main.c` | `mb_set_allocators` — written during the board migration and never actually installed until now |
 | Launcher resolution | 320 × 240, composition scaled | `system/meta.txt` | Same layout as approved at 160 × 120, which stays byte-identical |
 | Binary format readers | must have a canonical-bytes test | LLM_GUIDE §13 | Structure passing is not the same as reading it right |
+| Diagnostic API `hwinfo()` | read-only facts: SRAM, PSRAM, touch chip, cart size, Lua heap, screen | LLM_GUIDE §10, `core/mb_lua.c` | Approved 2026-12-14, narrowly: facts, not permissions. A fresh table each call, nothing read back, so a cart cannot write through it. Desktop hosts report `hardware = false` rather than zeros. **No other new cart API without asking first** |
+| Touch is scaled to the cart's screen | `mbfw_touch_to_game` takes `screen_w/h` | `mb_fw_pure.c` | The firmware mapped the panel to 320 × 240 whatever the cart asked for, so a 160 × 120 cart's touch died outside the top-left quarter — on the board only, since the emulator always scaled correctly. Found 2026-12-14 |
 
 ---
 

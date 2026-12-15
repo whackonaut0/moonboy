@@ -503,6 +503,57 @@ static int f_srand(lua_State *L)
     return 0;
 }
 static int f_mem(lua_State *L) { lua_pushnumber(L, (lua_Number)getmb(L)->mem_used / 1024); return 1; }
+
+/* hwinfo() -> a table of read-only facts about the machine this cart is running on.
+ *
+ * Always there, because the console itself knows them:
+ *     cart_bytes  the size of this cart, in bytes
+ *     lua_used    Lua heap in use, bytes          lua_limit  the heap this cart is allowed
+ *     screen_w    screen_h    fps                 stereo     the player's 3D setting
+ *     hardware    true only on a real board
+ *
+ * Only when hardware is true, from the firmware:
+ *     sram_free   free internal SRAM, bytes
+ *     sram_flat   internal SRAM a game is left with, flat     sram_3d  the same in 3D (may be negative)
+ *     psram_total psram_free                                  touch    "CST328" / "CST3530" / ""
+ *     board       the chip, e.g. "esp32s3"
+ *
+ * A cart must check `hardware` before reading the second group; on a desktop those keys are absent
+ * and reading one gives nil, not a wrong number. This is a report and not a handle: the table is
+ * built fresh every call and the console never reads it back, so writing to it changes nothing. */
+static int f_hwinfo(lua_State *L)
+{
+    mb_t *mb = getmb(L);
+    lua_createtable(L, 0, 16);
+#define HW_INT(k, v) do { lua_pushinteger(L, (lua_Integer)(v)); lua_setfield(L, -2, (k)); } while (0)
+    HW_INT("cart_bytes", mb->cart_len);
+    HW_INT("lua_used",   mb->mem_used);
+    HW_INT("lua_limit",  mb->mem_limit);
+    HW_INT("screen_w",   mb->sw);
+    HW_INT("screen_h",   mb->sh);
+    HW_INT("fps",        mb_fps(mb));
+    lua_pushboolean(L, mb->stereo); lua_setfield(L, -2, "stereo");
+
+    mb_hwinfo_t hw;
+    memset(&hw, 0, sizeof hw);
+    int have = mb->host.hwinfo ? mb->host.hwinfo(mb->host.user, &hw) : 0;
+    lua_pushboolean(L, have != 0); lua_setfield(L, -2, "hardware");
+    if (have) {
+        /* Terminate defensively: a host that filled these with strncpy may have left them unterminated,
+           and this string goes straight into Lua. */
+        hw.touch[sizeof hw.touch - 1] = 0;
+        hw.board[sizeof hw.board - 1] = 0;
+        HW_INT("sram_free",   hw.sram_free);
+        HW_INT("sram_flat",   hw.sram_flat);
+        HW_INT("sram_3d",     hw.sram_3d);
+        HW_INT("psram_total", hw.psram_total);
+        HW_INT("psram_free",  hw.psram_free);
+        lua_pushstring(L, hw.touch); lua_setfield(L, -2, "touch");
+        lua_pushstring(L, hw.board); lua_setfield(L, -2, "board");
+    }
+#undef HW_INT
+    return 1;
+}
 static int f_print(lua_State *L)
 {
     mb_t *mb = getmb(L);
@@ -667,7 +718,7 @@ static const luaL_Reg api[] = {
     {"btn", f_btn}, {"btnp", f_btnp}, {"touch", f_touch}, {"touchp", f_touchp}, {"touchr", f_touchr}, {"silence", f_silence}, {"inote", f_inote}, {"instrument_name", f_instrument_name}, {"instrument_keys", f_instrument_keys}, {"sfx", f_sfx}, {"music", f_music}, {"music_playing", f_music_playing}, {"sfx_playing", f_sfx_playing},
     {"led", f_led}, {"ledall", f_ledall}, {"savedata", f_savedata}, {"loaddata", f_loaddata},
     {"time", f_time}, {"frames", f_frames}, {"setfps", f_setfps}, {"rnd", f_rnd}, {"irnd", f_irnd}, {"srand", f_srand},
-    {"mem", f_mem}, {"print", f_print}, {"include", f_include},
+    {"mem", f_mem}, {"hwinfo", f_hwinfo}, {"print", f_print}, {"include", f_include},
     {NULL, NULL}
 };
 

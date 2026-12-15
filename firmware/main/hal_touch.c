@@ -61,7 +61,18 @@ esp_err_t hal_touch_init(void)
 
 bool hal_touch_present(void) { return s_tp != TP_NONE; }
 
-bool hal_touch_read(int *gx, int *gy)
+/* Which controller answered, for the boot log and for hwinfo() in a diagnostic cart. "" = neither,
+   which is the same thing hal_touch_present() reports as false. */
+const char *hal_touch_kind(void)
+{
+    switch (s_tp) {
+    case TP_CST328:  return "CST328";
+    case TP_CST3530: return "CST3530";
+    default:         return "";
+    }
+}
+
+bool hal_touch_read(int screen_w, int screen_h, int *gx, int *gy)
 {
     uint8_t buf[9] = {0};
     int rx, ry, n = 0;
@@ -83,7 +94,8 @@ bool hal_touch_read(int *gx, int *gy)
     }
 
     if (n == 0) return false;
-    mbfw_touch_to_game(rx, ry, CONFIG_MB_TOUCH_MIRROR_X, CONFIG_MB_TOUCH_MIRROR_Y, &s_last_x, &s_last_y);
+    mbfw_touch_to_game(rx, ry, CONFIG_MB_TOUCH_MIRROR_X, CONFIG_MB_TOUCH_MIRROR_Y,
+                       screen_w, screen_h, &s_last_x, &s_last_y);
     *gx = s_last_x; *gy = s_last_y;
     return true;
 }

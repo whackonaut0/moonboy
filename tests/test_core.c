@@ -1369,9 +1369,106 @@ static void test_determinism(void)
     mb_free(a); mb_free(b);
 }
 
+/* ---- hwinfo(): read-only facts about the machine ---- */
+/* A host that knows the hardware. The numbers are deliberately odd so that a field read out of the
+   wrong slot shows up as the wrong number rather than as a plausible one. */
+static int g_hw_calls;
+static int hw_stub(void *u, mb_hwinfo_t *out)
+{
+    (void)u;
+    g_hw_calls++;
+    out->sram_free   = 123456;
+    out->sram_flat   = 77777;
+    out->sram_3d     = -4242;              /* negative on purpose: 3D not fitting is the case ruling 2d is for */
+    out->psram_total = 8388608;
+    out->psram_free  = 5242880;
+    snprintf(out->touch, sizeof out->touch, "CST3530");
+    snprintf(out->board, sizeof out->board, "esp32s3");
+    return 1;
+}
+static int hw_stub_unknown(void *u, mb_hwinfo_t *out) { (void)u; (void)out; return 0; }
+
+static mb_t *run_cart_hw(const char *src, int (*cb)(void *, mb_hwinfo_t *), int frames)
+{
+    mb_host_t h = {0};
+    h.log = h_log; h.led_write = h_led; h.save_read = h_sr; h.save_write = h_sw; h.millis = h_ms;
+    h.hwinfo = cb;
+    g_log[0] = 0; g_save_len = -1; memset(g_led, 0, sizeof g_led);
+    mb_t *mb = mb_new(&h); char err[128];
+    const uint8_t *img = mk_cart(limits(src), (const char *)NULL);
+    if (mb_load_cart(mb, img, g_imglen, err, sizeof err) != 0) { printf("load failed: %s\n", err); exit(2); }
+    for (int i = 0; i < frames; i++) mb_tick(mb, 0);
+    return mb;
+}
+
+static const char *HW_SRC =
+    "function _update()\n"
+    "  local h = hwinfo()\n"
+    "  print('hardware=' .. tostring(h.hardware))\n"
+    "  print('sw=' .. h.screen_w .. ' sh=' .. h.screen_h .. ' fps=' .. h.fps)\n"
+    "  print('cart=' .. h.cart_bytes .. ' limit=' .. h.lua_limit)\n"
+    "  print('stereo=' .. tostring(h.stereo))\n"
+    "  print('free=' .. tostring(h.sram_free) .. ' flat=' .. tostring(h.sram_flat) .. ' d3=' .. tostring(h.sram_3d))\n"
+    "  print('pt=' .. tostring(h.psram_total) .. ' pf=' .. tostring(h.psram_free))\n"
+    "  print('touch=' .. tostring(h.touch) .. ' board=' .. tostring(h.board))\n"
+    /* Writing to the table must change nothing: the next call builds a fresh one. */
+    "  h.sram_free = 999 ; h.board = 'HACKED'\n"
+    "  local g = hwinfo()\n"
+    "  print('again=' .. tostring(g.sram_free) .. ' ' .. tostring(g.board))\n"
+    "end\n";
+
+static void test_hwinfo(void)
+{
+    printf("hwinfo (read-only hardware facts)\n");
+    char want[128];
+
+    /* 1. A real board: every value must arrive exactly as the host gave it. */
+    g_hw_calls = 0;
+    mb_t *mb = run_cart_hw(HW_SRC, hw_stub, 1);
+    CHECK_STR_HAS(g_log, "hardware=true");
+    CHECK_STR_HAS(g_log, "free=123456 flat=77777 d3=-4242");
+    CHECK_STR_HAS(g_log, "pt=8388608 pf=5242880");
+    CHECK_STR_HAS(g_log, "touch=CST3530 board=esp32s3");
+    /* The cart's own facts, checked against what the console says rather than against a written-down
+       number, so this case does not need editing the day a default moves. */
+    snprintf(want, sizeof want, "sw=%d sh=%d fps=%d", mb_screen_w(mb), mb_screen_h(mb), mb_fps(mb));
+    CHECK_STR_HAS(g_log, want);
+    snprintf(want, sizeof want, "cart=%zu limit=%zu", g_imglen, mb_mem_limit(mb));
+    CHECK_STR_HAS(g_log, want);
+    CHECK_STR_HAS(g_log, "stereo=false");
+    /* A cart cannot write through it: the second call is a fresh table, not the one it just edited. */
+    CHECK_STR_HAS(g_log, "again=123456 esp32s3");
+    CHECK(g_hw_calls == 2);                        /* asked once per hwinfo() call, never cached */
+    mb_free(mb);
+
+    /* 2. A host that has the callback but knows nothing this boot reports hardware=false, and the
+          hardware keys are absent rather than zero - zero would read as a real measurement. */
+    mb = run_cart_hw(HW_SRC, hw_stub_unknown, 1);
+    CHECK_STR_HAS(g_log, "hardware=false");
+    CHECK_STR_HAS(g_log, "free=nil flat=nil d3=nil");
+    CHECK_STR_HAS(g_log, "touch=nil board=nil");
+    mb_free(mb);
+
+    /* 3. A desktop host, which has no callback at all: the same, and the cart's own facts still work. */
+    mb = run_cart_hw(HW_SRC, NULL, 1);
+    CHECK_STR_HAS(g_log, "hardware=false");
+    CHECK_STR_HAS(g_log, "pt=nil pf=nil");
+    snprintf(want, sizeof want, "cart=%zu", g_imglen);
+    CHECK_STR_HAS(g_log, want);
+    mb_free(mb);
+
+    /* 4. A 160 x 120 cart reports its own screen, not the console's maximum. */
+    mb = new_mb(); { char err[128];
+        const uint8_t *img = mk_cart(limits(HW_SRC), "meta.txt", "title: t\nid: hw-small\nscreen: 160x120\n", (const char *)NULL);
+        if (mb_load_cart(mb, img, g_imglen, err, sizeof err) != 0) { printf("load failed: %s\n", err); exit(2); } }
+    mb_tick(mb, 0);
+    CHECK_STR_HAS(g_log, "sw=160 sh=120");
+    mb_free(mb);
+}
+
 int main(void)
 {
-    test_gfx(); test_text(); test_palette_api(); test_cart_art_rules(); test_stereo(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism();
+    test_gfx(); test_text(); test_palette_api(); test_cart_art_rules(); test_stereo(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism(); test_hwinfo();
     free(g_img);
     printf("\n%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

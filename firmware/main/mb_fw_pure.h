@@ -62,10 +62,14 @@ int mbfw_cst3530_parse(const uint8_t *buf, int *x, int *y);
  * on the ESP32-S3 board). Returns the number of fingers, 0 if the report is not a real touch. */
 int mbfw_cst328_parse(const uint8_t *buf, int *x, int *y);
 
-/* Map a native portrait touch point to game pixels (160 x 120). The landscape picture is the portrait panel turned
- * by 90 degrees (landscape x = native y, landscape y = native x); mirror_x / mirror_y then flip the 320 x 240 landscape
- * axes so the touch can be made to agree with the display rotation. Results are clamped to the screen. */
-void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int *gx, int *gy);
+/* Map a native portrait touch point to the game pixels of a cart whose screen is screen_w x screen_h.
+ * The landscape picture is the portrait panel turned by 90 degrees (landscape x = native y, landscape y = native x);
+ * mirror_x / mirror_y then flip the 320 x 240 landscape axes so the touch can be made to agree with the display
+ * rotation. The result is finally scaled onto the cart's own screen, so pass mb_screen_w/mb_screen_h of the running
+ * cart and not the panel size: a cart that asked for 160 x 120 needs half, or its touch dies outside the top-left
+ * quarter. Raw input is clamped to the panel. 0 or less for either size is read as the full panel. */
+void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int screen_w, int screen_h,
+                        int *gx, int *gy);
 
 #ifdef __cplusplus
 }

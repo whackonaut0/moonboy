@@ -144,7 +144,8 @@ int mbfw_cst3530_parse(const uint8_t *buf, int *x, int *y)
     return cnt;
 }
 
-void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int *gx, int *gy)
+void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int screen_w, int screen_h,
+                        int *gx, int *gy)
 {
     if (raw_x < 0) raw_x = 0;
     if (raw_x > MBFW_PANEL_H - 1) raw_x = MBFW_PANEL_H - 1;       /* native width 240 = landscape height */
@@ -153,7 +154,15 @@ void mbfw_touch_to_game(int raw_x, int raw_y, int mirror_x, int mirror_y, int *g
     int lx = raw_y, ly = raw_x;
     if (mirror_x) lx = MBFW_PANEL_W - 1 - lx;
     if (mirror_y) ly = MBFW_PANEL_H - 1 - ly;
-    /* The panel is 320 x 240 and so is the game screen, so this is one to one. It used to halve
-       both, because the C6 board could only afford a 160 x 120 framebuffer. */
-    *gx = lx; *gy = ly;
+    /* Scale the panel onto the screen the running cart actually asked for. A 320 x 240 cart is one
+     * to one; a cart that asked for 160 x 120 gets half, and must, or every touch outside the
+     * top-left quarter is clamped onto the screen edge by mb_set_touch and the whole right and
+     * bottom of such a cart stops responding. The emulator has always scaled by the cart's screen,
+     * so without this a 160 x 120 cart works on a laptop and is broken on the board - which is the
+     * worst way round for a bug to be. The screen size is a parameter rather than a constant so
+     * that it cannot be left out again. */
+    if (screen_w <= 0) screen_w = MBFW_PANEL_W;
+    if (screen_h <= 0) screen_h = MBFW_PANEL_H;
+    *gx = lx * screen_w / MBFW_PANEL_W;
+    *gy = ly * screen_h / MBFW_PANEL_H;
 }

@@ -65,6 +65,11 @@ static int backlight_percent(void) { return CONFIG_MB_BACKLIGHT_PERCENT * (30 + 
 static void leds_apply(void) { hal_leds_set_enabled(g_set_leds && g_batt_leds_ok); }
 
 /* ---------------------------------------------------------------------------------------------- hardware report */
+/* Facts for hwinfo(): the two SRAM budget figures are filled in once by hardware_report() below and
+   the rest is read fresh in fw_hwinfo(). */
+static mb_hwinfo_t g_hw_boot;
+static bool        g_hw_boot_ok;
+
 static void hardware_report(void)
 {
     ESP_LOGI(TAG, "---- hardware report ----");
@@ -125,8 +130,30 @@ static void hardware_report(void)
         if (d3 < 16 * 1024)
             ESP_LOGW(TAG, "3D leaves %ld bytes of internal SRAM: this is the case ruling 2d is for - "
                           "the tile sheet should move to PSRAM", d3);
+        /* Keep the same two numbers for hwinfo() so a diagnostic cart shows exactly what the line
+           above printed. Recomputing them later would subtract the running cart's own sheet and
+           framebuffer a second time and quietly report a smaller machine than this is. */
+        g_hw_boot.sram_flat = (int32_t)flat;
+        g_hw_boot.sram_3d   = (int32_t)d3;
+        g_hw_boot_ok        = true;
     }
     ESP_LOGI(TAG, "-------------------------");
+}
+
+/* ------------------------------------------------------------------------------- hardware facts for a cart */
+/* hwinfo() in a cart reports what the board is and what it has left. The two SRAM budget figures are
+ * taken once, at boot, by hardware_report() above - see the comment there for why they are not
+ * recomputed. Everything else is read fresh, because free memory moves. */
+static int fw_hwinfo(void *user, mb_hwinfo_t *out)
+{
+    (void)user;
+    *out = g_hw_boot;                                     /* carries sram_flat / sram_3d from boot */
+    out->sram_free   = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    out->psram_total = (uint32_t)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    out->psram_free  = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    snprintf(out->touch, sizeof out->touch, "%s", hal_touch_kind());
+    snprintf(out->board, sizeof out->board, "%s", CONFIG_IDF_TARGET);
+    return g_hw_boot_ok ? 1 : 0;      /* 0 before hardware_report() has run: say nothing rather than zeros */
 }
 
 /* ---------------------------------------------------------------------------------------------- battery task */
@@ -195,6 +222,7 @@ static int start_blob(const uint8_t *blob, size_t len, bool is_system, char *err
     host.millis = h_millis; host.log = h_log; host.led_write = h_led;
     host.save_read = hal_save_read; host.save_write = hal_save_write;
     host.audio_lock = h_lock; host.audio_unlock = h_unlock;
+    host.hwinfo = fw_hwinfo;
     mb_t *mb = mb_new(&host);
     if (!mb) { snprintf(err, errsz, "out of memory creating the console"); return 1; }
     if (is_system) mb_set_system(mb, &g_syshost);
@@ -321,7 +349,8 @@ static void game_task(void *arg)
             /* --- cart or home screen --- */
             int64_t a = esp_timer_get_time();
             int tx = 0, ty = 0;
-            bool tdown = hal_touch_read(&tx, &ty);
+            /* In the cart's own pixels, which is not always the panel's 320 x 240. */
+            bool tdown = hal_touch_read(mb_screen_w(g_mb), mb_screen_h(g_mb), &tx, &ty);
             mb_set_touch(g_mb, tdown, tx, ty);
             mb_set_stereo(g_mb, g_set_3d);
             mb_tick(g_mb, btn);

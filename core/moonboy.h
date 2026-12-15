@@ -22,6 +22,25 @@ enum { MB_STATE_EMPTY = 0, MB_STATE_RUNNING, MB_STATE_ERROR };
 
 typedef struct mb mb_t;
 
+/* Read-only facts about the machine a cart is running on, for diagnostic carts (hwinfo() in Lua).
+ *
+ * Facts, not permissions. Nothing here lets a cart change anything, and nothing in the console ever
+ * reads these values back from Lua, so there is no way to write through this. A host that knows none
+ * of it - every desktop host - leaves the callback NULL and the Lua side reports hardware = false.
+ *
+ * sram_flat and sram_3d are the figures from boot, before any cart ran: "what a game would be left
+ * with". They are deliberately not recomputed per call, because by then the running cart's own sheet
+ * and framebuffer are already subtracted and the subtraction would happen twice. sram_free is live. */
+typedef struct {
+    uint32_t sram_free;      /* free internal SRAM right now, bytes */
+    int32_t  sram_flat;      /* internal SRAM left after the sheet and one framebuffer; may be negative */
+    int32_t  sram_3d;        /* the same with two framebuffers (3D); CONSTITUTION.md ruling 2d watches this */
+    uint32_t psram_total;    /* 0 = no PSRAM found */
+    uint32_t psram_free;
+    char     touch[16];      /* the touch controller that answered: "CST328", "CST3530", "" = neither */
+    char     board[24];      /* "esp32s3", "" = unknown */
+} mb_hwinfo_t;
+
 /* Services the platform provides. Optional callbacks may be NULL. */
 typedef struct mb_host {
     uint32_t (*millis)(void *user);                              /* optional, only used for log timestamps */
@@ -31,6 +50,7 @@ typedef struct mb_host {
     int      (*save_write)(void *user, uint32_t cart_id, const uint8_t *buf, int len); /* 0 = ok */
     void     (*audio_lock)(void *user);                          /* optional: guard against audio thread */
     void     (*audio_unlock)(void *user);
+    int      (*hwinfo)(void *user, mb_hwinfo_t *out);             /* optional: fill in and return 1; see mb_hwinfo_t */
     void     *user;
 } mb_host_t;
 

@@ -3,7 +3,16 @@
 #ifndef MB_CONFIG_H
 #define MB_CONFIG_H
 
-#define MB_VERSION_STR      "0.3.0"
+/* The version the CONSOLE shows: the firmware boot log, the launcher's top bar, and sys.version()
+ * for a cart. It must equal the VERSION file at the root, and tools/check_version.sh fails the build
+ * when it does not.
+ *
+ * Two strings rather than one because the root CMakeLists defines MB_VERSION from the VERSION file
+ * and the ESP-IDF firmware build does not go through it, so a device built with idf.py would have
+ * announced "0.0.0-dev". Kept in step by a test instead of by a define that only some builds get.
+ * It had drifted to 0.3.0 while the repo was at 0.21.0, so every version a person could actually
+ * read off the device was eighteen releases out of date. */
+#define MB_VERSION_STR      "0.22.0"
 
 /* ---- video ---------------------------------------------------------- */
 /* 160x120 is exactly half of the board's 320x240 panel (2x integer scale). PROPOSED. */

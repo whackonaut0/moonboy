@@ -192,15 +192,26 @@ int main(void)
         c[5] = 5;  CHECK(mbfw_cst328_parse(c, &x, &y) == 5);
         c[5] = 0;  CHECK(mbfw_cst328_parse(c, &x, &y) == 0);             /* no fingers */
 
-        /* The game screen is 320 x 240, the same as the panel, so touch maps one to one. It used
-           to halve both, because the C6 board could only afford a 160 x 120 framebuffer. */
-        mbfw_touch_to_game(0, 0, 0, 0, &gx, &gy);       CHECK(gx == 0 && gy == 0);
-        mbfw_touch_to_game(239, 319, 0, 0, &gx, &gy);   CHECK(gx == 319 && gy == 239);
-        mbfw_touch_to_game(0, 319, 0, 0, &gx, &gy);     CHECK(gx == 319 && gy == 0);     /* native y -> landscape x */
-        mbfw_touch_to_game(0, 0, 1, 0, &gx, &gy);       CHECK(gx == 319 && gy == 0);     /* mirror X */
-        mbfw_touch_to_game(0, 0, 0, 1, &gx, &gy);       CHECK(gx == 0 && gy == 239);     /* mirror Y */
-        mbfw_touch_to_game(120, 160, 0, 0, &gx, &gy);   CHECK(gx == 160 && gy == 120);
-        mbfw_touch_to_game(-5, 9999, 0, 0, &gx, &gy);   CHECK(gx == 319 && gy == 0);     /* clamped */
+        /* A 320 x 240 cart fills the panel, so touch maps one to one. */
+        mbfw_touch_to_game(0, 0, 0, 0, 320, 240, &gx, &gy);       CHECK(gx == 0 && gy == 0);
+        mbfw_touch_to_game(239, 319, 0, 0, 320, 240, &gx, &gy);   CHECK(gx == 319 && gy == 239);
+        mbfw_touch_to_game(0, 319, 0, 0, 320, 240, &gx, &gy);     CHECK(gx == 319 && gy == 0);   /* native y -> landscape x */
+        mbfw_touch_to_game(0, 0, 1, 0, 320, 240, &gx, &gy);       CHECK(gx == 319 && gy == 0);   /* mirror X */
+        mbfw_touch_to_game(0, 0, 0, 1, 320, 240, &gx, &gy);       CHECK(gx == 0 && gy == 239);   /* mirror Y */
+        mbfw_touch_to_game(120, 160, 0, 0, 320, 240, &gx, &gy);   CHECK(gx == 160 && gy == 120);
+        mbfw_touch_to_game(-5, 9999, 0, 0, 320, 240, &gx, &gy);   CHECK(gx == 319 && gy == 0);   /* clamped */
+
+        /* A cart that asked for 160 x 120 gets the panel scaled onto its own screen. Without this
+           every one of these came back at full panel scale, mb_set_touch clamped it to 159,119, and
+           the entire right and bottom of such a cart stopped responding - on the board only, since
+           the emulator has always scaled by the cart's screen. */
+        mbfw_touch_to_game(0, 0, 0, 0, 160, 120, &gx, &gy);       CHECK(gx == 0 && gy == 0);
+        mbfw_touch_to_game(239, 319, 0, 0, 160, 120, &gx, &gy);   CHECK(gx == 159 && gy == 119);  /* far corner, not clamped */
+        mbfw_touch_to_game(120, 160, 0, 0, 160, 120, &gx, &gy);   CHECK(gx == 80 && gy == 60);    /* middle stays the middle */
+        mbfw_touch_to_game(0, 319, 0, 0, 160, 120, &gx, &gy);     CHECK(gx == 159 && gy == 0);
+        mbfw_touch_to_game(0, 0, 1, 0, 160, 120, &gx, &gy);       CHECK(gx == 159 && gy == 0);    /* mirror then scale */
+        /* 0 or less means "the whole panel", so a caller that has no cart yet is not silently zeroed. */
+        mbfw_touch_to_game(120, 160, 0, 0, 0, 0, &gx, &gy);       CHECK(gx == 160 && gy == 120);
     }
 
     printf("firmware helpers: %d checks, %d failed\n", g_checks, g_fail);

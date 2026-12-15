@@ -116,7 +116,11 @@ bool      hal_boot_pressed(void);
 /* ---- touch screen ----------------------------------------------------------------------------------------------- */
 esp_err_t hal_touch_init(void);                               /* resets the controller and checks that it answers */
 bool      hal_touch_present(void);
-bool      hal_touch_read(int *gx, int *gy);                   /* true while a finger is down; game pixels (160 x 120) */
+const char *hal_touch_kind(void);                             /* "CST328", "CST3530", or "" if neither answered */
+bool      hal_touch_read(int screen_w, int screen_h, int *gx, int *gy);
+                                                              /* true while a finger is down. Pass the running cart's
+                                                                 screen (mb_screen_w/h): the result is in ITS pixels,
+                                                                 not the panel's 320 x 240. */
 
 /* ---- audio ------------------------------------------------------------------------------------------------------ */
 typedef struct { void (*render)(int16_t *out, int n, void *user); void *user; } hal_audio_source_t;

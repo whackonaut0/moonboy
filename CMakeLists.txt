@@ -102,10 +102,18 @@ if(MB_BUILD_APOLLO)
   add_subdirectory(apollo)
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME bank_pitch COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_bank_pitch.sh $<TARGET_FILE:moonboy-emu>)
+  # The cart you look at on hardware day: every page drawn, every voice sounding, soundfont in step
+  # with the script that makes it.
+  add_test(NAME diag_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_diag_cart.sh $<TARGET_FILE:moonboy-emu>)
+  # The firmware embeds these carts, so a stale copy means the board runs old code. check_system_cart
+  # existed for a year and was wired to nothing, which is how three of them drifted unnoticed.
+  add_test(NAME system_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
+  add_test(NAME firmware_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_firmware_carts.sh $<TARGET_FILE:moonboy-emu>)
+  add_test(NAME version_matches COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_version.sh)
 endif()
 endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(core firmware_helpers bank_pitch PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(core firmware_helpers bank_pitch diag_cart system_cart firmware_carts PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()

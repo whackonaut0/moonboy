@@ -163,7 +163,7 @@ There is no SELECT button.
 | `btn(b)` | true while button `b` is held. |
 | `btnp(b)` | true only in the frame in which button `b` was pressed (no key repeat). |
 | `btn()` / `btnp()` | The same for all buttons as a number: bit `b` is set if button `b` is down / was just pressed. |
-| `touch()` | While a finger is on the screen: `x, y` in game pixels (0..159, 0..119). Otherwise `nil`. One finger only. Use it like `local x, y = touch(); if x then ... end`. |
+| `touch()` | While a finger is on the screen: `x, y` in this cart's own game pixels - `0..SCREEN_W-1`, `0..SCREEN_H-1`, so 0..319 and 0..239 unless the cart asked for the small screen. Otherwise `nil`. One finger only. Use it like `local x, y = touch(); if x then ... end`. |
 | `touchp()` | `x, y` only in the frame in which the touch began, otherwise `nil` (use this for taps and on-screen buttons). |
 | `touchr()` | `x, y` (last position) only in the frame in which the finger was lifted, otherwise `nil`. |
 
