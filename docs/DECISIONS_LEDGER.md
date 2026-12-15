@@ -1,0 +1,88 @@
+# The ledger — what is decided, what waits for hardware, what is nobody's yet
+
+One page, kept current, so bring-up day does not start by reading a year of commit messages.
+
+Three states and nothing in between:
+
+| | |
+|---|---|
+| **DECIDED** | settled and built. Changing it is a new decision with a reason. |
+| **AWAITING HARDWARE** | the design is chosen; a measurement on a real board confirms or breaks it. The fallback is written down *before* the measurement, so nobody improvises on a bench at midnight. |
+| **UNASSIGNED** | nobody has decided. Not a bug, not an oversight — just open. |
+
+Last reviewed: 2026-12-14. Nothing in here has run on a real board.
+
+---
+
+## DECIDED
+
+| What | Value | Where | Note |
+|---|---|---|---|
+| Board | Waveshare ESP32-S3-Touch-LCD-2.8, SKU 27690 | CONSTITUTION §2 | ESP32-S3R8, 8 MB PSRAM, 16 MB flash, PCM5101 DAC, CST328/CST3530 touch, 73.06 × 50.54 mm. Changed from the C6 on 2026-12-14 |
+| Screen | 320 × 240 | `MB_SCREEN_W/H` | A cart may ask for 160 × 120 |
+| Palettes | 50 × 5 shades, fixed in the console | CONSTITUTION §4.3 | A game may not define colours. This is the charm |
+| Audio output rate | 22050 Hz | ruling 2b | Output and mixing rate only; each sample carries its own, so samples are stored at 16000 where the top octave is not needed |
+| Built-in instruments | 3 — Harp (6), Marimba (19), Vibraphone (20), 130.8 KB | ruling 2 | `const` in flash, read in place, no RAM. Numbers never renumbered |
+| Game instruments | carried by the cart, `bank.mbsf` | `claude/cart-soundfont-spec.md` | Proven end to end by `cart_brings_its_own_sound` |
+| Cart ceiling | **5 MB** | ruling 2c | **Paired with the Lua heap. Never move one alone** |
+| Lua heap | **2 MB**, in PSRAM | ruling 2c | ~20× what a large game measured; it catches a runaway |
+| Cart blob allocation | `MALLOC_CAP_SPIRAM` above 64 KB | `carts.c` | Was letting the allocator choose, which was a config-dependent crash |
+| Memory split | framebuffer and tile sheet internal, map and cart in PSRAM | `main.c` | `mb_set_allocators` — written during the board migration and never actually installed until now |
+| Launcher resolution | 320 × 240, composition scaled | `system/meta.txt` | Same layout as approved at 160 × 120, which stays byte-identical |
+| Binary format readers | must have a canonical-bytes test | LLM_GUIDE §13 | Structure passing is not the same as reading it right |
+
+---
+
+## AWAITING HARDWARE
+
+Each row says what is measured, and what happens if the measurement goes the wrong way. **The fallback is already chosen.**
+
+| What | Value now | How it is measured | If it fails |
+|---|---|---|---|
+| Internal SRAM in 3D | a game needs 335 KB flat, 410 KB in 3D, of 512 KB | the firmware logs free internal SRAM and both figures at boot; it warns under 16 KB left | **The tile sheet moves to PSRAM.** Read while drawing, so it survives the slower bus. **The framebuffer stays internal unconditionally.** Ruling 2d |
+| `MB_SVOICES` = 12 | never measured | BRINGUP §B: play STORM and watch the frame rate | lower the voice count, or lower the audio rate — but the rate is fixed, so the voice count moves first |
+| Lua heap in PSRAM | 2 MB | BRINGUP: frame rate with nothing playing | move the heap to internal SRAM (~300 KB free once the framebuffer is taken) and spill only cart data to PSRAM |
+| Cart ceiling 5 MB | derived, not measured | load a large cart and read the PSRAM line | move it **with** the heap, never alone |
+| Touch controller | CST328 at 0x1A or CST3530 at 0x58 | the firmware probes both and logs which answered | neither answers → BRINGUP §B error line |
+| Battery reading | `ESP_ERR_NOT_SUPPORTED` | there is no helper chip on this board | open question to Waveshare, O-1..O-5, O-9 |
+| 60 fps, speaker volume, LED brightness, panel orientation and colour order | all assumed | BRINGUP §A and §B | — |
+| Shell: USB-C, microSD, edge buttons, antenna keep-out | positioned against the **C6** outline | offer the board up to a printed front | re-measure against 73.06 × 50.54 mm. **The face is unchanged** — same 2.8″ panel |
+
+---
+
+## UNASSIGNED
+
+Nobody has decided these. They are not waiting on anything.
+
+| What | State |
+|---|---|
+| `PIN_LED_DATA` = GPIO18 | `[PROP]` — our choice, a pin you solder to. Not Waveshare's wiring |
+| `I2C_ADDR_MCP23017` = 0x20 | `[PROP]` — our choice; confirmed clear of the IMU (0x6B) and RTC (0x51) |
+| `PIN_SPARE_IO` = GPIO15 | `[PROP]` — unassigned, no purpose yet |
+| Final palette list | 50 in place; lock before anything ships publicly |
+| Error sound, sfx 8 | reserved and deliberately unwritten — the director is writing it in Apollo |
+| Physical cartridge | carts are `.mbc` files on a microSD; a physical cartridge is not specified |
+| Moonbase | vision only, not designed until after v1 |
+
+---
+
+## REVISIT IF THE LIBRARY GROWS
+
+Decided against for now, for reasons that could change. Not dead ideas — standing options.
+
+| Idea | Why not now | What would change it |
+|---|---|---|
+| **Denser multi-card launcher** — smaller cards, three or four games on screen instead of the selected one and a neighbour | the library stays small, so density buys nothing; the panel is 2.8″, so readability wins; and the scaled composition is the layout already approved | a library large enough that scrolling one card at a time is tedious |
+| **Streaming cart audio** (Option 2) — PCM off SD with a ring buffer | a cart is held whole in memory already, so a soundfont inside one costs its own bytes and nothing more. There is nothing to stream from | music beds or voice that will not fit a 5 MB cart. Costed: 8 KB a voice, 32 KB for four, ~9% of SD bandwidth, 5–10 ms to start. See `claude/cart-soundfont-spec.md` |
+| **Lifting Apollo's editor shell as a shared base** for another console's editor | Apollo is mid-flight and foundational bugs are still surfacing; a fork would inherit today's bugs and none of tomorrow's fixes | Apollo settling |
+
+---
+
+## How to keep this honest
+
+A row moves out of AWAITING HARDWARE only when someone has the number. Not when it seems fine.
+
+A row moves out of UNASSIGNED only when someone decides, and the decision gets a reason and a date.
+
+When a value changes, change it here in the same commit. A ledger that lags is worse than none,
+because it is believed.

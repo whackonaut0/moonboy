@@ -16,7 +16,24 @@ local home_font = sys.get("font")    -- the system font; read from the setting e
 local SHADES = 5                  -- colours per palette (the three lightest are SHADES-2 .. SHADES)
 local D, M, L, B = 1, 2, 4, 5          -- shades: dark, mid, light, brightest (shade 3 is kept free for the artwork)
 local W, H = SCREEN_W, SCREEN_H
-local CARD_STEP = 52          -- distance between card centres, pixels
+-- The home screen's proportions, worked out from the screen rather than typed in.
+--
+-- Every number here used to be a pixel count for a 160 x 120 screen - card centres 52 apart, the
+-- carousel at y 44, the title at 79. The console draws 320 x 240 now, and those numbers left the
+-- whole composition huddled in the top third with half the screen empty beneath it.
+--
+-- Each is written as the fraction of the old screen it was, so 160 x 120 comes out at exactly the
+-- numbers that were there before and 320 x 240 is the same picture at twice the size.
+local CARD_STEP = (W * 52) // 160    -- distance between card centres
+local CARD_BIG  = (W * 60) // 160    -- the selected card
+local CARD_SM   = (W * 36) // 160    -- its neighbours
+local CARD_Y    = (H * 44) // 120    -- where the carousel sits
+local TITLE_Y   = (H * 79) // 120
+local BY_Y      = (H * 89) // 120
+local DESC_Y    = (H * 99) // 120
+local DOTS_Y    = (H * 111) // 120
+local DOT_STEP  = math.max(5, (W * 5) // 160)
+local PX        = math.max(1, W // 160)   -- one "design pixel" of the original 160-wide layout
 
 local S_SPLASH, S_HOME, S_SETTINGS, S_CREDITS = 1, 2, 3, 4
 
@@ -109,15 +126,19 @@ local function cog(cx, cy, c)          -- 9x9 gear centred on cx, cy
 end
 
 local function top_bar(title)
-  rectfill(0, 0, W - 1, 10, M); line(0, 11, W - 1, 11, D)
+  local bh = (H * 10) // 120                                  -- the bar grows with the screen
+  rectfill(0, 0, W - 1, bh, M); line(0, bh + 1, W - 1, bh + 1, D)
   depth(1)
-  text(title or "MOONBOY", 5, 2, B)
+  text(title or "MOONBOY", 5, (bh - 6) // 2, B)
   depth(0)
 end
 
 local function cart_face(i, cx, cy, big)
   local info = carts[i]
-  local sc = big and 2 or 1
+  -- The icon is 24 x 24 and was drawn at 2x on the selected card and 1x on its neighbours. Those
+  -- were pixels of a 160-wide screen: on a 320-wide one the card doubled and the art did not, so a
+  -- small picture sat in the middle of a large empty card.
+  local sc = (big and 2 or 1) * PX
   if info and info.has_icon then
     sys.icon(i, cx - 12 * sc, cy - 12 * sc, sc)
   else                                   -- no icon: a plain cartridge with the first letter
@@ -301,16 +322,17 @@ end
 local function draw_home()
   sky(scroll * 40)
   top_bar("MOONBOY")
-  battery_icon(W - 38, 2)
+  local bh = (H * 10) // 120
+  battery_icon(W - 38, (bh - 6) // 2)
   local mv, pct = sys.battery()
   depth(1)
-  if pct then text(pct .. "", W - 22, 2, L) end
-  cog(W - 9, 5, B)
+  if pct then text(pct .. "", W - 22, (bh - 6) // 2, L) end
+  cog(W - 9, bh // 2, B)
   depth(0)
   if #carts == 0 then
-    ctext("NO GAMES FOUND", W // 2, 44, B)
-    ctext("PUT .MBC FILES IN", W // 2, 58, L)
-    ctext("/CARTS ON THE SD CARD", W // 2, 68, L)
+    ctext("NO GAMES FOUND", W // 2, (H * 44) // 120, B)
+    ctext("PUT .MBC FILES IN", W // 2, (H * 58) // 120, L)
+    ctext("/CARTS ON THE SD CARD", W // 2, (H * 68) // 120, L)
     return
   end
   -- carousel
@@ -320,10 +342,10 @@ local function draw_home()
       local off = i - scroll
       local big = math.abs(off) < 0.5
       if (pass == 1) ~= big then
-        local cx = 80 + off * CARD_STEP
-        local cy = 44
+        local cx = W // 2 + off * CARD_STEP
+        local cy = CARD_Y
         if big then cy = cy + math.floor(math.sin(t * 0.09) * 1.5 + 0.5) end
-        local size = big and 60 or 36
+        local size = big and CARD_BIG or CARD_SM
         if launching > 0 and i == launch_index then size = size + math.min(8, launching // 2) end
         depth(big and 3 or 0)                             -- the selected card comes forward
         sticker(cx, cy, size, big and M or D, big and (launching > 0 and (launching // 4) % 2 == 0 and B or L) or M)
@@ -336,16 +358,19 @@ local function draw_home()
   local info = carts[sel]
   depth(1)
   if info then
-    ctext(info.title ~= "" and info.title or "UNTITLED", W // 2, 79, B)
+    ctext(info.title ~= "" and info.title or "UNTITLED", W // 2, TITLE_Y, B)
     local by = info.author ~= "" and info.author or ""
     if info.version ~= "" then by = by .. (by ~= "" and "  V" or "V") .. info.version end
-    ctext(by, W // 2, 89, L)
-    if info.description ~= "" then marquee(info.description, 99) end
+    ctext(by, W // 2, BY_Y, L)
+    if info.description ~= "" then marquee(info.description, DESC_Y) end
   end
   -- page dots
   if #carts > 1 and #carts <= 12 then
-    local x0 = W // 2 - (#carts * 5) // 2
-    for i = 1, #carts do rectfill(x0 + (i - 1) * 5, 111, x0 + (i - 1) * 5 + 2, 112, i == sel and L or M) end
+    local x0 = W // 2 - (#carts * DOT_STEP) // 2
+    for i = 1, #carts do
+      rectfill(x0 + (i - 1) * DOT_STEP, DOTS_Y,
+               x0 + (i - 1) * DOT_STEP + 2 * PX, DOTS_Y + 2 * PX - 1, i == sel and L or M)
+    end
   end
   depth(0)
   if launching > 0 then
@@ -356,8 +381,11 @@ end
 
 local settings_rows = { "VOLUME", "BRIGHTNESS", "LEDS", "3D", "THEME", "FONT", "CREDITS", "ABOUT" }
 local ROW_VOLUME, ROW_BRIGHT, ROW_LEDS, ROW_3D, ROW_THEME, ROW_FONT, ROW_CREDITS, ROW_ABOUT = 1, 2, 3, 4, 5, 6, 7, 8
-local ROW_Y0, ROW_STEP = 15, 11
-local SL_X0, SL_X1 = 74, 130          -- slider track; ON/OFF values start at the same x
+-- Worked out from the screen, like the home screen's, and for the same reason: typed in for a
+-- 160 x 120 panel, these put eight rows and a two-line About in the top third of a 320 x 240 one
+-- while the title collided with the bar above it.
+local ROW_Y0, ROW_STEP = (H * 15) // 120, (H * 11) // 120
+local SL_X0, SL_X1 = (W * 74) // 160, (W * 130) // 160   -- slider track; ON/OFF values start at the same x
 
 local function slider(y, v, on)
   local x0, x1 = SL_X0, SL_X1
@@ -374,15 +402,15 @@ local function draw_settings()
   sky(0)
   top_bar("SETTINGS")
   depth(1)
-  text("<", W - 9, 2, B)
+  text("<", W - 9, ((H * 10) // 120 - 6) // 2, B)
   depth(0)
   for i, name in ipairs(settings_rows) do
     local y = ROW_Y0 + (i - 1) * ROW_STEP
     local on = (i == setrow)
-    local extra = (i == ROW_ABOUT) and 8 or 0           -- the About row has two lines of text
+    local extra = (i == ROW_ABOUT) and (ROW_STEP - 3) or 0   -- the About row has two lines of text
     if on then
       depth(2)                                          -- the highlighted row comes forward
-      rectfill(3, y - 3, W - 4, y + 8 + extra, M); rect(3, y - 3, W - 4, y + 8 + extra, L)
+      rectfill(3, y - 3, W - 4, y + ROW_STEP - 3 + extra, M); rect(3, y - 3, W - 4, y + ROW_STEP - 3 + extra, L)
       depth(3)
     else depth(0) end
     text(name, 9, i == ROW_ABOUT and y - 1 or y, on and B or L)
@@ -394,18 +422,20 @@ local function draw_settings()
     elseif i == ROW_3D then
       local v = sys.get("3d") == 1
       text(v and "ON" or "OFF", SL_X0, y, v and B or (on and L or M))
-      text("RED-CYAN", SL_X0 + 28, y, L)
+      text("RED-CYAN", SL_X0 + (W * 28) // 160, y, L)
     elseif i == ROW_THEME then
-      for k = 1, SHADES do rectfill(SL_X0 + (k - 1) * 8, y, SL_X0 + k * 8 - 1, y + 6, k) end      -- the five shades of the system palette
-      rect(SL_X0 - 1, y - 1, SL_X0 + 40, y + 7, B)
-      text((home_pal + 1) .. "/" .. PALETTES, SL_X0 + 45, y, L)
+      local sw = (W * 8) // 160                                                -- one swatch wide
+      for k = 1, SHADES do rectfill(SL_X0 + (k - 1) * sw, y, SL_X0 + k * sw - 1, y + 6, k) end
+      rect(SL_X0 - 1, y - 1, SL_X0 + SHADES * sw, y + 7, B)
+      text((home_pal + 1) .. "/" .. PALETTES, SL_X0 + SHADES * sw + 5, y, L)
     elseif i == ROW_FONT then
       text(font_name(home_font), SL_X0, y, L)
     elseif i == ROW_CREDITS then
       text("OPEN >", SL_X0, y, L)
     else
-      text("MOONBOY SDK " .. sys.version(), 48, y - 1, L)
-      text(sys.get("sd") == 1 and "SD CARD IN" or "NO SD CARD", 48, y + 9, L)
+      local ax = (W * 48) // 160
+      text("MOONBOY SDK " .. sys.version(), ax, y - 1, L)
+      text(sys.get("sd") == 1 and "SD CARD IN" or "NO SD CARD", ax, y + ROW_STEP - 2, L)
     end
     depth(0)
   end
@@ -550,7 +580,7 @@ local function update_home()
       if target ~= sel then sfx(2) end
       sel = target; ticker_x = 0
     elseif ry > 18 and ry < 74 then
-      local i = math.floor(scroll + (rx - 80) / CARD_STEP + 0.5)
+      local i = math.floor(scroll + (rx - W // 2) / CARD_STEP + 0.5)
       if i >= 1 and i <= #carts then
         if i == sel then launch() else set_sel(i) end
       end

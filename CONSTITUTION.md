@@ -45,6 +45,9 @@ Moonbase is the planned TV console (a beefed-up SNES). It is not specified yet a
 | One editor | **Apollo Editor** (formerly called Lunar Base): free, for everyone, menu-based, drag-and-drop, no programming needed. It reads and writes the same plain folders and `.mbc` carts the SDK uses. No hidden format. The text formats are its storage format, so they stay simple and human-readable. Built around Moonboy's limits. |
 | One personality | Crescent-moon character logo with a pie-cut eye, star motifs, whimsical. |
 
+**The ledger: `docs/DECISIONS_LEDGER.md`** - one page listing every value as DECIDED, AWAITING
+HARDWARE (with its fallback already chosen) or UNASSIGNED. Start there on bring-up day.
+
 ## 4. Open rulings (the director decides; do not assume)
 
 | # | Question | State |

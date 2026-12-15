@@ -2,6 +2,10 @@
 
 Print this page and write the results on it. **Nothing here has been run on the real board yet**; the expected outputs come from reading the firmware source. If reality differs, that is useful information, so write it down.
 
+**Before you start, read `docs/DECISIONS_LEDGER.md`.** It says what is already settled, what this
+page is measuring, and - for every row that could fail here - what the fallback is, decided in
+advance so nobody has to improvise one at a bench at midnight.
+
 Date: ______________  Board: Waveshare **ESP32-S3-Touch-LCD-2.8 (SKU 27690)**  Module marking / flash size: ______________
 
 Board revision, from the touch line in section B: **V1 (CST328)** / **V2 (CST3530)** - circle one. You do not
