@@ -102,6 +102,30 @@ static void hardware_report(void)
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+
+    /* What internal SRAM a game would actually have, in both modes, before one runs.
+     *
+     * On paper the tile sheet, the framebuffers, the sprite flags and the display's DMA strips come
+     * to about 435 KB of 512 KB in 3D - leaving roughly 60 KB for task stacks and ESP-IDF, which is
+     * an estimate nobody has measured. This turns that estimate into a number on the first board
+     * that boots. The second line is the one that matters: if it goes negative or near zero, 3D
+     * does not fit and the tile sheet moves to PSRAM (CONSTITUTION.md ruling 2d).
+     *
+     * The framebuffer figures are computed rather than allocated, because allocating them here to
+     * find out would be the very thing that fails. */
+    {
+        size_t have  = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        size_t sheet = (size_t)MB_SHEET_W * MB_SHEET_H + MB_NUM_SPRITES;
+        size_t fb    = (size_t)MB_SCREEN_W * MB_SCREEN_H;
+        ESP_LOGI(TAG, "internal SRAM budget: %u free now; a game needs %u flat, %u in 3D",
+                 (unsigned)have, (unsigned)(sheet + fb), (unsigned)(sheet + fb * 2));
+        long flat = (long)have - (long)(sheet + fb);
+        long d3   = (long)have - (long)(sheet + fb * 2);
+        ESP_LOGI(TAG, "internal SRAM left after the sheet and screen: %ld flat, %ld in 3D", flat, d3);
+        if (d3 < 16 * 1024)
+            ESP_LOGW(TAG, "3D leaves %ld bytes of internal SRAM: this is the case ruling 2d is for - "
+                          "the tile sheet should move to PSRAM", d3);
+    }
     ESP_LOGI(TAG, "-------------------------");
 }
 

@@ -4,7 +4,7 @@ The console carries three instruments — Concert Harp, Marimba, Vibraphone — 
 menus need to make their own noises. **Everything a game plays, the game brings.**
 
 `default.mbsf` is what Apollo starts you with and what it puts in the cart when you export: the full
-48-instrument VCSL set, 1,108 KB, about 14% of an 8 MB cart. It is a plain file on purpose. Replace
+48-instrument VCSL set, 1,108 KB, about 22% of a 5 MB cart. It is a plain file on purpose. Replace
 it, or point a project at another one, and your game ships with that instead.
 
 It is generated from `data/soundbank/archive/bank-full-48-instruments.txt`:

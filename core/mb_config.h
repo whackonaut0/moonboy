@@ -90,12 +90,23 @@
    map's ground rather than every map's at once, and Apollo allows 64 maps. A file entry is a name,
    a pointer and a length - 40 bytes - so this ceiling costs under 4 KB of the device's memory. */
 #define MB_CART_MAX_FILES   80
-/* A cart was capped at 512 KB when carts were expected to live in RAM alongside the engine. They
-   do not any more: maps load one at a time, and flash is 16 MB with 12 MB of it given to carts, so
-   a cart may be 8 MB - which
-   is exactly the ceiling of a Game Boy Color cartridge, and a good deal more than the 1 to 2 MB a
-   large one actually was. */
-#define MB_CART_MAX_BYTES   (8 * 1024 * 1024)
+/* A cart was capped at 512 KB when carts were expected to live in RAM alongside the engine, then
+   raised to 8 MB on the strength of a 12 MB flash partition. That was the wrong pot to count. A
+   cart is held WHOLE IN MEMORY and the engine points straight into it, so the cart competes with
+   the Lua heap for PSRAM, not with other carts for flash:
+
+     PSRAM                                8192 KB
+       Lua heap            MB_LUA_MEM_LIMIT  -2048
+       map + palettes                        - 192
+       IDF, audio DMA, fragmentation (est.)  - 200
+                                            -------
+       left for the cart                      5752 KB
+
+   8 MB of cart and 4 MB of heap do not fit in 8 MB of PSRAM, and never did: a maximum cart could
+   not physically load. The two numbers below are ONE DECISION. Changing either without the other
+   puts the arithmetic back out of balance, and the failure is a cart that cannot load rather than a
+   compile error, so nothing will tell you. See CONSTITUTION.md, ruling 2c. */
+#define MB_CART_MAX_BYTES   (5 * 1024 * 1024)
 #define MB_SAVE_MAX_BYTES   4096
 
 /* ---- Lua sandbox limits (PROPOSED, to be measured on real hardware) -- */
@@ -112,21 +123,26 @@
  * internal SRAM, where it belongs - it is written every frame, and PSRAM is slower per access - and
  * costs 75 KB of 512 KB at full 320 x 240, or 150 KB in 3D. The Lua heap goes to PSRAM.
  *
- * So the screen is 320 x 240 again and the heap is no longer set by what the screen costs. 4 MB is
+ * So the screen is 320 x 240 again and the heap is no longer set by what the screen costs. 2 MB is
  * a deliberate stop well short of the 8 MB available: it leaves room for the framebuffers, the
- * audio DMA, the cart image and the firmware's own allocations, and it is about forty times what
- * the engine plus a large game was measured to use. A cart that reaches 4 MB has something wrong
+ * audio DMA, the cart image and the firmware's own allocations, and it is about twenty times what
+ * the engine plus a large game was measured to use. A cart that reaches 2 MB has something wrong
  * with it, and a limit that catches a runaway is worth more than the last few megabytes.
+ *
+ * It was 4 MB until the cart arithmetic above was done properly: 4 MB of heap and the 8 MB cart
+ * ceiling could not both come out of 8 MB of PSRAM. Twenty times a large game still catches a
+ * runaway, and the 2 MB it gives back is 2 MB of cart. THIS NUMBER AND MB_CART_MAX_BYTES ARE ONE
+ * DECISION - see the note above it.
  *
  * MEASURE ON HARDWARE (docs/BRINGUP.md): Lua running out of PSRAM takes a cache-miss cost that no
  * amount of arithmetic here will predict. Two cores at 240 MHz against the C6's one at 160 should
  * more than cover it, but that is a claim, not a measurement. If it does not hold, the move is to
  * put the Lua heap in internal SRAM - roughly 300 KB is available once the framebuffer is taken -
  * and spill only cart data to PSRAM. */
-#define MB_LUA_MEM_LIMIT          (4 * 1024 * 1024)
-#define MB_LUA_MEM_LIMIT_3D       (4 * 1024 * 1024)
-#define MB_LUA_MEM_LIMIT_SMALL    (4 * 1024 * 1024)
-#define MB_LUA_MEM_LIMIT_SMALL_3D (4 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT          (2 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_3D       (2 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL    (2 * 1024 * 1024)
+#define MB_LUA_MEM_LIMIT_SMALL_3D (2 * 1024 * 1024)
 #endif
 #ifndef MB_LUA_STRIP_ABOVE
 #define MB_LUA_STRIP_ABOVE  25                 /* per cent of the heap a cart's code may take before

@@ -27,8 +27,8 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 | 3D | a second framebuffer for the right eye (75 KB at 320 x 240); used only when the player's 3D setting is on |
 | Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
 | Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices playing from the console's built-in instrument bank (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`; see `docs/SOUNDBANK.md`) |
-| Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 4 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
-| Cart | at most 80 files, 8 MB; format "MBC2" (the old 16-colour "MBC1" is refused with a message) |
+| Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 2 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
+| Cart | at most 80 files, 5 MB; format "MBC2" (the old 16-colour "MBC1" is refused with a message). Held whole in PSRAM and pointed into, so it is paired with the 2 MB Lua heap |
 | Save | 4096 bytes per cart, keyed by a checksum (FNV-1a) of the whole cart file |
 
 ## Host interface
@@ -53,6 +53,26 @@ Each frame the host:
 | `hal_display.c` | ST7789 over SPI; a 320 x 240 frame goes out pixel for pixel in 20-row strips with DMA, double-buffered, and a 160 x 120 cart is doubled into the same panel. In 3D it uses two lookup tables (red bits from the left image, green and blue bits from the right) and ORs them per pixel |
 | `hal_buttons.c` | MCP23017 expander reader (proposed hardware) with the BOOT button as a fallback |
 | `hal_leds.c` | WS2812B-V6 LED chain on GPIO18 through the RMT peripheral, brightness cap |
+
+### Where memory comes from, and what happens if 3D does not fit
+
+Two pots, and the core asks for the right one through `mb_set_allocators` (installed in `main.c`).
+
+**Internal SRAM, 512 KB.** Whatever is written every frame: the framebuffer (75 KB at 320 x 240,
+150 KB in 3D), the tile sheet (256 KB) and the sprite flags (4 KB), plus about 25 KB of DMA strips
+for the display. A game needs **335 KB flat and 410 KB in 3D** before task stacks and ESP-IDF, whose
+own use is estimated at roughly 60 KB and **has never been measured**. The firmware prints both
+figures and the remainder at boot, so the first board to run replaces the estimate with a number.
+
+**PSRAM, 8 MB.** The Lua heap (2 MB), the map and its palettes (192 KB), and the cart, which is held
+whole and pointed into. The cart ceiling and the heap are one decision for that reason - see
+CONSTITUTION.md ruling 2c.
+
+**If 3D overflows internal SRAM on hardware, the tile sheet moves to PSRAM.** That decision is made
+(ruling 2d); only its execution waits for the measurement. The sheet is read while drawing rather
+than written per pixel, so it survives the slower bus. **The framebuffer stays in internal SRAM
+unconditionally** - it is written for every pixel of every frame, and putting it across a slow bus
+is the mistake this whole split exists to prevent.
 | `hal_audio.c` | I2S straight out to a PCM5101 DAC. There is no codec on this board and nothing to configure over I2C; volume is applied in software. The audio task is pinned to core 1 |
 | `hal_touch.c` | probes for a CST328 at 0x1A (V1 boards) and a CST3530 at 0x58 (V2 boards, June 2026 onward) and uses whichever answers |
 | `hal_storage.c` | NVS saves and the SD card (1-bit SD mode, not SPI - faster, and it keeps card reads off the display's SPI bus) |

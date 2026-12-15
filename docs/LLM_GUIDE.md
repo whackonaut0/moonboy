@@ -1,6 +1,6 @@
 # Moonboy: guide for language models (copy-paste edition)
 
-**Required reading: `CONSTITUTION.md`** (in the root of the Moonboy SDK). It lists what is settled about the console (screen, 45 palettes, buttons, limits, sound, cart format) and what is still undecided. Paste it into the chat together with this file. If you are a model and it was not provided, ask for it before you design anything. Where it and this file disagree, `CONSTITUTION.md` wins and you should say so.
+**Required reading: `CONSTITUTION.md`** (in the root of the Moonboy SDK). It lists what is settled about the console (screen, 50 palettes, buttons, limits, sound, cart format) and what is still undecided. Paste it into the chat together with this file. If you are a model and it was not provided, ask for it before you design anything. Where it and this file disagree, `CONSTITUTION.md` wins and you should say so.
 
 **How to use this file.** Paste this whole file into your AI chat (Claude, ChatGPT, Gemini, a local model, anything), then describe the game you want. Paste the model's `main.lua` into a cart folder, run it in the emulator, and paste any error text or a description of what looks wrong back into the chat. Nothing connects to anything: you are the bridge.
 
@@ -15,7 +15,7 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 3. The game defines the global functions `_init()` (optional), `_update()` (logic and input) and `_draw()` (drawing). Do not draw inside `_update` and do not change game state inside `_draw`.
 4. The screen is **320 x 240** pixels (a cart may ask for 160 x 120 instead, in `meta.txt`). There is **no** SELECT button. Buttons: `LEFT RIGHT UP DOWN A B X Y START`. `START` held for 3 seconds is reserved by the console: it closes the game and returns to the home screen. A long press on START is therefore not yours to use.
 5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **45 fixed palettes** (numbered 0..44), and each palette has exactly **five colours**, called **shades** 1 (darkest) to 4 (lightest). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
-   * `palette(p)` chooses which of the 45 palettes the next drawing calls use. `palette()` returns the current one.
+   * `palette(p)` chooses which of the 50 palettes the next drawing calls use. `palette()` returns the current one.
    * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..4 is an error. `cls()` clears to shade 1.
    * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
    * Sprite art and the map hold **shades**, not colours: a sprite pixel is 0 (see-through) or a shade 1..5.
@@ -44,7 +44,7 @@ Do not claim that a game has been tested. You cannot run it; the user will.
 ## Starter file
 
 ```lua
-local PAL = 0                -- which of the console's 45 palettes this game uses (the user can change this)
+local PAL = 0                -- which of the console's 50 palettes this game uses (the user can change this)
 
 function _init()
   x, y = 80, 60
@@ -110,7 +110,7 @@ function _update()
 end
 
 function _draw()
-  palette(6)                                         -- one of the console's 45 palettes; colours below are its shades 1..5
+  palette(6)                                         -- one of the console's 50 palettes; colours below are its shades 1..5
   cls(1)
   for _, d in ipairs(dots) do circfill(d.x, d.y, 2, 4) end
   rectfill(px - 2, py - 2, px + 2, py + 2, 5)
@@ -533,28 +533,67 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
+| `bank.mbsf` | Optional. The game's own instruments. Apollo puts one in automatically; without it a cart can only use the console's three. See "Instruments" below. |
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
-Limits: at most 80 files and 8 MB per cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). On the device, carts built into the firmware are not limited by RAM; carts on the SD card are loaded into PSRAM. **PROPOSED, to be measured on hardware.**
+Limits: at most 80 files and **5 MB** per cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). A cart is held whole in memory and the engine points straight into it, so a cart competes with the Lua heap for PSRAM rather than with other carts for flash: 5 MB of cart and a 2 MB Lua heap are one decision made together, and neither moves without the other. Carts built into the firmware are `const` in flash and cost no RAM at all. **PROPOSED, to be measured on hardware.**
 
 ---
 
-# The instrument bank
+## 13. If you are adding a reader for a binary format
 
-Every Moonboy has the same instruments built in, the way every Moonboy has the same 45 palettes. A game does not carry samples of its own: it picks an instrument by **number**.
+This is a rule for anyone working on the console itself rather than on a game, and it exists because
+of a specific near miss.
+
+The cart's soundfont reader was written with a test that checked every table lay inside the file,
+every zone named a sample that existed, every loop ended inside its own sample, and that five
+different kinds of malformed file were refused. It passed. It passed while reading the root note of
+every sample out of the high byte of the sample rate - so every note of every instrument would have
+played at the wrong pitch, and nothing in the test had any opinion about that.
+
+**Structural validation proves a file cannot hurt you. It does not prove you read it correctly.**
+
+So: any reader of a binary format the console consumes gets a test that compares what it read
+against the same data from a source that did not come through it - the same bank compiled into the
+binary, a fixture written by hand, a round trip through the writer. Field by field, byte for byte.
+The writer and the reader are usually in different languages, and a field that moves by one byte in
+one of them is completely silent until something comes out wrong in a way nobody traces back.
+
+`tests/test_bankblob.c` is the worked example: the first half checks the shape, the second half
+checks the values, and the bug above is caught only by the second.
+
+---
+
+# Instruments
+
+**A game brings its own instruments.** This is not like the palettes, which are fixed in the
+console and which a game may not change. The console itself carries only three - Concert Harp (6),
+Marimba (19), Vibraphone (20) - because that is what its own menus need to make their own noises.
+Everything a game plays, the game carries.
+
+They travel in the cart, as a file called `bank.mbsf`. Apollo puts one there for you: it starts
+every project with `default.mbsf`, the 48-instrument set listed below, and writes it into the cart
+when you export. You can replace that file, and a game that needs twelve instruments rather than
+forty-eight should ship a smaller one - the full set is 1,108 KB of a 5 MB cart.
+
+**If a cart asks for an instrument it did not bring, it is refused**, with a message naming the
+call. It is not silently silent. A cart with no `bank.mbsf` at all falls back to the console's three.
+
+A game picks an instrument by **number**, and the numbers below are the ones in `default.mbsf`:
 
 - In a sound effect (`sfx.txt`): `sfx 3 inst=0 speed=6` and then notes, for example `C4 E4 G4`.
 - Straight from Lua: `inote(instrument, midi_note, frames [, volume])`, for example `inote(3, 60, 30)` plays middle C for half a second.
 - Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
 - An instrument only sounds on keys its zones cover; a key outside them is silent.
 
-**Bank:** Moonboy VCSL
+**The soundfont Apollo starts you with:** Moonboy VCSL (`data/soundfonts/default.mbsf`)
 
 > **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
-> the number, never the sound, so changing the bank's order changes what every existing game
-> plays. The order below is fixed as of 0.5.0; new instruments will only ever be appended to
-> the end. Games written before 0.5.0 need remapping - see CHANGELOG.md.
+> the number, never the sound, so a game and the soundfont it shipped with belong together. Keep
+> them together and nothing can drift; swap a soundfont for one with a different order and every
+> note changes instrument. For the same reason the console's own three kept their original numbers
+> when the built-in bank was cut back: 6, 19 and 20 are what they always were.
 
 **Licence of the bank:** CC0 1.0 (public domain dedication)
 

@@ -35,7 +35,7 @@ function _update()
 end
 
 function _draw()
-  palette(6)                                         -- one of the console's 45 palettes; colours below are its shades 1..5
+  palette(6)                                         -- one of the console's 50 palettes; colours below are its shades 1..5
   cls(1)
   for _, d in ipairs(dots) do circfill(d.x, d.y, 2, 4) end
   rectfill(px - 2, py - 2, px + 2, py + 2, 5)
