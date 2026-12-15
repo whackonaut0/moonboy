@@ -6,6 +6,33 @@ Every binary prints its version and build date (`moonboy-emu --version`), Apollo
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+## 0.21.0 - 2026-12-14
+
+**The launcher draws at 320 x 240.** Every position on the home screen and in
+settings was a pixel count for a 160 x 120 panel, so changing the resolution
+alone left the whole composition in the top third with half the screen empty.
+They derive from the screen now: 160 x 120 is byte-identical to before, and
+320 x 240 is the same picture at twice the size.
+
+**The cart ceiling and the Lua heap are one decision: 5 MB and 2 MB.** They were
+8 MB and 4 MB, which cannot both come out of 8 MB of PSRAM - a maximum-size cart
+could never have loaded, and nothing would have said so. A cart is held whole in
+memory, so it is a neighbour of the heap, not of other carts in flash.
+
+**`docs/DECISIONS_LEDGER.md`** - one page saying what is settled, what is waiting
+on a measurement, and what nobody has decided. Every row that could fail on
+hardware has its fallback chosen in advance.
+
+**Boot-time memory instrumentation.** The firmware logs what internal SRAM a game
+actually has and what it needs in both flat and 3D modes, and warns when 3D
+leaves too little. If it does not fit, the tile sheet moves to PSRAM; the
+framebuffer stays internal.
+
+**Docs.** The LLM guide and the instrument docs still told games they could not
+carry their own samples, which had become the opposite of true - and the LLM
+guide is what a model reads before writing a cart. Also 45 palettes to 50, in
+six places.
+
 ## 0.20.0 - 2026-12-14
 
 **Sound works at all.** Apollo never started SDL's audio subsystem, so every
