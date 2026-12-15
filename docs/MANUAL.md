@@ -1,3 +1,5 @@
+![](manual/cover.png)
+
 # Moonboy — the manual
 
 **Version 0.22.0 · 2026-12-15**
