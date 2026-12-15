@@ -36,7 +36,7 @@ To have an AI model write the game, paste `docs/LLM_GUIDE.md` into your chat and
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
 cmake --build build-linux
 ctest --test-dir build-linux
-build-linux/emu/moonboy-emu sdk/carts/hello
+build-linux/emu/moonboy-emu sdk/carts/diag        # the diagnostics cart; slope and storm are the other two
 ```
 
 **Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package, **but it has never been started** (see the status page). Keep both files in the same folder. The CI workflow can also build it with MSYS2.
@@ -47,7 +47,7 @@ Emulator keys: arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 res
 
 ## Build and flash the firmware
 
-Install ESP-IDF 5.5.x, then:
+Install ESP-IDF **5.5.4 or newer** (this firmware is compiled with 5.5.6), then:
 
 ```
 cd firmware

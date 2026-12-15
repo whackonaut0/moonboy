@@ -34,7 +34,7 @@
 
 ## 2b. Text font (added 2026-11-30)
 
-* The console now draws the approved **Moonboy Round** font (mixed case, capitals 7 pixels tall, lower case 5, letters 1 to 5 pixels wide, lines 10 pixels apart, about 27 capitals or 29 lower-case letters per 160-pixel line, 12 lines per screen). The font source is `tools/moonboy_font_data.py`; `tools/gen_font.py` generates `core/mb_font.c` (do not edit that file by hand).
+* The console now draws the approved **Moonboy Round** font (mixed case, capitals 7 pixels tall, lower case 5, letters 1 to 5 pixels wide, lines 10 pixels apart, about 54 capitals or 58 lower-case letters per 320-pixel line, 24 lines per screen). The font source is `tools/moonboy_font_data.py`; **`tools/gen_fonts.py` generates `core/mb_fonts.c`** (do not edit that file by hand). Note the plural: `tools/gen_font.py` is the *archived* single-font generator and writes a file nothing compiles - see `archive/README.md`.
 * It is used by the core (`text()`, `textw()`, the error screen), the emulator's menu and the firmware launcher, the home screen and all sample carts. Checked: 283 core tests (including new text tests), the AddressSanitizer build, all 26 example runs, the firmware build, and rendered screenshots of every screen. Not checked: how it looks on the real panel.
 * The old 3 x 5 upper-case font is gone. Carts that placed text by counting 4 pixels per character must use `textw()` instead.
 

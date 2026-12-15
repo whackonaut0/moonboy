@@ -10,7 +10,9 @@ Three states and nothing in between:
 | **AWAITING HARDWARE** | the design is chosen; a measurement on a real board confirms or breaks it. The fallback is written down *before* the measurement, so nobody improvises on a bench at midnight. |
 | **UNASSIGNED** | nobody has decided. Not a bug, not an oversight — just open. |
 
-Last reviewed: 2026-12-14. Nothing in here has run on a real board.
+Last reviewed: **2026-12-15 (UTC)**, at v0.22.0. Nothing in here has run on a real board.
+
+Dates here are UTC, which is what GitHub and CI show. Worth stating: v0.22.0 was committed at 23:23 on the 14th in US Eastern time, so a local clock and this line disagree by a day. The footer below applies to this line too.
 
 ---
 

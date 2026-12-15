@@ -138,10 +138,17 @@ expects you to find at least one.
 
 ## 6. Carts
 
+Packing a cart needs `moonboy-emu`, which is a desktop program, not part of the firmware. This page does not
+build it - the README does, in one command:
+
+```
+cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build-linux
+```
+
 Games go on the SD card in a folder called `carts`, as `.mbc` files. Pack one on a PC:
 
 ```
-moonboy-emu --pack mygame.mbc path/to/cart-folder
+build-linux/emu/moonboy-emu --pack mygame.mbc path/to/cart-folder
 ```
 
 Three samples ship in flash: **MOON SLOPE**, **STORM** and **DIAGNOSTICS**. Write your own against
@@ -173,8 +180,10 @@ Nobody knows the answers to these yet. The first person to build one finds out.
 5. **Shell fit.** Printed clearances are guesses, as above.
 6. ~~**Audio pin.**~~ **Answered by the move to the S3 board.** There is no codec to address: audio is plain
    I2S to a PCM5101 DAC on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47. Nothing to select in `menuconfig`.
-7. **Cart size limit on the device.** `MB_CART_MAX_BYTES` is 8 MB and at most 80 files. The flash `carts`
-   partition is about 12 MB, so a handful of carts fit without an SD card. Unmeasured on hardware.
+7. **Cart size limit on the device.** `MB_CART_MAX_BYTES` is **5 MB** and at most 80 files. The flash
+   `carts` partition is about 12 MB, so two of the largest carts fit without an SD card. The 5 MB ceiling
+   and the 2 MB Lua heap are one decision and move together - see `docs/DECISIONS_LEDGER.md`. Unmeasured
+   on hardware.
 8. **Which touch controller you got.** V1 boards carry a CST328 at 0x1A, V2 boards (since 5 June 2026) a
    CST3530 at 0x58. The firmware probes for both and uses whichever answers, so you do not need to know -
    but if touch does not work, bring-up tells you which one was found.

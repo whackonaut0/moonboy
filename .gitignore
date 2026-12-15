@@ -17,3 +17,4 @@ apollo-covers-tmp/
 art-saved-tmp*
 apollo-play-tmp/
 apollo-import-test.png
+Testing/            # CTest scratch when ctest is run from the repo root

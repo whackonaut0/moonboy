@@ -142,7 +142,7 @@ Rules worth knowing:
 * The 3D picture is only produced when the setting is on **and** the cart has called `depth()` at least once. A cart that never calls it looks identical with 3D on and off.
 * `clip()` and `camera()` work as usual; the clip rectangle applies to each eye's picture separately, after the depth shift.
 * `pget(x, y)` reads the pixel `pset(x, y)` would write at the current depth, so what you draw can be read back at the same depth.
-* Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint; `sdk/carts/depth` is a small working example.
+* Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint. A cart needs no code for this - 3D is a setting the player turns on and the console applies - so look at **MOON SLOPE** (`sdk/carts/slope`) with 3D switched on rather than at any special example.
 * The error screen is always flat.
 * Both pictures use the same 320 x 240 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
 
