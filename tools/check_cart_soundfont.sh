@@ -23,10 +23,18 @@ done
 cp "$FONT" "$T/with/bank.mbsf"
 
 "$EMU" --pack "$(winpath "$T/with.mbc")" "$(winpath "$T/with")" >/dev/null
-"$EMU" "$(winpath "$T/with.mbc")" --headless --frames 60 --wav "$(winpath "$T/with.wav")" >/dev/null 2>&1
+winpath_report
+"$EMU" "$(winpath "$T/with.mbc")" --headless --frames 60 --wav "$(winpath "$T/with.wav")" >"$T/emu.log" 2>&1 || true
+if [ ! -f "$T/with.wav" ]; then
+  echo "FAIL: the emulator did not write $T/with.wav" >&2
+  echo "      asked it for: $(winpath "$T/with.wav")" >&2
+  echo "      emulator said:" >&2; sed 's/^/        /' "$T/emu.log" >&2
+  ls -la "$T" >&2
+  exit 1
+fi
 peak=$(python3 -c "
 import wave, struct
-w = wave.open('$T/with.wav'); d = w.readframes(w.getnframes())
+w = wave.open('$(winpath "$T/with.wav")'); d = w.readframes(w.getnframes())
 v = struct.unpack('<%dh' % (len(d)//2), d)
 print(max(abs(x) for x in v))")
 [ "$peak" -gt 500 ] || { echo "FAIL: a cart carrying its own soundfont played nothing (peak $peak)" >&2; exit 1; }

@@ -41,7 +41,7 @@ echo "$out" | grep -q "state=running" || { echo "FAIL: diag did not survive a wa
 "$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 120 \
     --input "6-7:X;12-13:X;18-19:X;24-25:X" --wav "$(winpath "$T/quiet.wav")" >/dev/null 2>&1
 
-python3 -I - "$T/chord.wav" "$T/quiet.wav" <<'PY'
+python3 -I - "$(winpath "$T/chord.wav")" "$(winpath "$T/quiet.wav")" <<'PY'
 import math, struct, sys, wave
 
 def samples(path):
