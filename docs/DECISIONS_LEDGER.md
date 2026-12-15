@@ -68,6 +68,7 @@ Nobody has decided these. They are not waiting on anything.
 | Final palette list | 50 in place; lock before anything ships publicly |
 | Error sound, sfx 8 | reserved and deliberately unwritten — the director is writing it in Apollo |
 | Physical cartridge | carts are `.mbc` files on a microSD; a physical cartridge is not specified |
+| LED event in Apollo | the console drives its four LEDs from Lua with `led()` and `ledall()`, but the editor has **no action for them at all** — a game made entirely in Apollo cannot light them. Found 2026-12-15 while writing the hello example |
 | Moonbase | vision only, not designed until after v1 |
 
 ---
@@ -79,6 +80,7 @@ Decided against for now, for reasons that could change. Not dead ideas — stand
 | Idea | Why not now | What would change it |
 |---|---|---|
 | **Denser multi-card launcher** — smaller cards, three or four games on screen instead of the selected one and a neighbour | the library stays small, so density buys nothing; the panel is 2.8″, so readability wins; and the scaled composition is the layout already approved | a library large enough that scrolling one card at a time is tedious |
+| **Soundfont trimming on export** — ship only the instruments a game actually uses | the library is small, the 1.1 MB stamp is harmless at a 5 MB ceiling, and working out which instruments are reachable is editor complexity for no present gain | creators multiplying, or cart size pressure. **The number, so nobody measures it again:** `sdk/examples/hello` exports to **1.4 MB, of which 1.1 MB is the default 48-instrument soundfont** and a few KB is the game. Every Apollo project pays that, whether it plays one instrument or all 48 |
 | **Streaming cart audio** (Option 2) — PCM off SD with a ring buffer | a cart is held whole in memory already, so a soundfont inside one costs its own bytes and nothing more. There is nothing to stream from | music beds or voice that will not fit a 5 MB cart. Costed: 8 KB a voice, 32 KB for four, ~9% of SD bandwidth, 5–10 ms to start. See `claude/cart-soundfont-spec.md` |
 | **Lifting Apollo's editor shell as a shared base** for another console's editor | Apollo is mid-flight and foundational bugs are still surfacing; a fork would inherit today's bugs and none of tomorrow's fixes | Apollo settling |
 

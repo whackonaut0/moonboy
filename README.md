@@ -43,7 +43,12 @@ To make a game rather than run one, open `sdk/examples/hello/hello.apollo` in Ap
 smallest project the editor will open - about 25 lines - and `sdk/examples/hello/README.md` explains
 every one of them.
 
+You do not need the editor's window to try it - it exports and runs from the command line:
+
 ```
+build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo                      # open it in Apollo
+build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo --export /tmp/hello  # or just export it
+build-linux/emu/moonboy-emu /tmp/hello.mbc                                      # and run what came out
 ```
 
 **Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package, **but it has never been started** (see the status page). Keep both files in the same folder. The CI workflow can also build it with MSYS2.
