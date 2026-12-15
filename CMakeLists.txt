@@ -110,6 +110,7 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME system_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
   add_test(NAME firmware_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_firmware_carts.sh $<TARGET_FILE:moonboy-emu>)
   add_test(NAME version_matches COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_version.sh)
+  add_test(NAME bringup_onepage COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
 endif()
 endif()
 

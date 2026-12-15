@@ -63,7 +63,9 @@ Backlight comes on after the first frame is drawn.
 | Text is readable and not mirrored | [ ] | |
 | BOOT tap moves the highlight; BOOT hold 0.7 s starts the highlighted cart | [ ] | |
 
-Choose the cart **diag** (diagnostics). It shows: an arrow marked TOP, an amber marker in the top-left, four colour bars (orange, green, blue and white; each is drawn from a different console palette, so none is a "pure" colour), boxes for each button, and plays notes on A and B.
+Choose the cart **diag** (diagnostics). It is six pages; **X** moves to the next page, **Y** back, and START held 3 s leaves. Page 1 SCREEN (TOP arrow, amber top-left marker, four colour bars, a one-pixel border), 2 BUTTONS, 3 TOUCH, 4 PALETTES, 5 SOUND, 6 FACTS.
+
+**Page 6 FACTS is the one to photograph.** It shows what the firmware measured at boot - PSRAM, free internal SRAM, what a game is left with flat and in 3D, which touch controller answered, the cart size and the Lua heap - the same numbers as the serial lines in section B. If you are at a bench with no laptop, that page is the boot report.
 
 | Check | If wrong, change in `idf.py menuconfig` -> Moonboy | OK |
 |---|---|---|
@@ -116,7 +118,9 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 
 | Check | OK | Notes |
 |---|---|---|
-| Press BOOT in the diag cart (acts as A): a marimba note is heard | [ ] | |
+| On diag page 5 SOUND, press A: **twelve notes at once**, one semitone apart, like a cluster on a piano. Count that it is a chord and not a single note | [ ] | |
+| Page 5 must read `INSTRUMENT 0: Diag Tone` and `INSTRUMENT 19: NONE`. That is the cart's own soundfont in play instead of the console's - diag carries one, so it is a plain tone and **not** a marimba | [ ] | |
+| Press B on the same page: the tone sweeps up the keyboard | [ ] | |
 | If silent: check the speaker is in the board's own speaker socket. There is no codec to configure and no pin to choose on this board - audio is I2S straight to a PCM5101 on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47 | [ ] | |
 | Volume comfortable, no loud clicks or hiss | [ ] | |
 | The boot sound plays on the splash screen: a shooting star, falling fast | [ ] | |
