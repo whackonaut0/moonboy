@@ -85,13 +85,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk Moonboy-android.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: moonboy-android
-          path: Moonboy-android.apk
-          retention-days: 14
-      # Also put the APK on its own branch. Artifact downloads redirect to a host that some networks block,
-      # and a branch can be fetched with plain git from anywhere.
+      # Put the APK on its own branch BEFORE uploading it as an artifact. Artifact downloads redirect to a
+      # host that some networks block, and a branch can be fetched with plain git from anywhere - but the
+      # branch is only useful if it still updates when the artifact upload cannot. It sat at an APK from
+      # 8 December because this step used to run after an upload that was failing on a full quota.
       - name: Publish the APK to the apk branch
         if: github.ref == 'refs/heads/main'
         run: |
@@ -104,6 +101,12 @@ jobs:
           git add -A
           git commit -q -m "Moonboy APK from $GITHUB_SHA (run $GITHUB_RUN_NUMBER)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonboy-android
+          path: Moonboy-android.apk
+          retention-days: 14
 
   firmware:
     runs-on: ubuntu-latest
