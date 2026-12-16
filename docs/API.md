@@ -2,7 +2,7 @@
 
 Games are written in Lua 5.4 and packed into a cartridge (`.mbc`). This page describes everything a cart can call. It was written from the source code of the core (`core/mb_lua.c`, `core/mb_gfx.c`, `core/mb_audio.c`) and checked against it.
 
-Values marked **PROPOSED** in `core/mb_config.h` (screen size, audio rate, Lua heap size) are design choices, not limits measured on the real hardware yet. The colour model (50 palettes of 4 colours) is a fixed design rule of the console, not a proposal.
+Values marked **PROPOSED** in `core/mb_config.h` (screen size, audio rate, Lua heap size) are design choices, not limits measured on the real hardware yet. The colour model (50 palettes of 5 shades) is a fixed design rule of the console, not a proposal.
 
 ## 1. The game loop
 
@@ -27,7 +27,7 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 * The screen is **320 x 240** pixels, the panel's own resolution. (It was 160 x 120, doubled up to the panel, while the console lived on a board with 512 KB of memory.) (0,0) is the top-left pixel.
 * The constants `SCREEN_W` (160) and `SCREEN_H` (120) are available to every cart.
 * **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
-* A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..4 is a Lua error (it is not silently clamped).
+* A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..5 is a Lua error (it is not silently clamped).
 * Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
 * Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
 * **Lua numbers are 32-bit** on every platform: integers run from -2147483648 to 2147483647 and wrap around when they overflow; floating-point numbers are single precision (about 7 digits). `0.1 + 0.2` is `0.3`; `16777217.0` prints as `1.677722e+07`.
@@ -288,7 +288,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `sheet.png` | Optional. PNG, at most 512 x 512. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
 | `map.csv` | Optional. Up to 256 rows of up to 256 cells separated by commas or spaces. A cell is a tile number 0..4095, or `tile:palette` (palette 0..49), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
 | `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
-| `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..44, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
+| `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..49, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
