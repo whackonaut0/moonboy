@@ -18,3 +18,7 @@ art-saved-tmp*
 apollo-play-tmp/
 apollo-import-test.png
 Testing/            # CTest scratch when ctest is run from the repo root
+
+# Release bundles built by tools/package_all.sh
+Moonboy-*.zip
+build-win/
