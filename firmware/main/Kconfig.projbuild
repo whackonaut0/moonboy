@@ -92,7 +92,9 @@ menu "Moonboy"
         default 128
         range 16 512
         help
-            PROPOSED. The ESP32-C6 has 512 KB of RAM in total and no PSRAM. Carts built into the firmware image are not
-            copied to RAM and are not limited by this. The right value has to be measured on the real board.
+            PROPOSED firmware-side cap: the largest cart the firmware loads from the SD card into RAM.
+            The core cart limit is 5 MB (MB_CART_MAX_BYTES in core/mb_config.h), so this firmware default
+            of 128 KB is lower. Carts built into the firmware image are not copied to RAM and are not
+            limited by this. The right value has to be measured on the real board.
 
 endmenu

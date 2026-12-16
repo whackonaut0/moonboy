@@ -1,8 +1,10 @@
 # The Moonboy sound bank: how to replace it with your own
 
-**Games carry their own instruments.** The console keeps three for its own menus - unlike the 50 palettes, which are fixed and which a game may not change. A game picks an instrument by number (`inote(inst, midi, frames)` in Lua, `inst=N` in `sfx.txt`) out of the soundfont it shipped in its own cart. The default one Moonside Editor provides is listed in `docs/INSTRUMENTS.md`; the format a cart carries it in is `core/mb_bankblob.c`.
+**Games carry their own instruments.** The console's own bank is three instruments - Concert Harp (6), Marimba (19) and Vibraphone (20), about 131 KB in flash - for its launcher and menu sounds, unlike the 50 palettes, which are fixed and which a game may not change. A game picks an instrument by number (`inote(inst, midi, frames)` in Lua, `inst=N` in `sfx.txt`) out of the soundfont it shipped in its own cart, in `bank.mbsf` (the cart carries it in the format `core/mb_bankblob.c` reads). The default soundfont Moonside Editor writes into every cart is the 48-instrument `data/soundfonts/default.mbsf`, 1,108 KB, listed in `docs/INSTRUMENTS.md`.
 
-**The bank in this package is a placeholder.** It was made by `tools/synth_placeholder_bank.py` purely from formulas (sine sums, filtered noise, plucked-string simulation). No recording, sample or soundfont from anywhere else is in it. It is deliberately lo-fi (8-bit, at most 22050 Hz). Its licence line says *Unassigned*: the project owner chooses the licence. It is **not** declared CC0 or anything else.
+**A cart's soundfont replaces the console's bank wholesale while that cart runs.** The console's three are not available to that cart, and the cart's instruments are not added to them. A cart with no `bank.mbsf` falls back to the console's three.
+
+**The default cart soundfont is Moonboy VCSL.** It is `data/soundfonts/default.mbsf`, the full 48-instrument Versilian Community Sample Library set (75 samples, 1,108 KB), listed in `docs/INSTRUMENTS.md`. Its licence is CC0 1.0 (public domain dedication). A smaller game can ship a smaller soundfont; replace that file, or build your own with the routes below.
 
 ## What you need to know before you build your own
 
@@ -12,11 +14,11 @@
 | Samples / zones in total | up to 1023 each |
 | Zones per instrument | up to 255 |
 | Length of one sample | up to 65535 frames (about 3 seconds at 22050 Hz) |
-| Total sample data | 1536 KB (the builder stops with a message when it is exceeded). The app partition of the firmware is 3 MB; the whole firmware image with the 220 KB placeholder bank is about 0.86 MB |
+| Total sample data | 1536 KB (the builder stops with a message when it is exceeded). The app partition of the firmware is 4 MB; the console's own three-instrument bank is about 131 KB |
 | Sample format in the console | 8-bit mono, at most 22050 Hz. The builder converts whatever you give it (16/24-bit, stereo, other rates) |
 | Sample voices at once | 12, shared by music lanes, `inote()` and notes that are dying away |
 
-The bank is compiled into the firmware (`core/mb_soundbank.c`), so a new bank means a new firmware image and a new emulator build. A cart cannot change it.
+The console's own bank is compiled into the firmware (`core/mb_soundbank.c`, generated from `data/soundbank/`), so changing it means a new firmware image and a new emulator build. A cart cannot change the console's bank; it can carry its own `bank.mbsf`, which replaces the console bank while the cart runs. Build a cart soundfont with `tools/make_soundbank.py build <folder> --blob out.mbsf`.
 
 ## Route 1: a folder of WAV files (any source you own or that is CC0)
 
@@ -77,4 +79,4 @@ It was tested on one third-party SoundFont for pitch (two keys checked against t
 ## Not checked yet
 
 * How the bank sounds on the real speaker, how much CPU 12 voices take on the ESP32-S3, and the speed of reading samples from flash while the screen is drawing: all untested until the board arrives (see `docs/BRINGUP.md`, section D).
-* The placeholder instruments have been checked by measurement (pitch within about 0.1 cent, seamless loops, level) but nobody has listened to them on a speaker.
+* The console's three instruments are checked by `tools/check_soundbank.sh` and `tools/check_bank_pitch.sh`; nobody has listened to the default soundfont on a speaker.

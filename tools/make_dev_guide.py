@@ -199,24 +199,24 @@ story.append(P("Writing a sound effect (<font name='Courier'>sfx.txt</font>)", h
 story.append(C("""; Lines starting with ; are comments.
 ; sfx NUMBER inst=INSTRUMENT speed=TICKS_PER_STEP loop=FIRST-LAST
 ; inst= is required: it says which instrument of the bank plays this effect.
-sfx 0 inst=3 speed=2
-  C5:15 E5:15 G5:15 C6:15          ; a quick rising run on the Marimba (instrument 3)
-sfx 1 inst=21 speed=3
-  D2:15 C2:13                      ; the Drum Kit (21): D2 is the snare key, C2 the kick key
+sfx 0 inst=19 speed=2
+  C5:15 E5:15 G5:15 C6:15          ; a quick rising run on the Marimba (instrument 19)
+sfx 1 inst=27 speed=3
+  D2:15 C2:13                      ; the Snare Drum (27): drums always play to their end
 sfx 2 inst=3 speed=2
   C4:12 E4:12:slide G4:12:slide C5:12:slide C5:8:fadeout
                                    ; a step is NOTE or NOTE:VOLUME or NOTE:VOLUME:EFFECT
-sfx 3 inst=19 speed=12 loop=0-4
-  A1 - - A1 - - E2 -               ; a bass line (Pluck Bass, 19); '-' is a rest"""))
+sfx 3 inst=15 speed=12 loop=0-4
+  A1 - - A1 - - E2 -               ; a bass line (Bass Recorder, 15); '-' is a rest"""))
 story.append(P("A step is <font name='Courier'>NOTE</font>, <font name='Courier'>NOTE:VOLUME</font> or <font name='Courier'>NOTE:VOLUME:EFFECT</font>, with every part after the note optional. A note sounds until the next rest (<font name='Courier'>-</font>) or the end of the effect, and then dies away with the instrument's own release time; <b>every new step starts a new note</b>, so to hold one note for a long time, give the effect a long <font name='Courier'>speed</font> and a single step, or tie the steps together (below). <font name='Courier'>loop=A-B</font> repeats steps A up to (not including) B while the sound plays.", base))
-story.append(P("<b>Tied notes.</b> Write <font name='Courier'>tie</font> as the effect to keep the sounding note going instead of starting a new one; the pitch may change, for example <font name='Courier'>C4:12 E4:12:tie</font>. Join a tie with another effect by a plus sign: <font name='Courier'>E4:12:slide+tie</font>. <b>Drums.</b> A drum kit has one key per drum (kick C2, snare D2, closed hat F#2 ...) and always plays the drum to its end, whatever the step length. Instrument numbers are those of <font name='Courier'>docs/INSTRUMENTS.md</font>; an instrument the cart did not bring is refused with a message that names the line.", base))
+story.append(P("<b>Tied notes.</b> Write <font name='Courier'>tie</font> as the effect to keep the sounding note going instead of starting a new one; the pitch may change, for example <font name='Courier'>C4:12 E4:12:tie</font>. Join a tie with another effect by a plus sign: <font name='Courier'>E4:12:slide+tie</font>. <b>Drums.</b> In the default soundfont each drum is its own one-shot instrument (Bass Drum 26, Snare Drum 27, Hi-Hat 34 ...) and always plays the drum to its end, whatever the step length. Instrument numbers are those of <font name='Courier'>docs/INSTRUMENTS.md</font>; an instrument the cart did not bring is refused with a message that names the line.", base))
 story.append(P("Writing music (<font name='Courier'>music.txt</font>)", h2))
 story.append(C("""; Each pattern lists four sfx numbers, one for each of the four lanes (the order does not matter:
 ; every sfx brings its own instrument).
 pattern 0: 2 0 3 1 loopstart     ; four sfx numbers.  '-' = nothing
 pattern 1: 2 - 3 1 loopend       ; loopend jumps back to the nearest loopstart
 pattern 2: - - - - stop          ; stop ends the music (never reached in a loop)"""))
-story.append(P("So a song is built from effects: write the bass line as one effect with a bass instrument, the melody as one with a lead instrument, the drums as one with the drum kit, then list which four play together in each pattern. The <font name='Courier'>jukebox</font> sample cart in the package is a complete working example (two original demo songs, sound effects and a tour of every instrument). Open its <font name='Courier'>sfx.txt</font> and <font name='Courier'>music.txt</font> beside this page.", base))
+story.append(P("So a song is built from effects: write the bass line as one effect with a bass instrument, the melody as one with a lead instrument, the drums as one with a drum instrument, then list which four play together in each pattern. The <font name='Courier'>jukebox</font> sample cart in the package is a complete working example (two original demo songs, sound effects and a tour of every instrument). Open its <font name='Courier'>sfx.txt</font> and <font name='Courier'>music.txt</font> beside this page.", base))
 story.append(P("Playing sound from Lua", h2))
 story.append(T([
     ["Call", "Meaning"],
@@ -317,7 +317,7 @@ function _update()
   if btn(RIGHT) then x = x + 1 end
   if btn(UP)    then y = y - 1 end
   if btn(DOWN)  then y = y + 1 end
-  if btnp(A) then inote(3, 81, 6, 12) end    -- btnp = pressed this frame only; instrument 3 = marimba, 81 = A5
+  if btnp(A) then inote(19, 81, 6, 12) end   -- btnp = pressed this frame only; instrument 19 = marimba, 81 = A5
 end
 function _draw()
   palette(0)                                   -- one of the console's 50 palettes
