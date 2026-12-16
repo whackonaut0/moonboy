@@ -122,7 +122,7 @@ get out of the way.
    * **bulk** — PSRAM, for the map, the palette map, and the cart itself.
 3. **The system cart loads.** The launcher is itself a Moonboy cart (`system/`), not special
    firmware code. It draws the boot animation, the cart list, and the settings screen.
-4. **You pick a cart** and it is read off the SD card (or the flash partition), validated, and run.
+4. **You pick a game cart** and it is read off the SD card, validated, and run. (The launcher and the diagnostics cart are system software built into the firmware; games are never built in and load from the SD card only.)
 
 ### The memory budget, and the one number that matters
 
@@ -163,8 +163,8 @@ board. The diagnostics cart names the right one on screen for each symptom:
 
 ## 4. The cart
 
-A cart is a `.mbc` file — a folder of files packed into one. It goes on the microSD card in a folder
-called `carts`, or into the flash partition.
+A cart is a `.mbc` file — a folder of files packed into one. A game cart goes on the microSD card in
+a folder called `carts`. Games load from the SD card only and are never built into the firmware.
 
 **What is in one:**
 

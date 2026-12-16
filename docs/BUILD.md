@@ -9,7 +9,7 @@ unknowns marked, not as a recipe someone has followed. Every open question is li
 ## 1. What a Moonboy is
 
 A 140 x 72 mm handheld with a 320 x 240 screen, nine buttons, a speaker and four colour LEDs under the screen.
-Games are Lua, carried on a microSD card or flashed in. The whole thing is one commercial board, a printed
+Games are Lua, carried on a microSD card (games are never built into the firmware). The whole thing is one commercial board, a printed
 shell, nine tactile switches, an LED stick and an I/O expander. There is no custom circuit board in this
 revision, on purpose: a board is the one part a beginner cannot fix at home.
 

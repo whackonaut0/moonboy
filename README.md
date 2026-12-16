@@ -72,7 +72,7 @@ idf.py build
 idf.py -p <PORT> flash monitor
 ```
 
-Follow `docs/BRINGUP.md` the first time. If you change a sample cart or the home screen, run `tools/pack_firmware_carts.sh path/to/moonboy-emu` to rebuild the carts that are built into the firmware.
+Follow `docs/BRINGUP.md` the first time. If you change the home screen or an embedded cart, run `tools/pack_firmware_carts.sh path/to/moonboy-emu` to rebuild the carts built into the firmware. Under the Director's SD-only ruling (2026-12-16) only system carts (the launcher and the diagnostics cart) belong in the firmware; the current firmware still embeds the sample games MOON SLOPE and STORM (code-side gap).
 
 ## Safety
 
