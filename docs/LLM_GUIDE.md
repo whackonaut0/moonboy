@@ -55,7 +55,7 @@ function _update()
   if btn(RIGHT) then x = x + 1 end
   if btn(UP)    then y = y - 1 end
   if btn(DOWN)  then y = y + 1 end
-  if btnp(A) then inote(3, 81, 6, 12) end    -- instrument 3 = marimba, 81 = the note A5
+  if btnp(A) then inote(19, 81, 6, 12) end    -- instrument 19 = marimba, 81 = the note A5
 end
 
 function _draw()
@@ -120,7 +120,7 @@ end
 
 ### Example 2: sprites made in code, a tile map with a palette per cell, and flags for solid tiles
 
-Sprite number n sits in the 128 x 128 sheet at x = (n % 16) * 8, y = (n // 16) * 8.
+Sprite number n sits in the 512 x 512 sheet at x = (n % 64) * 8, y = (n // 64) * 8.
 
 ```lua
 -- Example 2: sprites drawn in code, tile map, flags for solid tiles. A sprite pixel is 0 (see-through) or a shade 1..5;
@@ -175,7 +175,7 @@ function _init()
     for i = 1, 3 do
       for f = 1, 30 do coroutine.yield() end   -- wait 30 frames
       shake = 8
-      inote(26, 36, 8, 12)
+      inote(19, 36, 8, 12)   -- was 26, bass drum; the drum kit left the console bank, see sdk/carts/storm
     end
   end)
 end
@@ -235,7 +235,7 @@ end
 * **Game states:** a variable `state = "title"` / `"play"` / `"over"`, with `if state == "title" then ... end` in both `_update` and `_draw`.
 * **Several files:** `include("enemies")` runs `enemies.lua` once; the file can return a table.
 * **Look of the game:** pick palettes for different jobs (one for the world, one for the player, one for the HUD) and set them with `palette()` before drawing each group. Use the five shades for light and shadow: 1 for the background and outlines, 4 for highlights.
-* **Custom art:** the user draws a `sheet.png` (at most 128 x 128) in the five guide greys `000000 404040 808080 bfbfbf ffffff` (shades 1 to 5; transparent pixels are see-through) and gives it to the packer, or the game draws its own sprites with `sset(x, y, shade)` as in example 2. The art has no colours of its own; the palette is chosen when it is drawn.
+* **Custom art:** the user draws a `sheet.png` (at most 512 x 512) in the five guide greys `000000 404040 808080 bfbfbf ffffff` (shades 1 to 5; transparent pixels are see-through) and gives it to the packer, or the game draws its own sprites with `sset(x, y, shade)` as in example 2. The art has no colours of its own; the palette is chosen when it is drawn.
 
 ---
 
@@ -609,33 +609,30 @@ checks the values, and the bug above is caught only by the second.
 
 # Instruments
 
-**A game brings its own instruments.** This is not like the palettes, which are fixed in the
-console and which a game may not change. The console itself carries only three - Concert Harp (6),
-Marimba (19), Vibraphone (20) - because that is what its own menus need to make their own noises.
-Everything a game plays, the game carries.
+**A game brings its own instruments.** This is not like the 50 palettes, which are fixed in the
+console and which a game may not change. The console carries three - Concert Harp (6), Marimba (19),
+Vibraphone (20) - because that is what its own menus need. Everything a game plays travels with the
+game, in its cart, as `bank.mbsf`.
 
-They travel in the cart, as a file called `bank.mbsf`. Moonside Editor puts one there for you: it starts
-every project with `default.mbsf`, the 48-instrument set listed below, and writes it into the cart
-when you export. You can replace that file, and a game that needs twelve instruments rather than
-forty-eight should ship a smaller one - the full set is 1,108 KB of a 5 MB cart.
+This file lists `data/soundfonts/default.mbsf`, the soundfont Moonside Editor starts every project with and
+writes into the cart when you export. Replace it, or ship a smaller one: the full set is 1,108 KB of
+a 5 MB cart, and a game needing twelve instruments should not carry forty-eight.
 
-**If a cart asks for an instrument it did not bring, it is refused**, with a message naming the
-call. It is not silently silent. A cart with no `bank.mbsf` at all falls back to the console's three.
-
-A game picks an instrument by **number**, and the numbers below are the ones in `default.mbsf`:
+A cart that asks for an instrument it did not bring is refused, with a message naming the call. A cart
+with no `bank.mbsf` falls back to the console's three.
 
 - In a sound effect (`sfx.txt`): `sfx 3 inst=0 speed=6` and then notes, for example `C4 E4 G4`.
 - Straight from Lua: `inote(instrument, midi_note, frames [, volume])`, for example `inote(3, 60, 30)` plays middle C for half a second.
 - Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
 - An instrument only sounds on keys its zones cover; a key outside them is silent.
 
-**The soundfont Moonside Editor starts you with:** Moonboy VCSL (`data/soundfonts/default.mbsf`)
+**Soundfont:** Moonboy VCSL
 
 > **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
-> the number, never the sound, so a game and the soundfont it shipped with belong together. Keep
-> them together and nothing can drift; swap a soundfont for one with a different order and every
-> note changes instrument. For the same reason the console's own three kept their original numbers
-> when the built-in bank was cut back: 6, 19 and 20 are what they always were.
+> the number, never the sound, so a game and the soundfont it shipped with belong together.
+> Keep them together and nothing can drift; swap in a soundfont with a different order and
+> every note changes instrument. For the same reason the console's own three kept their
+> original numbers when the built-in bank was cut back: 6, 19 and 20 are what they always were.
 
 **Licence of the bank:** CC0 1.0 (public domain dedication)
 
