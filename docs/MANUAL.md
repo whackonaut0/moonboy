@@ -543,9 +543,11 @@ build-linux/emu/moonboy-emu /tmp/hello.mbc
 
 Exporting writes a cart folder and packs it to a `.mbc`.
 
-**Expect about 1.4 MB, and expect almost none of it to be your game.** The default soundfont — 48
-instruments every project ships with — is 1.1 MB of that. Your half of a small game is a few
-kilobytes. With a 5 MB ceiling there is plenty of room, so this is a surprise rather than a problem.
+**Your game's instruments travel with it, trimmed to what you use.** The editor starts from the
+48-instrument default soundfont (1.1 MB), but on export it writes only the instruments your
+project's sounds name, keeping their original numbers. A game with one sound and one instrument
+comes out in tens of kilobytes, not a megabyte; a project with no sounds carries no `bank.mbsf` at
+all and falls back to the console's three instruments.
 
 ---
 
@@ -567,7 +569,9 @@ in flash. It is deliberately small: it exists for the launcher's boot chime and 
 your game.
 
 **Your game brings its own.** A cart can carry a `bank.mbsf` file with its own instruments, and
-Moonside Editor puts the default 48-instrument soundfont in every cart it exports.
+Moonside Editor writes a trimmed copy of the default 48-instrument soundfont in every cart it
+exports: only the instruments the project's sounds use, with their original numbers kept. A cart
+whose project has no sounds has no `bank.mbsf` and uses the console's three.
 
 > **A cart's soundfont replaces the console's bank entirely while that cart runs.** It does not
 > overlay it. A cart with its own instruments cannot reach the console's three, and does not need to.

@@ -73,6 +73,12 @@ if(MB_BUILD_TESTS)
   add_executable(mb_fw_tests tests/test_fw_pure.c)
   target_link_libraries(mb_fw_tests PRIVATE mb_fw_pure)
   add_test(NAME firmware_helpers COMMAND mb_fw_tests)
+  # Trimming a cart's soundfont on export: canonical bytes against an independently generated
+  # fixture, plus the wholesale-replacement semantics (keeping instrument numbers, no console leak).
+  add_executable(mb_banktrim_tests tests/test_banktrim.c)
+  target_link_libraries(mb_banktrim_tests PRIVATE mb_host)
+  add_test(NAME bank_trim COMMAND mb_banktrim_tests
+           ${CMAKE_SOURCE_DIR}/data/soundfonts/default.mbsf ${CMAKE_SOURCE_DIR}/tests/trim_inst4.mbsf)
 
   # A soundfont a cart carries, generated from the console's own bank definition by the same tool a
   # game developer uses, and read back by the same code the console uses. The point is that the
@@ -122,5 +128,5 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(core firmware_helpers bank_pitch diag_cart system_cart firmware_carts PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(core firmware_helpers bank_trim bank_pitch diag_cart system_cart firmware_carts PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()

@@ -171,7 +171,7 @@ There is no SELECT button.
 
 ## 6. Sound
 
-Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moonside Editor puts a soundfont (`bank.mbsf`) in every cart it exports; the default is the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
+Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moonside Editor exports a trimmed soundfont (`bank.mbsf`) containing only the instruments the project's sounds use, with their original numbers kept; it starts from the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A project with no sounds carries no `bank.mbsf`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
 
 There are four **lanes**. Music and sound effects (sfx) play on lanes; a sfx that plays on a lane replaces the music on that lane for as long as it lasts. Notes that you play directly with `inote()` do not use a lane. Altogether 12 notes can sound at once (see "Things to know").
 
@@ -226,7 +226,7 @@ After `pattern:` write four entries: an sfx number, or `-` for none. Optional fl
 * `music(-1)` lets the music's notes die away with the instrument's release.
 * All notes are mixed together. Many loud notes at once can clip (distort); lower `vol` for chords.
 * A cart's soundfont travels inside the cart, so the same cart sounds the same on every Moonboy. A cart that asks for an instrument its soundfont does not have is refused with a message that names the call.
-* The instrument numbers listed in `docs/INSTRUMENTS.md` are those of the default cart soundfont, Moonboy VCSL (`data/soundfonts/default.mbsf`, CC0 1.0). A cart brings its own `bank.mbsf`; look names up with `instrument_name()` rather than guessing (see `docs/SOUNDBANK.md`).
+* The instrument numbers listed in `docs/INSTRUMENTS.md` are those of the default soundfont, Moonboy VCSL (`data/soundfonts/default.mbsf`, CC0 1.0). A cart brings a trimmed copy containing only the instruments its sounds use; trimming keeps the original numbers. Look names up with `instrument_name()` rather than guessing (see `docs/SOUNDBANK.md`).
 
 ## 7. LEDs
 

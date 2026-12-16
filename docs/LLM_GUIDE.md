@@ -35,7 +35,7 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 ` moves down 10), and every letter has its own width of 1 to 5 pixels, so never place text by counting characters: use `textw(str)` to centre or right-align it. About 27 capitals or 29 lower-case letters fit across the screen, and 12 lines fit down it.
 14. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..49, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
 15. Keep code simple and commented. The user may be a beginner.
-16. **Every sound is a recorded instrument of the cart's soundfont** (recorded piano, strings, bass, drums and so on). Moonside Editor writes the default 48-instrument soundfont into every cart as `bank.mbsf`; a cart with no `bank.mbsf` falls back to the console's three instruments. Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. A cart brings its own samples in `bank.mbsf`; only instrument numbers present in the cart's soundfont (the default list is in "The instrument bank" at the end of this file) exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
+16. **Every sound is a recorded instrument of the cart's soundfont** (recorded piano, strings, bass, drums and so on). Moonside Editor writes a trimmed `bank.mbsf` containing only the instruments the project's sounds use, keeping their original numbers; a project with no sounds writes no `bank.mbsf`, and a cart with no `bank.mbsf` falls back to the console's three instruments. Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. A cart brings its own samples in `bank.mbsf`; only instrument numbers present in the cart's soundfont (the default list is in "The instrument bank" at the end of this file) exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
 
 Do not claim that a game has been tested. You cannot run it; the user will.
 
@@ -412,7 +412,7 @@ There is no SELECT button.
 
 ## 6. Sound
 
-Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moonside Editor puts a soundfont (`bank.mbsf`) in every cart it exports; the default is the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
+Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moonside Editor exports a trimmed soundfont (`bank.mbsf`) containing only the instruments the project's sounds use, with their original numbers kept; it starts from the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A project with no sounds carries no `bank.mbsf`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
 
 There are four **lanes**. Music and sound effects (sfx) play on lanes; a sfx that plays on a lane replaces the music on that lane for as long as it lasts. Notes that you play directly with `inote()` do not use a lane. Altogether 12 notes can sound at once (see "Things to know").
 
@@ -467,7 +467,7 @@ After `pattern:` write four entries: an sfx number, or `-` for none. Optional fl
 * `music(-1)` lets the music's notes die away with the instrument's release.
 * All notes are mixed together. Many loud notes at once can clip (distort); lower `vol` for chords.
 * A cart's soundfont travels inside the cart, so the same cart sounds the same on every Moonboy. A cart that asks for an instrument its soundfont does not have is refused with a message that names the call.
-* The instrument numbers listed in `docs/INSTRUMENTS.md` are those of the default cart soundfont, Moonboy VCSL (`data/soundfonts/default.mbsf`, CC0 1.0). A cart brings its own `bank.mbsf`; look names up with `instrument_name()` rather than guessing (see `docs/SOUNDBANK.md`).
+* The instrument numbers listed in `docs/INSTRUMENTS.md` are those of the default soundfont, Moonboy VCSL (`data/soundfonts/default.mbsf`, CC0 1.0). A cart brings a trimmed copy containing only the instruments its sounds use; trimming keeps the original numbers. Look names up with `instrument_name()` rather than guessing (see `docs/SOUNDBANK.md`).
 
 ## 7. LEDs
 
@@ -575,7 +575,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
-| `bank.mbsf` | Optional. The game's own instruments. Moonside Editor puts one in automatically; without it a cart can only use the console's three. See "Instruments" below. |
+| `bank.mbsf` | Optional. The game's own instruments. Moonside Editor puts in a trimmed copy holding only the instruments the project's sounds use; without it a cart can only use the console's three. See "Instruments" below. |
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
@@ -614,9 +614,10 @@ console and which a game may not change. The console carries three - Concert Har
 Vibraphone (20) - because that is what its own menus need. Everything a game plays travels with the
 game, in its cart, as `bank.mbsf`.
 
-This file lists `data/soundfonts/default.mbsf`, the soundfont Moonside Editor starts every project with and
-writes into the cart when you export. Replace it, or ship a smaller one: the full set is 1,108 KB of
-a 5 MB cart, and a game needing twelve instruments should not carry forty-eight.
+This file lists `data/soundfonts/default.mbsf`, the soundfont Moonside Editor starts every project with.
+On export the editor trims it in C to the instruments the project's sounds use, keeping their original
+numbers, and writes that as the cart's `bank.mbsf` (a project with no sounds writes none). The full
+set is 1,108 KB of a 5 MB cart, and a game needing twelve instruments should not carry forty-eight.
 
 A cart that asks for an instrument it did not bring is refused, with a message naming the call. A cart
 with no `bank.mbsf` falls back to the console's three.

@@ -14,6 +14,7 @@
 #include "world.h"
 #include "sheets.h"
 #include "sound.h"
+#include "mb_soundbank.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -689,24 +690,45 @@ static int write_text(const char *path, const char *text)
     return 1;
 }
 
-static int write_sound_files(const char *dir, ui_table *so, ui_table *pa)
+static int write_sound_files(const char *dir, ui_table *so, ui_table *pa, char *err, size_t errcap)
 {
     char p[1024];
 
     /* The instruments travel with the game. The console keeps three, for its own menus; everything
      * a game plays it brings itself, so the soundfont the editor composed against goes in the cart
-     * beside the notes. Without this a cart would ask for instruments the console has never heard
-     * of and be refused on the hardware while sounding fine on the desk. */
+     * beside the notes. Only the instruments the project's sounds actually name are written: the
+     * exporter trims the default soundfont in C (mb_banktrim) and keeps the original instrument
+     * numbers, so a trimmed cart still cannot reach an instrument it did not ship - including the
+     * console's three. A project with no sounds carries no bank.mbsf and falls back to the console's
+     * three instruments. Any old bank.mbsf in the output folder is removed first. */
+    snprintf(p, sizeof p, "%s/bank.mbsf", dir);
+    remove(p);
     {
+        int used[128], nu = 0;
+        for (int i = 0; i < so->n && i < 64; i++) {
+            sound_t *s = tbl_at(so, i);
+            int inst = s->inst;
+            if (inst < 0) continue;
+            int seen = 0;
+            for (int k = 0; k < nu; k++) if (used[k] == inst) { seen = 1; break; }
+            if (!seen && nu < 128) used[nu++] = inst;
+        }
         size_t flen = 0;
         const unsigned char *fbytes = soundfont_bytes(&flen);
-        if (fbytes && flen) {
-            snprintf(p, sizeof p, "%s/bank.mbsf", dir);
+        if (nu > 0 && fbytes && flen) {
+            size_t tlen = 0;
+            char why[160] = "";
+            unsigned char *trim = mb_banktrim(fbytes, flen, used, nu, &tlen, why, sizeof why);
+            if (!trim) {
+                snprintf(err, errcap, "Could not trim the soundfont: %s", why);
+                return 0;
+            }
             FILE *bf = fopen(p, "wb");
-            if (!bf) return 0;
-            size_t put = fwrite(fbytes, 1, flen, bf);
+            if (!bf) { free(trim); return 0; }
+            size_t put = fwrite(trim, 1, tlen, bf);
             fclose(bf);
-            if (put != flen) return 0;
+            free(trim);
+            if (put != tlen) return 0;
         }
     }
 
@@ -807,7 +829,11 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
     snprintf(path, sizeof path, "%s/meta.txt", dir);
     if (!write_text(path, meta)) { snprintf(report, (size_t)rcap, "Could not write meta.txt"); return 0; }
 
-    if (!write_sound_files(dir, T[10], T[11])) { snprintf(report, (size_t)rcap, "Could not write the sound files"); return 0; }
+    { char werr[256] = "";
+      if (!write_sound_files(dir, T[10], T[11], werr, sizeof werr)) {
+          snprintf(report, (size_t)rcap, "%s", werr[0] ? werr : "Could not write the sound files");
+          return 0;
+      } }
 
     snprintf(report, (size_t)rcap,
              "Exported to %s\n%d of %d tiles used (%d left)\n%d map%s, %d sound%s, %d pattern%s\n"

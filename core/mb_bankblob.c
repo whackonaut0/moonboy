@@ -182,3 +182,178 @@ void *mb_bankblob_open(const uint8_t *data, size_t len, const mb_soundbank_t **o
     if (out) *out = &b->bank;
     return b;
 }
+
+/* ---------------------------------------------------------------- trimming on export */
+
+static void wr16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void wr32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+uint8_t *mb_banktrim(const uint8_t *src, size_t len, const int *instruments, int n,
+                     size_t *out_len, char *err, size_t errcap)
+{
+    if (out_len) *out_len = 0;
+    if (!src || len < BLOB_HDR) { fail(err, errcap, "the soundfont is too short to be one"); return NULL; }
+    if (memcmp(src, BLOB_MAGIC, 4) != 0) { fail(err, errcap, "that file is not a Moonboy soundfont"); return NULL; }
+    if (rd16(src + 4) != BLOB_VERSION) { fail(err, errcap, "this soundfont is not version 1"); return NULL; }
+    int ni = rd16(src + 8), nz = rd16(src + 10), ns = rd16(src + 12);
+    uint32_t off_i = rd32(src + 16), off_z = rd32(src + 20);
+    uint32_t off_s = rd32(src + 24), off_p = rd32(src + 28);
+    uint32_t off_n = rd32(src + 32), len_n = rd32(src + 36);
+    if (ni <= 0 || ni > MB_BANK_MAX_INSTRUMENTS) { fail(err, errcap, "the soundfont has an impossible number of instruments"); return NULL; }
+    if (nz < 0 || nz > MB_BANK_MAX_ZONES) { fail(err, errcap, "the soundfont has an impossible number of zones"); return NULL; }
+    if (ns < 0 || ns > MB_BANK_MAX_SAMPLES) { fail(err, errcap, "the soundfont has an impossible number of samples"); return NULL; }
+    if ((uint64_t)off_i + (uint64_t)ni * W_INST > len ||
+        (uint64_t)off_z + (uint64_t)nz * W_ZONE > len ||
+        (uint64_t)off_s + (uint64_t)ns * W_SAMPLE > len ||
+        (uint64_t)off_n + (uint64_t)len_n > len || off_p > len) {
+        fail(err, errcap, "the soundfont's tables run past the end of the file"); return NULL;
+    }
+
+    uint8_t keep[MB_BANK_MAX_INSTRUMENTS];
+    memset(keep, 0, sizeof keep);
+    int max_kept = -1;
+    for (int k = 0; k < n; k++) {
+        int id = instruments ? instruments[k] : -1;
+        if (id < 0 || id >= ni) {
+            if (err && errcap) snprintf(err, errcap, "instrument %d is not in the soundfont", id);
+            return NULL;
+        }
+        keep[id] = 1;
+        if (id > max_kept) max_kept = id;
+    }
+    if (max_kept < 0) { fail(err, errcap, "no instruments were selected"); return NULL; }
+    int oni = max_kept + 1;
+
+    /* First pass: count zones, discover samples in first-use order, and validate the source the
+     * same way mb_bankblob_open does. */
+    int smp_map[MB_BANK_MAX_SAMPLES];
+    for (int i = 0; i < ns; i++) smp_map[i] = -1;
+    int ons = 0, onz = 0;
+    for (int slot = 0; slot < oni; slot++) {
+        if (!keep[slot]) continue;
+        const uint8_t *ip = src + off_i + (size_t)slot * W_INST;
+        uint16_t first = rd16(ip);
+        uint8_t cnt = ip[2];
+        if (cnt && (uint32_t)first + cnt > (uint32_t)nz) {
+            fail(err, errcap, "an instrument in the soundfont names zones that are not in it"); return NULL;
+        }
+        for (int z = 0; z < cnt; z++) {
+            const uint8_t *zp = src + off_z + (size_t)(first + z) * W_ZONE;
+            uint16_t sm = rd16(zp + 2);
+            if (sm >= (uint16_t)ns) {
+                fail(err, errcap, "a zone in the soundfont names a sound that is not in it"); return NULL;
+            }
+            if (smp_map[sm] < 0) smp_map[sm] = ons++;
+            onz++;
+        }
+    }
+    /* Validate the used samples and total the PCM. */
+    size_t pcm_bytes = 0;
+    for (int si = 0; si < ns; si++) {
+        if (smp_map[si] < 0) continue;
+        const uint8_t *sp = src + off_s + (size_t)si * W_SAMPLE;
+        uint32_t pcm_off = rd32(sp);
+        uint16_t length = rd16(sp + 4), ls = rd16(sp + 6), le = rd16(sp + 8);
+        if ((uint64_t)off_p + pcm_off + length > len) {
+            fail(err, errcap, "a sound in the soundfont runs past the end of the file"); return NULL;
+        }
+        if (le > length || ls > le) {
+            fail(err, errcap, "a sound in the soundfont loops outside itself"); return NULL;
+        }
+        pcm_bytes += length;
+    }
+
+    /* Names, kept in slot order; an empty slot gets an empty name (one NUL byte). */
+    size_t names_len = 0;
+    size_t npos = 0;
+    for (int slot = 0; slot < oni; slot++) {
+        const char *nm = src + off_n + (npos <= len_n ? npos : len_n);
+        size_t avail = npos <= len_n ? len_n - npos : 0;
+        size_t sl = 0; while (sl < avail && nm[sl]) sl++;
+        if (keep[slot]) names_len += sl;
+        names_len += 1;                                  /* the NUL, for kept and empty slots alike */
+        npos += sl + (sl < avail ? 1 : 0);
+    }
+
+    size_t off_i2 = BLOB_HDR;
+    size_t off_z2 = off_i2 + (size_t)oni * W_INST;
+    size_t off_s2 = off_z2 + (size_t)onz * W_ZONE;
+    size_t off_n2 = off_s2 + (size_t)ons * W_SAMPLE;
+    size_t off_p2 = off_n2 + names_len;
+    size_t total = off_p2 + pcm_bytes;
+    uint8_t *out = (uint8_t *)calloc(1, total ? total : 1);
+    if (!out) { fail(err, errcap, "not enough memory to trim the soundfont"); return NULL; }
+
+    memcpy(out, BLOB_MAGIC, 4);
+    wr16(out + 4, (uint16_t)BLOB_VERSION);
+    wr16(out + 6, 0);
+    wr16(out + 8, (uint16_t)oni);
+    wr16(out + 10, (uint16_t)onz);
+    wr16(out + 12, (uint16_t)ons);
+    wr16(out + 14, 0);
+    wr32(out + 16, (uint32_t)off_i2);
+    wr32(out + 20, (uint32_t)off_z2);
+    wr32(out + 24, (uint32_t)off_s2);
+    wr32(out + 28, (uint32_t)off_p2);
+    wr32(out + 32, (uint32_t)off_n2);
+    wr32(out + 36, (uint32_t)names_len);
+
+    /* Second pass: write the instrument table, zone table, and PCM offsets. */
+    int out_zone = 0;
+    size_t pcm_at = 0;
+    uint32_t new_pcm[MB_BANK_MAX_SAMPLES];
+    for (int i = 0; i < ns; i++) new_pcm[i] = 0;
+    int sample_order[MB_BANK_MAX_SAMPLES];
+    memset(sample_order, 0, sizeof sample_order);
+    for (int si = 0; si < ns; si++) if (smp_map[si] >= 0) sample_order[smp_map[si]] = si;
+
+    for (int slot = 0; slot < oni; slot++) {
+        uint8_t *op = out + off_i2 + (size_t)slot * W_INST;
+        if (!keep[slot]) continue;                       /* empty instrument: 12 zero bytes */
+        const uint8_t *ip = src + off_i + (size_t)slot * W_INST;
+        uint16_t first = rd16(ip);
+        uint8_t cnt = ip[2];
+        wr16(op + 0, (uint16_t)out_zone);
+        op[2] = cnt;
+        op[3] = ip[3]; op[4] = ip[4]; op[5] = ip[5]; op[6] = ip[6]; op[7] = ip[7];
+        for (int z = 0; z < cnt; z++) {
+            const uint8_t *zp = src + off_z + (size_t)(first + z) * W_ZONE;
+            uint8_t *oz = out + off_z2 + (size_t)out_zone * W_ZONE;
+            uint16_t sm = rd16(zp + 2);
+            oz[0] = zp[0]; oz[1] = zp[1];
+            wr16(oz + 2, (uint16_t)smp_map[sm]);
+            oz[4] = 0;
+            out_zone++;
+        }
+    }
+    for (int oi = 0; oi < ons; oi++) {
+        int si = sample_order[oi];
+        const uint8_t *sp = src + off_s + (size_t)si * W_SAMPLE;
+        uint8_t *osp = out + off_s2 + (size_t)oi * W_SAMPLE;
+        new_pcm[oi] = (uint32_t)pcm_at;
+        wr32(osp + 0, new_pcm[oi]);
+        wr16(osp + 4, rd16(sp + 4));
+        wr16(osp + 6, rd16(sp + 6));
+        wr16(osp + 8, rd16(sp + 8));
+        wr16(osp + 10, rd16(sp + 10));
+        osp[12] = sp[12];
+        osp[13] = 0;
+        memcpy(out + off_p2 + pcm_at, src + off_p + rd32(sp), rd16(sp + 4));
+        pcm_at += rd16(sp + 4);
+    }
+    /* Names again, in slot order. Empty slots contribute their single NUL. */
+    size_t no = off_n2, nsrc = 0;
+    for (int slot = 0; slot < oni; slot++) {
+        const char *nm = src + off_n + (nsrc <= len_n ? nsrc : len_n);
+        size_t avail = nsrc <= len_n ? len_n - nsrc : 0;
+        size_t sl = 0; while (sl < avail && nm[sl]) sl++;
+        if (keep[slot]) { memcpy(out + no, nm, sl); no += sl; }
+        out[no++] = 0;
+        nsrc += sl + (sl < avail ? 1 : 0);
+    }
+    if (out_len) *out_len = total;
+    return out;
+}

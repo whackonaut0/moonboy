@@ -2,7 +2,8 @@
 # Two banks, two checks, because they have two different jobs.
 #
 #   core/mb_soundbank.c + docs/CONSOLE_SOUNDS.md   the three instruments the console's own menus use
-#   data/soundfonts/default.mbsf + INSTRUMENTS.md  the forty-eight a game starts with and ships
+#   data/soundfonts/default.mbsf + INSTRUMENTS.md  the forty-eight a project starts with; the exporter
+#                                                trims each cart's bank.mbsf to the instruments its sounds use
 #
 # Both are generated, and a generated file that has drifted from its source is a lie that reads like
 # documentation.

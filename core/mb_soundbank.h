@@ -64,4 +64,13 @@ void *mb_bankblob_open(const uint8_t *data, size_t len, const mb_soundbank_t **o
                        char *err, size_t errcap);
 void  mb_bankblob_free(void *handle);
 
+/* Builds a trimmed MBSF v1 soundfont (core/mb_bankblob.c) containing only the requested instrument
+ * numbers (0..127) from `src`. Instrument numbers are preserved: an unused slot below the highest
+ * kept number is written as an empty instrument, so the same instrument number plays the same
+ * sound and a missing one is still missing. Zones and samples keep their order; samples are
+ * deduplicated by first use and their PCM is copied whole. Returns a malloc'd buffer owned by the
+ * caller and sets *out_len, or returns NULL with a reason in err. */
+uint8_t *mb_banktrim(const uint8_t *src, size_t len, const int *instruments, int n,
+                     size_t *out_len, char *err, size_t errcap);
+
 #endif
