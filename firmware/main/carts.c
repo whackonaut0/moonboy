@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include "carts.h"
 #include "moonboy.h"
+#include "mb_fw_pure.h"
 #include "sdkconfig.h"
 #include "esp_heap_caps.h"
 
@@ -81,15 +82,13 @@ int carts_scan(cart_entry_t *out, int max, bool sd_present)
 int carts_load(const cart_entry_t *e, const uint8_t **blob, size_t *len, bool *must_free, char *err, size_t errsz)
 {
     *must_free = false;
-    if (e->embedded) { *blob = e->data; *len = e->len; return 0; }
+    if (e->embedded) {
+        if (mbfw_system_cart_check((unsigned long)e->len, (unsigned)CONFIG_MB_SYSTEM_CART_MAX_KB, err, errsz) != 0) return 1;
+        *blob = e->data; *len = e->len; return 0;
+    }
     struct stat st;
     if (stat(e->path, &st) != 0) { snprintf(err, errsz, "cannot read %s", e->path); return 1; }
-    size_t limit = (size_t)CONFIG_MB_CART_MAX_KB * 1024;
-    if (limit > MB_CART_MAX_BYTES) limit = MB_CART_MAX_BYTES;
-    if ((size_t)st.st_size > limit) {
-        snprintf(err, errsz, "cart is %u KB, this firmware allows %u KB", (unsigned)((st.st_size + 1023) / 1024), (unsigned)(limit / 1024));
-        return 1;
-    }
+    if (mbfw_sd_cart_check((unsigned long)st.st_size, err, errsz) != 0) return 1;
     /* A cart is held whole and the engine points straight into it, so a big one has to come from
      * PSRAM: the internal heap is 512 KB and most of it is spoken for by the tile sheet and the
      * framebuffer. MALLOC_CAP_8BIT alone lets the allocator decide, and what it decides depends on

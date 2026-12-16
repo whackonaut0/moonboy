@@ -31,6 +31,17 @@ void mbfw_anaglyph_luts(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t lut_left[M
 void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_w, int src_row0, int src_rows,
                                const uint16_t lut_left[MB_NUM_COLORS], const uint16_t lut_right[MB_NUM_COLORS], uint16_t *dst);
 
+/* Cart-size acceptance. An SD game cart may be up to MB_CART_MAX_BYTES (5 MB, the documented
+ * game-cart ceiling); returns 0 when accepted, else 1 and fills err with the message the console
+ * shows ("cart is X KB, this firmware allows Y KB"). */
+int mbfw_sd_cart_check(unsigned long size, char *err, size_t errsz);
+/* Embedded system carts (launcher and diagnostics) are guarded separately by their own limit
+ * in KB (CONFIG_MB_SYSTEM_CART_MAX_KB, default 128). Not a game limit. */
+#ifndef MB_SYSTEM_CART_MAX_KB
+#define MB_SYSTEM_CART_MAX_KB 128
+#endif
+int mbfw_system_cart_check(unsigned long size, unsigned limit_kb, char *err, size_t errsz);
+
 /* Button expander: two bytes read from MCP23017 GPIOA, GPIOB. A pressed button pulls its pin to GND (bit = 0).
  * Returns a mask with bit MB_xxx set for every pressed button.
  * Pin assignment is the PROPOSED map from the working document (section 5, "Button map"). */

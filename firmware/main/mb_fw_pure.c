@@ -1,4 +1,5 @@
 #include "mb_fw_pure.h"
+#include <stdio.h>
 
 void mbfw_pal565(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t out[MB_NUM_COLORS], int swap_bytes)
 {
@@ -54,6 +55,27 @@ void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int sr
                    d1[x * 2] = c; d1[x * 2 + 1] = c; }
         }
     }
+}
+
+int mbfw_sd_cart_check(unsigned long size, char *err, size_t errsz)
+{
+    if (size > (unsigned long)MB_CART_MAX_BYTES) {
+        snprintf(err, errsz, "cart is %u KB, this firmware allows %u KB",
+                 (unsigned)((size + 1023) / 1024), (unsigned)(MB_CART_MAX_BYTES / 1024));
+        return 1;
+    }
+    return 0;
+}
+
+int mbfw_system_cart_check(unsigned long size, unsigned limit_kb, char *err, size_t errsz)
+{
+    unsigned long limit = (unsigned long)limit_kb * 1024;
+    if (size > limit) {
+        snprintf(err, errsz, "system cart is %u KB, this firmware allows %u KB",
+                 (unsigned)((size + 1023) / 1024), (unsigned)(limit / 1024));
+        return 1;
+    }
+    return 0;
 }
 
 uint32_t mbfw_buttons_from_mcp(uint8_t gpioa, uint8_t gpiob)

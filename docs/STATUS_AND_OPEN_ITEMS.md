@@ -85,7 +85,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | LED brightness cap | 128 of 255 | Current budget of the J4 pin is unknown (open item O-13) |
 | LED cut-off battery voltage | 3500 mV (100 mV hysteresis) | Not measured on the real battery |
 | I2C speed | 400 kHz | Not checked against all devices |
-| Largest cart the firmware loads from SD into RAM | 128 KB (`CONFIG_MB_CART_MAX_KB`) | RAM headroom not measured. Core game-cart ceiling is 5 MB. The Director's SD-only ruling says this setting must not limit games; the code does not match yet |
+| Largest cart the firmware loads from SD into RAM | 5 MB (`MB_CART_MAX_BYTES`) | Matches the documented game-cart ceiling; RAM headroom not measured. Embedded system carts have a separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard, default 128 KB, not a game limit |
 | 3D colour mix (red from the brightness of the left image) | Luma weights 54/183/19 | Looks plausible in the emulator; the panel's red/cyan separation through real glasses is untested |
 | Cart menu: BOOT tap / hold, leave cart by holding BOOT or START for 3 s | | Moonboy design choice |
 | Button expander MCP23017 at address 0x20, button-to-pin map | | **Proposed hardware, still awaiting your OK**; without it, only the BOOT button works |

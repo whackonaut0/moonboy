@@ -87,14 +87,14 @@ menu "Moonboy"
         help
             Waveshare's BSP uses 400 kHz on this bus.
 
-    config MB_CART_MAX_KB
-        int "Largest cart that is loaded from the SD card into RAM (KB)"
+    config MB_SYSTEM_CART_MAX_KB
+        int "Largest embedded system cart (launcher / diagnostics) accepted (KB)"
         default 128
         range 16 512
         help
-            PROPOSED firmware-side cap: the largest cart the firmware loads from the SD card into RAM.
-            The core cart limit is 5 MB (MB_CART_MAX_BYTES in core/mb_config.h), so this firmware default
-            of 128 KB is lower. Carts built into the firmware image are not copied to RAM and are not
-            limited by this. The right value has to be measured on the real board.
+            Guard for the system carts built into the firmware image (the launcher and the diagnostics
+            cart). They are read straight from flash and are not copied to RAM. This is NOT a game
+            size limit: SD-card game carts are accepted up to the documented MB_CART_MAX_BYTES
+            (5 MB, core/mb_config.h).
 
 endmenu

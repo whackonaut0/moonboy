@@ -98,6 +98,22 @@ int main(void)
         CHECK(a[0] == (uint16_t)(ll[0] | lr[0]));
     }
 
+    /* Cart-size acceptance: SD game carts are checked against the documented 5 MB ceiling
+     * (MB_CART_MAX_BYTES), not the old 128 KB firmware setting. One byte under is accepted, one
+     * byte over is refused with the documented message. */
+    {
+        char err[96] = "";
+        CHECK(mbfw_sd_cart_check((unsigned long)MB_CART_MAX_BYTES - 1, err, sizeof err) == 0);
+        CHECK(mbfw_sd_cart_check((unsigned long)MB_CART_MAX_BYTES, err, sizeof err) == 0);
+        CHECK(mbfw_sd_cart_check((unsigned long)MB_CART_MAX_BYTES + 1, err, sizeof err) != 0);
+        CHECK(strcmp(err, "cart is 5121 KB, this firmware allows 5120 KB") == 0);
+        CHECK(mbfw_sd_cart_check(128ul * 1024 + 1, err, sizeof err) == 0);   /* old 128 KB cap is gone */
+        /* The separate embedded system-cart guard stays at its conservative default (128 KB). */
+        CHECK(mbfw_system_cart_check((unsigned long)MB_SYSTEM_CART_MAX_KB * 1024, MB_SYSTEM_CART_MAX_KB, err, sizeof err) == 0);
+        CHECK(mbfw_system_cart_check((unsigned long)MB_SYSTEM_CART_MAX_KB * 1024 + 1, MB_SYSTEM_CART_MAX_KB, err, sizeof err) != 0);
+        CHECK(strcmp(err, "system cart is 129 KB, this firmware allows 128 KB") == 0);
+    }
+
     /* MCP23017 button map */
     CHECK(mbfw_buttons_from_mcp(0xFF, 0xFF) == 0);
     CHECK(mbfw_buttons_from_mcp(0xFE, 0xFF) == (1u << MB_UP));

@@ -65,7 +65,7 @@ patterns is on the order of 25 KB.
 | Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
 | Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
 | Board RAM | 512 KB internal SRAM **plus 8 MB PSRAM** | ESP32-S3R8. The framebuffer stays internal; the Lua heap goes to PSRAM |
-| Current firmware SD load cap | `CONFIG_MB_CART_MAX_KB`, default **128 KB**, PROPOSED | firmware `carts.c`; the Director's SD-only ruling (2026-12-16) says this setting must not limit games, and the code does not match the ruling yet (code-side gap) |
+| Firmware SD cart acceptance cap | none below the game-cart ceiling: SD carts are accepted up to **5 MB** (`MB_CART_MAX_BYTES`) | firmware `carts.c` (`mbfw_sd_cart_check`). Embedded system carts (launcher, diagnostics) have a separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard, default 128 KB; it is not a game limit |
 
 ## Controls
 
