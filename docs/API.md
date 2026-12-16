@@ -20,13 +20,13 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 
 **Runaway guard.** Each callback (`main.lua`, `_init`, `_update`, `_draw`) may run at most 5,000,000 Lua VM instructions; after that the cart stops with "script ran too long". This is a guard against infinite loops, not a speed measure. How much a real device can do per frame has to be measured on the hardware.
 
-**Memory.** The Lua heap is limited to 192 KB (PROPOSED). `mem()` returns the amount in use, in KB.
+**Memory.** The Lua heap is **2 MB**, in PSRAM. `mem()` returns the amount in use, in KB; `hwinfo().lua_limit` returns the limit in bytes. The cart itself may be up to 5 MB. These two are one decision and move together - see `docs/DECISIONS_LEDGER.md`.
 
 ## 2. Screen, colours, numbers
 
 * The screen is **320 x 240** pixels, the panel's own resolution. (It was 160 x 120, doubled up to the panel, while the console lived on a board with 512 KB of memory.) (0,0) is the top-left pixel.
-* The constants `SCREEN_W` (160) and `SCREEN_H` (120) are available to every cart.
-* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 4 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
+* The constants `SCREEN_W` and `SCREEN_H` are available to every cart and hold the screen **this cart asked for**: 320 and 240 unless its `meta.txt` says `screen: 160x120`. Use them rather than writing 320 and 240 into the code, so a cart that changes its mind does not have to be rewritten.
+* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 5 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
 * A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..5 is a Lua error (it is not silently clamped).
 * Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
 * Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
