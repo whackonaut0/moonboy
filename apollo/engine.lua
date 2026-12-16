@@ -1,4 +1,4 @@
--- The Moonboy game engine the Apollo Editor writes out with every cart.
+-- The Moonboy game engine the Moonside Editor writes out with every cart.
 --
 -- It is deliberately a plain readable Lua file rather than a black box: the whole point of the console is
 -- that a developer can open what the editor made and change it. Everything the editor knows lives in

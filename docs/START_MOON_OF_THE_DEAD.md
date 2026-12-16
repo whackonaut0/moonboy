@@ -13,7 +13,7 @@ have, not promised.
 | **512 x 512 px** | the console's map | at 16px tiles that is **32 x 32 tiles a map** |
 | **320 x 240** | the screen | **20 x 15 tiles** visible at once |
 | **192 KB** | your game's memory | 128 KB if you turn 3D on |
-| **12 sheets** | what Apollo imports | they all merge into the one 256 at export |
+| **12 sheets** | what Moonside Editor imports | they all merge into the one 256 at export |
 
 The tile budget is the one that will bite. Export prints where you stand every time:
 
@@ -88,7 +88,7 @@ Three habits that pay for themselves:
 * **Reuse 8x8 blocks on purpose.** A 16x16 wall whose four quarters are identical costs 1 tile, not 4.
 * **Keep sprites flat.** Noise is what makes blocks distinct, and distinct blocks are what cost.
 * **Draw in one palette's colours** rather than the greys if you want to see the real look while you
-  work - Apollo recognises it and tells you which palette it was.
+  work - Moonside Editor recognises it and tells you which palette it was.
 
 ---
 

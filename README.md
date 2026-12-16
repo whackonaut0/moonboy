@@ -2,7 +2,7 @@
 
 **Start with [`CONSTITUTION.md`](CONSTITUTION.md): what is settled about the console and what is still open.**
 
-A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. An optional **red/cyan 3D mode** is a setting on the home screen. A free drag-and-drop editor, **Apollo Editor**, is planned and **not started**.
+A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. An optional **red/cyan 3D mode** is a setting on the home screen. A free drag-and-drop editor, **Moonside Editor**, is planned and **not started**. (It was called Apollo Editor before 2026-12-16.)
 
 **Status: version 0.3, pre-hardware.** The core, the desktop emulator and the firmware exist. The firmware has been compiled but has never run on a real board. Read `docs/STATUS_AND_OPEN_ITEMS.md` first.
 
@@ -43,14 +43,14 @@ build-linux/emu/moonboy-emu sdk/carts/diag        # the diagnostics cart; slope 
 pictures — the console, the firmware, the SDK and every tab of the editor. If you are taking
 over the project rather than using it, start at `handoff/README.md`.
 
-To make a game rather than run one, open `sdk/examples/hello/hello.apollo` in Apollo. It is the
+To make a game rather than run one, open `sdk/examples/hello/hello.apollo` in Moonside Editor. It is the
 smallest project the editor will open - about 25 lines - and `sdk/examples/hello/README.md` explains
 every one of them.
 
 You do not need the editor's window to try it - it exports and runs from the command line:
 
 ```
-build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo                      # open it in Apollo
+build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo                      # open it in Moonside Editor
 build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo --export /tmp/hello  # or just export it
 build-linux/emu/moonboy-emu /tmp/hello.mbc                                      # and run what came out
 ```

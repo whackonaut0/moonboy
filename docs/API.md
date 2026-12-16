@@ -194,7 +194,7 @@ The functions `tone()`, `note()` and `duty()` do not exist on the Moonboy. Calli
 
 ### Music and sound effects (sfx.txt and music.txt)
 
-For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Apollo Editor, the editor, reads and writes the same files.)
+For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Moonside Editor, the editor, reads and writes the same files.)
 
 **`sfx.txt`** holds up to 64 sound effects (numbers 0..63). Each starts with a header line, followed by its steps (at most 32):
 

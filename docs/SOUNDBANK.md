@@ -1,6 +1,6 @@
 # The Moonboy sound bank: how to replace it with your own
 
-**Games carry their own instruments.** The console keeps three for its own menus - unlike the 50 palettes, which are fixed and which a game may not change. A game picks an instrument by number (`inote(inst, midi, frames)` in Lua, `inst=N` in `sfx.txt`) out of the soundfont it shipped in its own cart. The default one Apollo provides is listed in `docs/INSTRUMENTS.md`; the format a cart carries it in is `core/mb_bankblob.c`.
+**Games carry their own instruments.** The console keeps three for its own menus - unlike the 50 palettes, which are fixed and which a game may not change. A game picks an instrument by number (`inote(inst, midi, frames)` in Lua, `inst=N` in `sfx.txt`) out of the soundfont it shipped in its own cart. The default one Moonside Editor provides is listed in `docs/INSTRUMENTS.md`; the format a cart carries it in is `core/mb_bankblob.c`.
 
 **The bank in this package is a placeholder.** It was made by `tools/synth_placeholder_bank.py` purely from formulas (sine sums, filtered noise, plucked-string simulation). No recording, sample or soundfont from anywhere else is in it. It is deliberately lo-fi (8-bit, at most 22050 Hz). Its licence line says *Unassigned*: the project owner chooses the licence. It is **not** declared CC0 or anything else.
 

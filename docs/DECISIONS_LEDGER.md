@@ -10,7 +10,7 @@ Three states and nothing in between:
 | **AWAITING HARDWARE** | the design is chosen; a measurement on a real board confirms or breaks it. The fallback is written down *before* the measurement, so nobody improvises on a bench at midnight. |
 | **UNASSIGNED** | nobody has decided. Not a bug, not an oversight — just open. |
 
-Last reviewed: **2026-12-15 (UTC)**, at v0.22.0. Nothing in here has run on a real board.
+Last reviewed: **2026-12-16 (UTC)**, at v0.22.0. Nothing in here has run on a real board.
 
 Dates here are UTC, which is what GitHub and CI show. Worth stating: v0.22.0 was committed at 23:23 on the 14th in US Eastern time, so a local clock and this line disagree by a day. The footer below applies to this line too.
 
@@ -35,8 +35,9 @@ Dates here are UTC, which is what GitHub and CI show. Worth stating: v0.22.0 was
 | Diagnostic API `hwinfo()` | read-only facts: SRAM, PSRAM, touch chip, cart size, Lua heap, screen | LLM_GUIDE §10, `core/mb_lua.c` | Approved 2026-12-14, narrowly: facts, not permissions. A fresh table each call, nothing read back, so a cart cannot write through it. Desktop hosts report `hardware = false` rather than zeros. **No other new cart API without asking first** |
 | Project handed to a new team | Freebuff implements, Lumo + manages and audits, Whacko directs | `handoff/` | Decided 2026-12-15. The separation is the point: the director owns the product, the auditor checks claims, the implementer proposes and does not decide. `handoff/GOVERNANCE.md` is the whole arrangement |
 | CI must be green on all four jobs | linux (with sanitizers), windows, android, firmware | `.github/workflows` | Three failures were found on 2026-12-15 that all predated this session: a 2.3 MB leak under LeakSanitizer, MSYS paths handed to native Windows binaries, and artifact storage full. A local `ctest` does not run the sanitizer build, so "all green" locally said nothing about CI |
-| A field that is not set reads as zero | engine and exporter alike | `apollo/engine2.lua` | Already the cart format's contract; the engine broke it in one place and a hand-written project died on frame one. Apollo writes every field when it saves, so only a minimal project reaches it. Found 2026-12-15 by writing one |
+| A field that is not set reads as zero | engine and exporter alike | `apollo/engine2.lua` | Already the cart format's contract; the engine broke it in one place and a hand-written project died on frame one. Moonside Editor writes every field when it saves, so only a minimal project reaches it. Found 2026-12-15 by writing one |
 | Touch is scaled to the cart's screen | `mbfw_touch_to_game` takes `screen_w/h` | `mb_fw_pure.c` | The firmware mapped the panel to 320 × 240 whatever the cart asked for, so a 160 × 120 cart's touch died outside the top-left quarter — on the board only, since the emulator always scaled correctly. Found 2026-12-14 |
+| Editor name | **Moonside Editor** (was Apollo Editor) | `README.md`, `docs/MANUAL.md`, `apollo/brand.c` and other visible strings | Decided by the Director, 2026-12-16. Rename is split: Pass 1 (this change) renames visible strings only — window title, splash, tooltips, and the documents including generated PDFs. Internal identifiers (`apollo2` executable, `engine2.lua` paths, file formats such as `.apollo`, the `claude/` directory) stay until a separate Pass 2 |
 
 ---
 
@@ -67,9 +68,9 @@ Nobody has decided these. They are not waiting on anything.
 | `I2C_ADDR_MCP23017` = 0x20 | `[PROP]` — our choice; confirmed clear of the IMU (0x6B) and RTC (0x51) |
 | `PIN_SPARE_IO` = GPIO15 | `[PROP]` — unassigned, no purpose yet |
 | Final palette list | 50 in place; lock before anything ships publicly |
-| Error sound, sfx 8 | reserved and deliberately unwritten — the director is writing it in Apollo |
+| Error sound, sfx 8 | reserved and deliberately unwritten — the director is writing it in Moonside Editor |
 | Physical cartridge | carts are `.mbc` files on a microSD; a physical cartridge is not specified |
-| LED event in Apollo | the console drives its four LEDs from Lua with `led()` and `ledall()`, but the editor has **no action for them at all** — a game made entirely in Apollo cannot light them. Found 2026-12-15 while writing the hello example |
+| LED event in Moonside Editor | the console drives its four LEDs from Lua with `led()` and `ledall()`, but the editor has **no action for them at all** — a game made entirely in Moonside Editor cannot light them. Found 2026-12-15 while writing the hello example |
 | Moonbase | vision only, not designed until after v1 |
 
 ---
@@ -81,9 +82,9 @@ Decided against for now, for reasons that could change. Not dead ideas — stand
 | Idea | Why not now | What would change it |
 |---|---|---|
 | **Denser multi-card launcher** — smaller cards, three or four games on screen instead of the selected one and a neighbour | the library stays small, so density buys nothing; the panel is 2.8″, so readability wins; and the scaled composition is the layout already approved | a library large enough that scrolling one card at a time is tedious |
-| **Soundfont trimming on export** — ship only the instruments a game actually uses | the library is small, the 1.1 MB stamp is harmless at a 5 MB ceiling, and working out which instruments are reachable is editor complexity for no present gain | creators multiplying, or cart size pressure. **The number, so nobody measures it again:** `sdk/examples/hello` exports to **1.4 MB, of which 1.1 MB is the default 48-instrument soundfont** and a few KB is the game. Every Apollo project pays that, whether it plays one instrument or all 48 |
+| **Soundfont trimming on export** — ship only the instruments a game actually uses | the library is small, the 1.1 MB stamp is harmless at a 5 MB ceiling, and working out which instruments are reachable is editor complexity for no present gain | creators multiplying, or cart size pressure. **The number, so nobody measures it again:** `sdk/examples/hello` exports to **1.4 MB, of which 1.1 MB is the default 48-instrument soundfont** and a few KB is the game. Every Moonside Editor project pays that, whether it plays one instrument or all 48 |
 | **Streaming cart audio** (Option 2) — PCM off SD with a ring buffer | a cart is held whole in memory already, so a soundfont inside one costs its own bytes and nothing more. There is nothing to stream from | music beds or voice that will not fit a 5 MB cart. Costed: 8 KB a voice, 32 KB for four, ~9% of SD bandwidth, 5–10 ms to start. See `claude/cart-soundfont-spec.md` |
-| **Lifting Apollo's editor shell as a shared base** for another console's editor | Apollo is mid-flight and foundational bugs are still surfacing; a fork would inherit today's bugs and none of tomorrow's fixes | Apollo settling |
+| **Lifting Moonside Editor's editor shell as a shared base** for another console's editor | Moonside Editor is mid-flight and foundational bugs are still surfacing; a fork would inherit today's bugs and none of tomorrow's fixes | Moonside Editor settling |
 
 ---
 

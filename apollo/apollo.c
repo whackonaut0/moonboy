@@ -671,7 +671,7 @@ int export_cart(const char *dir)
     snprintf(path, sizeof path, "%s/data.lua", dir);
     FILE *f = fopen(path, "wb");
     if (!f) { note("Could not write into %.880s", dir); free(u); free(cell); return 0; }
-    fprintf(f, "-- Written by the Apollo Editor. Everything the engine needs that is not code.\n");
+    fprintf(f, "-- Written by the Moonside Editor. Everything the engine needs that is not code.\n");
     fprintf(f, "local D = {}\nD.W, D.H = %d, %d\n", MAP_W, MAP_H);
     /* The ground goes out as two byte strings rather than a table of cells. A table per cell is 16,384
      * Lua tables for one map, which overruns the console's 192 KB before a game even starts -- found by
@@ -783,7 +783,7 @@ int export_cart(const char *dir)
     snprintf(path, sizeof path, "%s/sfx.txt", dir);
     f = fopen(path, "wb");
     if (f) {
-        fprintf(f, "; Written by the Apollo Editor.\n");
+        fprintf(f, "; Written by the Moonside Editor.\n");
         for (int i = 0; i < MAX_SFX; i++) {
             sfxdef_t *s = &p->sfx[i];
             if (!s->used) continue;
@@ -806,7 +806,7 @@ int export_cart(const char *dir)
     f = fopen(path, "wb");
     if (f) {
         static const char *N[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
-        fprintf(f, "; Written by the Apollo Editor.\n");
+        fprintf(f, "; Written by the Moonside Editor.\n");
         int any = 0;
         for (int i = 0; i < MAX_PATTERNS; i++) {
             pattern_t *q = &p->pat[i];
@@ -833,7 +833,7 @@ int export_cart(const char *dir)
     f = fopen(path, "wb");
     if (f) {
         fprintf(f, "title: %s\nauthor: %s\nversion: 0.1\nid: apollo-%08x\npalette: %d\n",
-                p->title[0] ? p->title : "Untitled", p->author[0] ? p->author : "Apollo",
+                p->title[0] ? p->title : "Untitled", p->author[0] ? p->author : "Moonside Editor",
                 (unsigned)(uniq * 2654435761u), A.pal);
         fclose(f);
     }
@@ -1010,7 +1010,7 @@ int main(int argc, char **argv)
             return 0;
         }
         else if (!strcmp(argv[i], "--help")) {
-            printf("Apollo Editor\n"
+            printf("Moonside Editor\n"
                    "  apollo [FILE.png | FILE.apollo] [options]\n"
                    "  --headless        print the tile budget and exit\n"
                    "  --export DIR      write a playable cart into DIR and exit\n"
@@ -1034,7 +1034,7 @@ int main(int argc, char **argv)
     }
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_Window *win = SDL_CreateWindow("Apollo Editor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    SDL_Window *win = SDL_CreateWindow("Moonside Editor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        1280, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!win || !ren) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }

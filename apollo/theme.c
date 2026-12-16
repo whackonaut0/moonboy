@@ -90,7 +90,7 @@ void theme_set(int pal, SDL_Renderer *r)
         UI_BG = OWN[0]; UI_PANEL = OWN[1]; UI_SUNK = OWN[2]; UI_EDGE = OWN[3];
         UI_MINT = OWN[4]; UI_MINT_DIM = OWN[5]; UI_PALE = OWN[6]; UI_INK = OWN[7];
         UI_WARN = OWN[8]; UI_GOLD = OWN[9];
-        snprintf(s_label, sizeof s_label, "Apollo mint");
+        snprintf(s_label, sizeof s_label, "Moonside mint");
     } else {
         UI_BG       = shade(pal, 1);
         UI_PANEL    = shade(pal, 2);

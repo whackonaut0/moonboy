@@ -1,4 +1,4 @@
--- The Moonboy engine that Apollo writes into every cart.
+-- The Moonboy engine that Moonside Editor writes into every cart.
 --
 -- It is a plain readable Lua file on purpose. The console's promise is that you can open what the editor
 -- made and change it, so nothing here is a black box: everything the editor knows lives in data.lua, and

@@ -441,7 +441,7 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
     if (sub < 1) sub = 1;
     g_sub = sub;
 
-    fputs("-- Written by Apollo. Everything the editor knows; engine in main.lua.\nlocal D = {}\n", f);
+    fputs("-- Written by Moonside Editor. Everything the editor knows; engine in main.lua.\nlocal D = {}\n", f);
 
     /* the tiles' behaviour, indexed by console tile number + 1 */
     /* What a tile does to whoever stands on it used to be written here as 257 pairs of zeros: the
@@ -475,7 +475,7 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
             mf = fopen(mp, "wb");
             if (!mf) { sayf(P, "Could not write map%d.lua\n", mi); P->fail = 1; continue; }
         }
-        fputs("-- One map, written by Apollo. Loaded on its own so the console holds one at a time.\n",
+        fputs("-- One map, written by Moonside Editor. Loaded on its own so the console holds one at a time.\n",
               mf);
         fputs("return {\n", mf);
         /* and in data.lua, the little the game needs before it has loaded this map */
@@ -713,7 +713,7 @@ static int write_sound_files(const char *dir, ui_table *so, ui_table *pa)
     snprintf(p, sizeof p, "%s/sfx.txt", dir);
     FILE *f = fopen(p, "wb");
     if (!f) return 0;
-    fputs("; written by Apollo\n", f);
+    fputs("; written by Moonside Editor\n", f);
     for (int i = 0; i < so->n && i < 64; i++) {
         sound_t *s = tbl_at(so, i);
         fprintf(f, "sfx %d inst=%d speed=%d", i, s->inst, s->speed > 0 ? s->speed : 6);
@@ -725,7 +725,7 @@ static int write_sound_files(const char *dir, ui_table *so, ui_table *pa)
     snprintf(p, sizeof p, "%s/music.txt", dir);
     f = fopen(p, "wb");
     if (!f) return 0;
-    fputs("; written by Apollo\n", f);
+    fputs("; written by Moonside Editor\n", f);
     for (int i = 0; i < pa->n && i < 64; i++) {
         pattern_t *q = tbl_at(pa, i);
         int lane[4] = { q->lane1, q->lane2, q->lane3, q->lane4 };

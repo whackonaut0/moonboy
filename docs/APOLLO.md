@@ -1,4 +1,4 @@
-# Apollo Editor — first-pass design, and where it meets the hardware
+# Moonside Editor — first-pass design, and where it meets the hardware
 
 The director's brief, 2026-12-01, and the rulings needed to build it. He asked for the technical kinks
 ironed out rather than handed back, so the rulings below are made, not proposed. Any of them can be changed;
@@ -180,7 +180,7 @@ The console has no free colour. Art is five shades plus transparency; the 50 pal
 runtime. An editor that let you import a 24-bit PNG and paint a whole map with it would be lying to you
 until the moment the cart ran on hardware.
 
-So Apollo does not store imported art as a picture. It stores **shade numbers, 0 to 5**, exactly as the
+So Moonside Editor does not store imported art as a picture. It stores **shade numbers, 0 to 5**, exactly as the
 packer does, and it decides them at import:
 
 * a pixel in the five guide greys (`000000 404040 808080 BFBFBF FFFFFF`) is that shade;
@@ -191,7 +191,7 @@ packer does, and it decides them at import:
 
 The report sits beside the sheet on the ART and TILES tabs, in red when the art is off-palette, listing
 the first offending colours so they can be found in Aseprite. Importing off-palette art jumps to the ART
-tab rather than letting it pass unnoticed. `tools/check_import_rules.sh` holds Apollo to this with three
+tab rather than letting it pass unnoticed. `tools/check_import_rules.sh` holds Moonside Editor to this with three
 fixtures in `tests/art/`: guide greys, palette 6, and an off-palette sheet.
 
 Because art is only shades, **everything drawn in the editor is drawn through a palette**, and the

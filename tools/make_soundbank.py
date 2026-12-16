@@ -427,7 +427,7 @@ def emit_md(b, insts, zones, samples, data_cache, total):
          'console and which a game may not change. The console carries three - Concert Harp (6), Marimba (19),',
          'Vibraphone (20) - because that is what its own menus need. Everything a game plays travels with the',
          'game, in its cart, as `bank.mbsf`.', '',
-         'This file lists `data/soundfonts/default.mbsf`, the soundfont Apollo starts every project with and',
+         'This file lists `data/soundfonts/default.mbsf`, the soundfont Moonside Editor starts every project with and',
          'writes into the cart when you export. Replace it, or ship a smaller one: the full set is 1,108 KB of',
          'a 5 MB cart, and a game needing twelve instruments should not carry forty-eight.', '',
          'A cart that asks for an instrument it did not bring is refused, with a message naming the call. A cart',

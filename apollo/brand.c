@@ -57,7 +57,7 @@ void brand_corner(SDL_Renderer *r, int winw)
     ui_rect d = ui_r(6, 2, CORNER, CORNER);
     SDL_SetTextureAlphaMod(s_tex, 255);
     ui_tex(s_tex, ui_r(0, 0, s_w, s_h), d);
-    if (ui_hover(d)) ui_tip_at(d.x, d.y + CORNER + 16, "Apollo Editor  -  made by gremlincode");
+    if (ui_hover(d)) ui_tip_at(d.x, d.y + CORNER + 16, "Moonside Editor  -  made by gremlincode");
 }
 
 void brand_splash_skip(void) { s_done = 1; }
@@ -89,7 +89,7 @@ int brand_splash(SDL_Renderer *r, int winw, int winh)
 
     ui_col ink = { UI_PALE.r, UI_PALE.g, UI_PALE.b, (Uint8)a };
     ui_col dim = { UI_MINT.r, UI_MINT.g, UI_MINT.b, (Uint8)(a * 3 / 4) };
-    const char *name = "APOLLO EDITOR";
+    const char *name = "MOONSIDE EDITOR";
     ui_draw_text((winw - ui_text_w(name)) / 2, d.y + side + 10, name, ink);
     ui_draw_text((winw - ui_text_w(BYLINE)) / 2, d.y + side + 10 + ui_line_h() + 4, BYLINE, dim);
     return 1;

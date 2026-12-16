@@ -1,7 +1,7 @@
 MOONBOY 0.10.0
 ==============
 
-Apollo.exe is the editor. moonboy-emu.exe is the console. Keep them in the same folder - the
+Apollo.exe is the Moonside Editor (the file is still named Apollo.exe until the rename finishes). moonboy-emu.exe is the console. Keep them in the same folder - the
 editor's "play" button looks for the emulator right next to itself, and SDL2.dll has to stay here
 for both of them.
 
@@ -19,9 +19,9 @@ IF IT SAYS "NO GAMES FOUND"
 
 THE GAMES IN carts/
   The emulator finds anything in the carts folder beside it, so it opens with a list rather than
-  "NO GAMES FOUND". MOON SLOPE is the downhill one. These samples are hand-written Lua, not Apollo
-  projects - there is no way to open them in the editor, because Apollo writes Lua out and has
-  never read any in. Your own games, made in Apollo, stay editable in Apollo: the .moon file is the
+  "NO GAMES FOUND". MOON SLOPE is the downhill one. These samples are hand-written Lua, not Moonside Editor
+  projects - there is no way to open them in the editor, because Moonside Editor writes Lua out and has
+  never read any in. Your own games, made in Moonside Editor, stay editable in Moonside Editor: the .moon file is the
   thing you keep, and the .mbc is what it builds.
 
 YOUR PROJECT FILE

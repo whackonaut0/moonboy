@@ -6,7 +6,7 @@
 
 Moonboy is a handheld games console you build yourself, and the tools to make games for it. This
 manual covers all three pieces: the **console** (hardware and firmware), the **SDK** (what a game
-can do), and **Apollo**, the editor you make games in.
+can do), and **Moonside Editor**, the editor you make games in.
 
 > **Nothing in this manual has been run on real hardware yet.** Everything described here works in
 > the emulator and is built from the firmware source, but the first board has not been assembled.
@@ -24,7 +24,7 @@ full of grey boxes teaches nothing.
 3. [The firmware](#3-the-firmware)
 4. [The cart](#4-the-cart)
 5. [The SDK: what a game can do](#5-the-sdk-what-a-game-can-do)
-6. [Apollo: the editor](#6-apollo-the-editor)
+6. [Moonside Editor: the editor](#6-moonside-editor-the-editor)
 7. [Making a game, start to finish](#7-making-a-game-start-to-finish)
 8. [Sound](#8-sound)
 9. [Running and testing](#9-running-and-testing)
@@ -43,7 +43,7 @@ made for it lives inside the same ones.
 | | What it is | Where it runs |
 |---|---|---|
 | **The console** | an ESP32-S3 dev board in a 3D-printed shell, 320 × 240 screen | in your hands |
-| **Apollo** | the editor — maps, sprites, sound, game logic, no code required | your computer |
+| **Moonside Editor** | the editor — maps, sprites, sound, game logic, no code required | your computer |
 | **The SDK** | the Lua API a cart can call, for people who do want code | inside a cart |
 
 ### The one rule that shapes everything
@@ -60,7 +60,7 @@ Shades run **1 (darkest) to 5 (lightest)**, with **0 meaning transparent**.
 ### What the three names mean
 
 * **Moonboy** — the console.
-* **Apollo** — the editor. (It was called Lunar Base early on. Same thing.)
+* **Moonside Editor** — the editor. (It was called Lunar Base early on, then Apollo Editor. Same thing.)
 * **Moon of the Dead** — the game being made to prove the whole chain works. Its art is in this manual.
 
 ---
@@ -174,7 +174,7 @@ called `carts`, or into the flash partition.
 | `meta.txt` | title, id, author, screen size, icon |
 | `sheet.png` | the sprite and tile art |
 | `map0.lua` … | the maps |
-| `data.lua` | everything Apollo authored — enemies, items, triggers, dialogue |
+| `data.lua` | everything Moonside Editor authored — enemies, items, triggers, dialogue |
 | `bank.mbsf` | the game's own instruments (see [Sound](#8-sound)) |
 
 ### The limits
@@ -299,14 +299,14 @@ rather than a zero that looks like a measurement.
 
 ---
 
-## 6. Apollo: the editor
+## 6. Moonside Editor: the editor
 
-Apollo is where games get made. You can build a complete Moonboy game in it without writing a line
+Moonside Editor is where games get made. You can build a complete Moonboy game in it without writing a line
 of code — and if you want code, the Lua is right there underneath.
 
 ### How it is laid out
 
-Apollo has **23 tabs**, which would be an obstacle as one long row. They are grouped into **seven
+Moonside Editor has **23 tabs**, which would be an obstacle as one long row. They are grouped into **seven
 families** along the top. Pick a family, and its tabs appear on the second row.
 
 ```
@@ -494,7 +494,7 @@ trigger at a glance without opening anything.
 | **QUESTS / CRAFTING / FARMING / FACTIONS** | the long game |
 
 > **Honest note:** the editor asks every question for side-on platformers, but the engine does not
-> yet read those answers — the platformer half is built in Apollo and not in the engine. Top-down
+> yet read those answers — the platformer half is built in Moonside Editor and not in the engine. Top-down
 > games work end to end today. There are 24 other fields the editor can author that the engine does
 > not read yet; each is listed with its reason in the source, and the build fails if anyone adds a
 > new one without saying why.
@@ -506,12 +506,12 @@ trigger at a glance without opening anything.
 ### The smallest thing that works
 
 `sdk/examples/hello/` is a complete game in about **25 lines** of project file, against the ~1,300
-Apollo writes when it saves. It is small because **a field that is not there takes its default**.
+Moonside Editor writes when it saves. It is small because **a field that is not there takes its default**.
 
 ```
 sdk/examples/hello/
-  hello.apollo          the project — open this in Apollo
-  hello.apollo.world    the maps — Apollo finds it by name, beside the project
+  hello.apollo          the project — open this in Moonside Editor
+  hello.apollo.world    the maps — Moonside Editor finds it by name, beside the project
   README.md             every line of it explained
 ```
 
@@ -524,7 +524,7 @@ build-linux/emu/moonboy-emu /tmp/hello.mbc
 
 ![The hello example running](manual/console-hello.png)
 
-> The first time you press **save**, Apollo rewrites the project at full length and any comments in
+> The first time you press **save**, Moonside Editor rewrites the project at full length and any comments in
 > the file disappear. That is expected — explanations belong in a README beside it, not inside it.
 
 ### The nine steps
@@ -567,7 +567,7 @@ in flash. It is deliberately small: it exists for the launcher's boot chime and 
 your game.
 
 **Your game brings its own.** A cart can carry a `bank.mbsf` file with its own instruments, and
-Apollo puts the default 48-instrument soundfont in every cart it exports.
+Moonside Editor puts the default 48-instrument soundfont in every cart it exports.
 
 > **A cart's soundfont replaces the console's bank entirely while that cart runs.** It does not
 > overlay it. A cart with its own instruments cannot reach the console's three, and does not need to.
@@ -648,7 +648,7 @@ Needs CMake, a C compiler, SDL2, and Python 3 with Pillow. **37 tests must pass.
 Firmware: `cd firmware && idf.py set-target esp32s3 && idf.py build`, then
 `idf.py -p <PORT> flash monitor`.
 
-### Apollo on the command line
+### Moonside Editor on the command line
 
 | Flag | What it does |
 |---|---|
@@ -690,4 +690,4 @@ There is no `--help`; running it with no arguments opens the editor.
 
 Moonboy is built for it. `docs/LLM_GUIDE.md` is written to be pasted into a model's context — it
 holds the limits, the palette rules, the API and the traps. The intended workflow is copy and paste
-between you and whichever model you like, not a plugin and not a local model wired into Apollo.
+between you and whichever model you like, not a plugin and not a local model wired into Moonside Editor.

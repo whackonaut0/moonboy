@@ -17,7 +17,7 @@ int main(int argc, char **argv)
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    SDL_Window *w = SDL_CreateWindow("Apollo widgets", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    SDL_Window *w = SDL_CreateWindow("Moonside widgets", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                      1180, 760, SDL_WINDOW_SHOWN);
     SDL_Renderer *r = SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!r) r = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
@@ -50,7 +50,7 @@ int main(int argc, char **argv)
         /* top bar */
         ui_fill(ui_r(0, 0, ww, 34), UI_PANEL);
         ui_hline(0, 34, ww, UI_MINT_DIM);
-        ui_draw_text(12, 9, "APOLLO  -  widget layer", UI_MINT);
+        ui_draw_text(12, 9, "MOONSIDE  -  widget layer", UI_MINT);
         ui_draw_text(ww - 230, 9, "drag numbers, open dropdowns", UI_MINT_DIM);
 
         /* left: a list with add/remove, as every data tab will have */

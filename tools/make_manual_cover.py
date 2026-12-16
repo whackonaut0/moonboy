@@ -17,7 +17,14 @@ MINT_D = (120, 196, 140)
 PAPER  = (226, 236, 231)
 MUTED  = (138, 160, 158)
 
-F = '/usr/share/fonts/truetype/google-fonts/Poppins-%s.ttf'
+def _poppins_dir():
+    # Linux package path first; POPPINS_DIR (or the repo's temp folder) lets the same cover be
+    # drawn on a Windows build machine where that path does not exist.
+    for d in (os.environ.get('POPPINS_DIR'), '/usr/share/fonts/truetype/google-fonts'):
+        if d and os.path.exists(os.path.join(d, 'Poppins-Medium.ttf')):
+            return d
+    return '/usr/share/fonts/truetype/google-fonts'
+F = os.path.join(_poppins_dir(), 'Poppins-%s.ttf')
 def font(style, size):
     try:    return ImageFont.truetype(F % style, size)
     except Exception: return ImageFont.load_default()
@@ -86,9 +93,9 @@ def build():
     # --- title block
     centred(d, 'THE MANUAL', 690, font('Bold', 70), MINT, track=10)
     d.rectangle([(W - 380) // 2, 800, (W + 380) // 2, 802], fill=MINT_D)
-    centred(d, 'Console  ·  Firmware  ·  SDK  ·  Apollo Editor', 834, font('Light', 29), MUTED)
+    centred(d, 'Console  ·  Firmware  ·  SDK  ·  Moonside Editor', 834, font('Light', 29), MUTED)
 
-    # --- the Apollo editor icon
+    # --- the Moonside editor icon
     ap = trimmed(os.path.join(M, 'logo-apollo.png'))
     aw = 440
     ap = ap.resize((aw, int(ap.height * aw / ap.width)), Image.LANCZOS)

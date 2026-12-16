@@ -7,7 +7,7 @@ html = r'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apollo Editor — Tileset</title>
+<title>Moonside Editor — Tileset</title>
 <style>
   :root{
     --bg:#11131b; --panel:#181b26; --panel2:#1e2230; --line:#2b3040;
@@ -76,7 +76,7 @@ html = r'''<!DOCTYPE html>
 </head>
 <body>
 <div class="bar">
-  <div class="brand">Apollo Editor <small>Tileset</small></div>
+  <div class="brand">Moonside Editor <small>Tileset</small></div>
 
   <div class="seg" id="scaleSeg">
     <button data-s="8">8 x 8</button>

@@ -72,7 +72,7 @@ patterns is on the order of 25 KB.
 Nine buttons - left, right, up, down, A, B, X, Y, start - plus the touch screen.
 Four LEDs (`MB_NUM_LEDS`).
 
-## What Apollo allows on top
+## What Moonside Editor allows on top
 
 These are the editor's own limits, not the console's. The console's limits above always win, and export
 checks them.
@@ -92,5 +92,5 @@ checks them.
 | Actions | 255 |
 | Undo history | 64 steps |
 
-A map bigger than 256 x 256 cells is fine to paint in Apollo but the console's tile map is 256 x 256, so large maps
+A map bigger than 256 x 256 cells is fine to paint in Moonside Editor but the console's tile map is 256 x 256, so large maps
 are for the Moonbase or for export in sections.

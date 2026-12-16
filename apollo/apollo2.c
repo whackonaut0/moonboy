@@ -224,7 +224,7 @@ static int export_and_pack(const char *proj, ui_table *tabs[], gameplay_t *g,
 static int launch_emulator(const char *mbc, char *why, size_t ycap)
 {
     char *base = SDL_GetBasePath();
-    if (!base) { snprintf(why, ycap, "cannot tell where Apollo is installed"); return 0; }
+    if (!base) { snprintf(why, ycap, "cannot tell where Moonside Editor is installed"); return 0; }
     char exe[700];
 #ifdef _WIN32
     snprintf(exe, sizeof exe, "%smoonboy-emu.exe", base);
@@ -233,7 +233,7 @@ static int launch_emulator(const char *mbc, char *why, size_t ycap)
 #endif
     SDL_free(base);
     FILE *t = fopen(exe, "rb");
-    if (!t) { snprintf(why, ycap, "no emulator next to Apollo (looked for %s)", exe); return 0; }
+    if (!t) { snprintf(why, ycap, "no emulator next to Moonside Editor (looked for %s)", exe); return 0; }
     fclose(t);
 #ifdef _WIN32
     char cmd[1500];
@@ -367,8 +367,8 @@ static int save_all(const char *path)
      * that are missing, so a file from an older Apollo opens here and a file from a newer one opens
      * minus whatever this build has never heard of. tests/project_v1.moon is a real saved project
      * frozen into the repository, and check_project_compat.sh fails the build if it stops loading. */
-    fputs("# Moonboy project. Written by Apollo. Safe to read and to keep in version control.\n", f);
-    fprintf(f, "# Opening this in a different Apollo is fine: unknown lines are skipped, missing ones default.\n");
+    fputs("# Moonboy project. Written by Moonside Editor. Safe to read and to keep in version control.\n", f);
+    fprintf(f, "# Opening this in a different Moonside Editor is fine: unknown lines are skipped, missing ones default.\n");
     fprintf(f, "format = %d\n\n", MB_PROJECT_FORMAT);
     tbl_save(f, &GAME);
     for (int i = 0; i < NDATA; i++) tbl_save(f, &T[i].t);
@@ -408,7 +408,7 @@ static int load_all(const char *path)
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
     if (g_proj_format > MB_PROJECT_FORMAT)
-        printf("note: this project was saved by a newer Apollo (format %d, this one knows %d). "
+        printf("note: this project was saved by a newer Moonside Editor (format %d, this one knows %d). "
                "It opened, but anything that build added is not here.\n", g_proj_format, MB_PROJECT_FORMAT);
     undo_clear();
     return 1;
@@ -625,7 +625,7 @@ static void seed(void)
 static void build_sound_text(char *sfxout, int scap, char *musout, int mcap)
 {
     ui_table *so = &T[10].t, *pa = &T[11].t;
-    int k = snprintf(sfxout, (size_t)scap, "; written by Apollo\n");
+    int k = snprintf(sfxout, (size_t)scap, "; written by Moonside Editor\n");
     for (int i = 0; i < so->n && k < scap - 512; i++) {
         sound_t *s = tbl_at(so, i);
         k += snprintf(sfxout + k, (size_t)(scap - k), "sfx %d inst=%d speed=%d", i, s->inst,
@@ -646,7 +646,7 @@ static void build_sound_text(char *sfxout, int scap, char *musout, int mcap)
         for (int j = 0; j < n; j++) if (order[j] == i) seen = 1;
         if (!seen) order[n++] = i;
     }
-    int m = snprintf(musout, (size_t)mcap, "; written by Apollo\n");
+    int m = snprintf(musout, (size_t)mcap, "; written by Moonside Editor\n");
     for (int i = 0; i < n && m < mcap - 128; i++) {
         pattern_t *q = tbl_at(pa, order[i]);
         int lane[4] = { q->lane1, q->lane2, q->lane3, q->lane4 };
@@ -1179,7 +1179,7 @@ static int check_compat(const char *path)
     #undef WANT
 
     printf(bad ? "%d thing(s) did not survive the round trip\n"
-               : "ok   a project saved by an older Apollo still opens, with everything in it\n", bad);
+               : "ok   a project saved by an older Moonside Editor still opens, with everything in it\n", bad);
     return bad ? 1 : 0;
 }
 
@@ -1963,7 +1963,7 @@ int main(int argc, char **argv)
             /* every starting point as the console's own sfx.txt, so they can be packed and heard */
             FILE *f = fopen(argv[i + 1], "wb");
             if (!f) { fprintf(stderr, "cannot write %s\n", argv[i + 1]); return 1; }
-            fprintf(f, "; Apollo's starting points, written by the shape sliders\n");
+            fprintf(f, "; Moonside Editor's starting points, written by the shape sliders\n");
             for (int k = SFAM_BLIP; k < SFAM_N; k++) {
                 sound_t sd; memset(&sd, 0, sizeof sd); sd.seed = 1;
                 sfx_shape_preset(&sd, k);
@@ -2002,7 +2002,7 @@ int main(int argc, char **argv)
     world_init();
     if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
     else snprintf(status, sizeof status, "Opened %s", proj);
-    printf("Apollo Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
+    printf("Moonside Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
 
     if (paint_demo && !export_to[0]) paint_demo_room();   /* so --shot can show a map with things in it */
 
@@ -2073,7 +2073,7 @@ int main(int argc, char **argv)
         if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     }
     char wtitle[96];
-    snprintf(wtitle, sizeof wtitle, "Apollo Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
+    snprintf(wtitle, sizeof wtitle, "Moonside Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
     SDL_Window *win = SDL_CreateWindow(wtitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        1280, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
@@ -2232,7 +2232,7 @@ int main(int argc, char **argv)
             int hov = ui_hover(t);
             ui_line_rect(t, hov ? UI_MINT : UI_EDGE);
             ui_draw_text_c(t, lbl, hov ? UI_PALE : UI_MINT_DIM);
-            if (ui_hover(t)) ui_tip_at(t.x, t.y + 42, "Wear one of the console's 45 palettes. Right-click for Apollo's own.");
+            if (ui_hover(t)) ui_tip_at(t.x, t.y + 42, "Wear one of the console's 45 palettes. Right-click for Moonside Editor's own.");
             if (ui_click(t)) pal_pick_open(&theme_sel);
             if (ui_rclick(t)) theme_set(theme_get() == THEME_OWN ? theme_sel : THEME_OWN, NULL);
         }
@@ -2393,7 +2393,7 @@ int main(int argc, char **argv)
         {
             char v[64];
             /* which build this is, bottom right, always - so a zip on the desktop is never a mystery */
-            snprintf(v, sizeof v, "Apollo %s  -  %s", MB_VERSION, MB_BUILD_DATE);
+            snprintf(v, sizeof v, "Moonside Editor %s  -  %s", MB_VERSION, MB_BUILD_DATE);
             int vw = ui_text_w(v);
             ui_draw_text(ww - vw - 12, wh - 20, v, UI_MINT_DIM);
 
