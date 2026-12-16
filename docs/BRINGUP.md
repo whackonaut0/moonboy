@@ -130,7 +130,7 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 
 ## E. Speed and memory
 
-Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most drawing work of the samples), **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. After about 4 seconds of running, the monitor prints a line every 240 frames:
+Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most drawing work of the samples), **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. Pack slope and storm onto the SD card first (they are SDK samples, not embedded). After about 4 seconds of running, the monitor prints a line every 240 frames:
 `240 frames in ... ms (... fps); core ... ms, present ... ms per frame; lua ... B (peak); free heap ... (min ...)`
 
 | Cart | fps | core ms | present ms | Lua bytes | free heap min |

@@ -11,11 +11,12 @@
 #include "esp_heap_caps.h"
 
 #define EMBED(sym) extern const uint8_t _binary_##sym##_mbc_start[], _binary_##sym##_mbc_end[]
-EMBED(system); EMBED(slope); EMBED(storm); EMBED(diag);
+/* Embedded carts are system software only: the launcher (system.mbc, loaded by carts_system)
+ * and the diagnostics cart. Games are never built into the firmware; they load from the SD
+ * card only (Director ruling, 2026-12-16). */
+EMBED(system); EMBED(diag);
 
 static const struct { const char *name; const uint8_t *s, *e; } k_embedded[] = {
-    { "MOON SLOPE",  _binary_slope_mbc_start, _binary_slope_mbc_end },
-    { "STORM",       _binary_storm_mbc_start, _binary_storm_mbc_end },
     { "DIAGNOSTICS", _binary_diag_mbc_start,  _binary_diag_mbc_end },
 };
 

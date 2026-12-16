@@ -153,8 +153,8 @@ build-linux/emu/moonboy-emu --pack mygame.mbc path/to/cart-folder
 
 The launcher and the **DIAGNOSTICS** cart are system carts built into the firmware. Games are never
 built into the firmware: they load from the SD card only (Director ruling, 2026-12-16). The sample
-games **MOON SLOPE** and **STORM** are in the SDK; the current firmware still embeds them, which is a
-code-side gap against the ruling. Write your own against `docs/API.md`, or hand `docs/LLM_GUIDE.md`
+games **MOON SLOPE** and **STORM** are SDK samples, packed and distributed on the SD card like
+any other game; they are no longer embedded in the firmware. Write your own against `docs/API.md`, or hand `docs/LLM_GUIDE.md`
 to a language model and have it write one.
 
 ---
