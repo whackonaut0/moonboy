@@ -29,7 +29,7 @@
 * **50 palettes of 5 colours.** Every pixel on screen is `palette x 5 + shade - 1` (0..224). Games choose palettes with `palette(p)`, per sprite (`spr(..., palette)`) and per map cell; they cannot define colours (`pal`, `palt`, `palset` and `palette.txt` are gone and say so). Carts from the 16-colour SDK (format MBC1) are refused with a message.
 * **The 50 palettes were chosen by you on 2026-11-30** (from Lospec, loaded from the .pal files you sent; authors credited in `docs/PALETTES.md`). The list may still change. To change it, edit `data/palettes.txt` and run `python3 tools/gen_palettes.py`; no code changes are needed. Palette *numbers* used by the sample carts, the home screen and the diagnostics cart refer to the current list and need a look when the list changes (they were all re-checked on 2026-11-30). Palette 0 (T-Lollipop) is the default system palette. You said you may add 10 more later: the colour ids (30 x 4 = 120) would still fit in one byte, and the count is set in one constant (`MB_NUM_PALETTES` in `core/mb_config.h`) plus the generator, a few error messages that say "0..44", the tests and the docs. It is a small code change, not done yet.
 * **3D (red/cyan anaglyph)** is a setting on the home screen's Settings page (emulator: F3 or `--3d`). Games opt in with `depth()`; a cart that never calls it looks identical with 3D on. Red lens over the left eye.
-* The ski sample (MOON SLOPE) was converted, but the console will not ship with it. It is still in the firmware's built-in list for now.
+* The ski sample (MOON SLOPE) was converted, but the console will not ship with it. The Director's SD-only ruling (2026-12-16) says games are never built into the firmware; the current firmware still embeds MOON SLOPE and STORM (code-side gap).
 * The shipped 3D mix is red = brightness of the left image, green and blue from the right image. How it looks on the real panel, through real glasses, is not known yet.
 
 ## 2b. Text font (added 2026-11-30)
@@ -47,12 +47,12 @@
 
 ## 2d. Instrument bank (added 2026-11-30)
 
-* **What it is.** Decision (yours): the console is a "beefed-up Game Boy Color", so it has a fixed, built-in bank of recorded instruments, like the palettes. Games choose instruments by number: `inote(inst, midi, frames [, vol])`, `instrument_name(n)`, `instrument_keys(n)`, and `inst=N` in `sfx.txt` (instrument sfx work in music patterns on any lane; the step's third part may be `tie`). 12 sample voices. Details: `docs/API.md` section 6 and `docs/ARCHITECTURE.md`.
-* **The placeholder bank** (23 instruments, 55 samples, 220 KB): made by `tools/synth_placeholder_bank.py` from formulas only (no recording or third-party sound in it). Its licence is **unassigned**, not CC0; you choose when you replace it with your own CC0-sourced soundfont.
-* **Your own bank**: `docs/SOUNDBANK.md` (a folder of WAV files plus `bank.txt`, or a `.sf2` through `import-sf2`). Limits: 128 instruments, 1536 KB of sample data; the placeholder bank is 1,106 KB across 75 samples, `const` in flash and read in place, so it costs no RAM. The app partition is 4 MB.
+* **What it is.** Decision (yours): the console is a "beefed-up Game Boy Color", so it has fixed, built-in palettes and recorded instruments. **A game brings its own instruments** in its cart as `bank.mbsf`; the console carries three (Concert Harp 6, Marimba 19, Vibraphone 20) for the launcher and menu sounds, and a cart's soundfont replaces them wholesale while the cart runs. Games choose instruments by number: `inote(inst, midi, frames [, vol])`, `instrument_name(n)`, `instrument_keys(n)`, and `inst=N` in `sfx.txt` (instrument sfx work in music patterns on any lane; the step's third part may be `tie`). 12 sample voices. Details: `docs/API.md` section 6, `docs/SOUNDBANK.md` and `docs/ARCHITECTURE.md`.
+* **The console's bank**: three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), 130.8 KB across 7 samples, `const` in flash and read in place, so it costs no RAM. The earlier formula-only placeholder bank (23 instruments, 55 samples, 220 KB) is gone.
+* **Your own bank**: `docs/SOUNDBANK.md` (a folder of WAV files plus `bank.txt`, or a `.sf2` through `import-sf2`). Limits: 128 instruments, 1536 KB of sample data. The default cart soundfont is Moonboy VCSL (`data/soundfonts/default.mbsf`): 48 instruments, 75 samples, 1,108 KB, CC0 1.0. Moonside Editor writes it into every cart it exports; it travels in the cart's own bytes, held whole with the cart in PSRAM. The app partition is 4 MB.
 * **Checked:** 379 core checks (pitch, octaves, rates, levels, release timing, envelopes, zones, voice stealing, sfx.txt round trip and error messages, tie, a pinned mix checksum), the AddressSanitizer build, all 26 example runs, the firmware build, rendered screenshots of the jukebox cart (new INSTRUMENTS tab and a band song). Pitch of the SoundFont importer was checked on one third-party SF2 file (not shipped).
 * **Not checked:** how it sounds (nobody has listened to it on a speaker), CPU use of 12 voices and the speed of reading samples from flash while drawing on the ESP32-S3, the importer on other SoundFonts, the Windows exe. Many loud voices at once can clip (the sum is clamped).
-* **Open for you:** the final soundfont and its licence; the placeholder's instrument numbers will not carry over to the final bank unless you keep the same order. `docs/SOUNDBANK.md` explains the build.
+* **Settled:** the default cart soundfont is Moonboy VCSL (CC0 1.0), and the console's own three instruments are the launcher and menu bank. `docs/SOUNDBANK.md` explains the build. Soundfont trimming on export is still open (see the ledger).
 
 ## 2e. The beeps and boops are gone (added 2026-11-30)
 
@@ -62,7 +62,7 @@
 * **Bank change:** two placeholder instruments that were beeps in disguise were replaced: 14 "Chip Lead" is now "Reed Lead" and 20 "Wave Bass" is now "Round Bass". Their pitches were measured (Reed Lead C4 261.6 Hz and C5 523.3 Hz; Round Bass C3 130.8 Hz and C2 65.4 Hz).
 * **Checked:** `ctest` 4 of 4 (379 core and 161 firmware checks), the AddressSanitizer build, all example runs, the firmware build.
 * **Not checked:** how any of it sounds (nobody has listened to it; the new instruments are made from formulas and I could only check pitch and level), the speed of 12 voices on the real board, the Windows exe.
-* **Open for you:** the final soundfont, its licence, and whether it contains the sound-effect instruments (hits, lasers, coins) the carts need.
+* **Open for you:** whether the default cart soundfont contains the sound-effect instruments (hits, lasers, coins) the carts need.
 
 ## 2f. Rulings of 2026-11-30 (afternoon)
 
@@ -85,7 +85,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | LED brightness cap | 128 of 255 | Current budget of the J4 pin is unknown (open item O-13) |
 | LED cut-off battery voltage | 3500 mV (100 mV hysteresis) | Not measured on the real battery |
 | I2C speed | 400 kHz | Not checked against all devices |
-| Largest SD-card cart | 128 KB | RAM headroom not measured |
+| Largest cart the firmware loads from SD into RAM | 128 KB (`CONFIG_MB_CART_MAX_KB`) | RAM headroom not measured. Core game-cart ceiling is 5 MB. The Director's SD-only ruling says this setting must not limit games; the code does not match yet |
 | 3D colour mix (red from the brightness of the left image) | Luma weights 54/183/19 | Looks plausible in the emulator; the panel's red/cyan separation through real glasses is untested |
 | Cart menu: BOOT tap / hold, leave cart by holding BOOT or START for 3 s | | Moonboy design choice |
 | Button expander MCP23017 at address 0x20, button-to-pin map | | **Proposed hardware, still awaiting your OK**; without it, only the BOOT button works |

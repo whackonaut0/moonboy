@@ -26,9 +26,9 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 | Screen | 320 x 240, one byte per pixel holding a colour id (50 palettes x 5 shades: id = palette x 5 + shade - 1). 160 x 120 is still available for a cart that wants it. The 250 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
 | 3D | a second framebuffer for the right eye (75 KB at 320 x 240); used only when the player's 3D setting is on |
 | Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
-| Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices playing from the console's built-in instrument bank (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`; see `docs/SOUNDBANK.md`) |
+| Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices. The console's bank has three instruments (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`); a cart brings its own soundfont (`bank.mbsf`), and Moonside Editor writes the default 48-instrument one (see `docs/SOUNDBANK.md`) |
 | Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 2 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
-| Cart | at most 80 files, 5 MB; format "MBC2" (the old 16-colour "MBC1" is refused with a message). Held whole in PSRAM and pointed into, so it is paired with the 2 MB Lua heap |
+| Cart | at most 80 files, 5 MB for a game cart from the SD card; format "MBC2" (the old 16-colour "MBC1" is refused with a message). Held whole in PSRAM and pointed into, so it is paired with the 2 MB Lua heap. Games are never built into the firmware; embedded carts are system software only (launcher and diagnostics cart) |
 | Save | 4096 bytes per cart, keyed by a checksum (FNV-1a) of the whole cart file |
 
 ## Host interface
@@ -76,7 +76,7 @@ is the mistake this whole split exists to prevent.
 | `hal_audio.c` | I2S straight out to a PCM5101 DAC. There is no codec on this board and nothing to configure over I2C; volume is applied in software. The audio task is pinned to core 1 |
 | `hal_touch.c` | probes for a CST328 at 0x1A (V1 boards) and a CST3530 at 0x58 (V2 boards, June 2026 onward) and uses whichever answers |
 | `hal_storage.c` | NVS saves and the SD card (1-bit SD mode, not SPI - faster, and it keeps card reads off the display's SPI bus) |
-| `carts.c`, `launcher.c` | built-in and SD-card carts, and the menu |
+| `carts.c`, `launcher.c` | system carts and SD-card game carts, and the menu |
 | `mb_fw_pure.c` | hardware-free helper functions (colour table to RGB565, 3D lookup tables, pixel doubling, battery maths, debounce, LED scaling, exit chord). These are unit-tested on the PC |
 
 Tasks: `game` (priority 5), `battery` (checks every 5 s and switches the LEDs off below a voltage threshold), an audio task (priority 10).
@@ -88,7 +88,7 @@ Audio is mono, 22050 Hz, integer-only. The sequencer ticks every 184 samples (ab
 * **Sampled instruments**: the bank (`mb_soundbank_t`) holds 8-bit mono samples, key zones that map keys to samples, and per instrument an ADSR (attack, decay, sustain level, release; times in sequencer ticks) and a `oneshot` flag (drums: a note-off is ignored). An sfx whose type byte is 128 + N plays instrument N, on any of the four lanes; an sfx with a type byte below 128 (only possible in a cart packed by an older version) is invalid and plays silence. `inote()` plays a note outside the sequencer.
 * 12 sample voices (`MB_SVOICES`) are shared by the four sequencer lanes, `inote()` and notes that are releasing. When all are busy a releasing voice is stolen first, then the oldest `inote()` note, then the oldest lane note. A retriggered lane note ramps the old voice out (3 ms) while a new voice starts, so notes do not click. A step with the tie flag (bit 15 of the step) keeps the sounding note.
 * Voices read their sample with linear interpolation at a Q16 position; the pitch ratio comes from the key's frequency and the sample's root key and rate. Each voice is divided by four before the sum and the sum is clamped, so many loud voices can clip.
-* The bank is data in flash (about 220 KB for the placeholder; budget `MB_BANK_MAX_BYTES` 1536 KB). Hosts and tests can swap the bank with `mb_soundbank_use()`; `NULL` restores the built-in one.
+* The console's bank is data in flash: three instruments, about 131 KB (budget `MB_BANK_MAX_BYTES` 1536 KB). A cart's soundfont is read in place from the cart's bytes (`core/mb_bankblob.c`) and replaces the console bank while that cart runs. Hosts and tests can swap the bank with `mb_soundbank_use()`; `NULL` restores the built-in one.
 
 ## Tests
 

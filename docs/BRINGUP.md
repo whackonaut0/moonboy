@@ -153,7 +153,7 @@ If a cart does not start and the monitor says "out of memory", write down the me
 ## G. Optional: SD card
 
 1. Format a card FAT32, create a folder `carts`, copy `.mbc` files into it (packed on the PC with `moonboy-emu --pack out.mbc path/to/cartfolder`).
-2. Insert, reset the board. The carts should be listed in the menu after the built-in ones. Carts above the size limit (default 128 KB) are refused with a message.
+2. Insert, reset the board. The carts should be listed in the menu after the system carts (the launcher and DIAGNOSTICS; games load from the SD card only and are never built in). Carts above the firmware's load limit (default 128 KB, `CONFIG_MB_CART_MAX_KB`, PROPOSED) are refused with a message. That firmware limit is still applied to every SD cart, games included; the Director's SD-only ruling (2026-12-16) says it must not limit games, so the code does not match the ruling yet.
 
 Result: ______________
 

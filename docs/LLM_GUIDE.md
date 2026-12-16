@@ -35,7 +35,7 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 ` moves down 10), and every letter has its own width of 1 to 5 pixels, so never place text by counting characters: use `textw(str)` to centre or right-align it. About 27 capitals or 29 lower-case letters fit across the screen, and 12 lines fit down it.
 14. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..49, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
 15. Keep code simple and commented. The user may be a beginner.
-16. **Every sound is an instrument of the console's built-in bank** (recorded piano, strings, bass, drums and so on). Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. Games can not add their own samples; only the instrument numbers listed in "The instrument bank" at the end of this file exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
+16. **Every sound is a recorded instrument of the cart's soundfont** (recorded piano, strings, bass, drums and so on). Moonside Editor writes the default 48-instrument soundfont into every cart as `bank.mbsf`; a cart with no `bank.mbsf` falls back to the console's three instruments. Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. A cart brings its own samples in `bank.mbsf`; only instrument numbers present in the cart's soundfont (the default list is in "The instrument bank" at the end of this file) exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
 
 Do not claim that a game has been tested. You cannot run it; the user will.
 
@@ -309,7 +309,7 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 | `camera([x, y])` | Shift everything drawn afterwards by (-x, -y). `camera()` resets it. |
 | `clip([x, y, w, h])` | Only draw inside this rectangle. `clip()` removes the limit. |
 
-**Text and fonts.** The console carries **eight fonts**, the same way it carries palettes and instruments: a game picks
+**Text and fonts.** The console carries **eight fonts**, the same way it carries palettes: a game picks
 one by number and cannot supply its own. `FONTS` is 8. Every cart starts on font 0.
 
 | Call | What it does |
@@ -355,8 +355,8 @@ on every console.
 
 | Call | What it does |
 |---|---|
-| `sget(x, y)` / `sset(x, y, shade)` | Read / write one pixel of the sprite sheet (x, y in 0..127). The value is 0 (see-through) or a shade 1..5; `sset` with anything else is a Lua error. Outside the sheet `sget` returns 0. |
-| `mget(x, y)` | The **tile number** of one map cell (x, y in 0..63). Outside the map it returns 0. It returns one value only, so `fget(mget(x, y))` works. |
+| `sget(x, y)` / `sset(x, y, shade)` | Read / write one pixel of the sprite sheet (x, y in 0..511). The value is 0 (see-through) or a shade 1..5; `sset` with anything else is a Lua error. Outside the sheet `sget` returns 0. |
+| `mget(x, y)` | The **tile number** of one map cell (x, y in 0..255). Outside the map it returns 0. It returns one value only, so `fget(mget(x, y))` works. |
 | `mpal(x, y)` | The **palette** (0..49) of that map cell; 0 outside the map. |
 | `mset(x, y, n [, pal])` | Write one map cell: tile `n` (0..4095) and, if given, palette `pal` (0..49). Without `pal` the cell keeps the palette it already has. |
 | `fget(n)` | The flag byte of sprite n. |
@@ -412,7 +412,7 @@ There is no SELECT button.
 
 ## 6. Sound
 
-Every sound on the Moonboy is a **recorded instrument** from the console's built-in **instrument bank**: piano, strings, bass, drums and so on. You do not add samples to a cart; every Moonboy has the same bank, and a game picks an instrument by its number. The list of instruments, and the keys each one has sound for, is in `docs/INSTRUMENTS.md`. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
+Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moonside Editor puts a soundfont (`bank.mbsf`) in every cart it exports; the default is the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
 
 There are four **lanes**. Music and sound effects (sfx) play on lanes; a sfx that plays on a lane replaces the music on that lane for as long as it lasts. Notes that you play directly with `inote()` do not use a lane. Altogether 12 notes can sound at once (see "Things to know").
 
@@ -466,8 +466,8 @@ After `pattern:` write four entries: an sfx number, or `-` for none. Optional fl
 * There are 12 sampled voices in total, shared by the four lanes of music/sfx, the notes of `inote()` and notes that are still dying away. When all 12 are busy, a note that is dying away is taken first, then the oldest `inote()` note, then the oldest lane note.
 * `music(-1)` lets the music's notes die away with the instrument's release.
 * All notes are mixed together. Many loud notes at once can clip (distort); lower `vol` for chords.
-* The bank is part of the console, so the same game sounds the same on every Moonboy. A cart that uses an instrument number a console does not have plays silence for it.
-* The instrument numbers of the bank that ships with this package are those of a **placeholder** bank; the final bank may number its instruments differently (see `docs/SOUNDBANK.md`). Look names up with `instrument_name()` rather than guessing.
+* A cart's soundfont travels inside the cart, so the same cart sounds the same on every Moonboy. A cart that asks for an instrument its soundfont does not have is refused with a message that names the call.
+* The instrument numbers listed in `docs/INSTRUMENTS.md` are those of the default cart soundfont, Moonboy VCSL (`data/soundfonts/default.mbsf`, CC0 1.0). A cart brings its own `bank.mbsf`; look names up with `instrument_name()` rather than guessing (see `docs/SOUNDBANK.md`).
 
 ## 7. LEDs
 
@@ -568,7 +568,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 |---|---|
 | `main.lua` | Required. |
 | `*.lua` | Other scripts, loaded with `include("name")`. |
-| `sheet.png` | Optional. PNG, at most 512 x 512. Draw it in the four **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
+| `sheet.png` | Optional. PNG, at most 512 x 512. Draw it in the five **guide greys** (`000000` `404040` `808080` `bfbfbf` `ffffff` = shade 1, 2, 3, 4, 5) or in the exact five colours of any one library palette. Fully transparent pixels (alpha below 128) are shade 0, see-through. Any other colour is matched to the nearest guide grey by brightness and the packer prints a warning. See `docs/ART_GUIDE.md`. |
 | `map.csv` | Optional. Up to 256 rows of up to 256 cells separated by commas or spaces. A cell is a tile number 0..4095, or `tile:palette` (palette 0..49), for example `12:5`. A cell without a palette uses palette 0. Missing cells are 0. |
 | `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
 | `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..49, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
@@ -579,7 +579,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
-Limits: at most 80 files and **5 MB** per cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). A cart is held whole in memory and the engine points straight into it, so a cart competes with the Lua heap for PSRAM rather than with other carts for flash: 5 MB of cart and a 2 MB Lua heap are one decision made together, and neither moves without the other. Carts built into the firmware are `const` in flash and cost no RAM at all. **PROPOSED, to be measured on hardware.**
+Limits: at most 80 files and **5 MB** per game cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). A cart is held whole in memory and the engine points straight into it, so a cart competes with the Lua heap for PSRAM rather than with other carts for flash: 5 MB of cart and a 2 MB Lua heap are one decision made together, and neither moves without the other. **Games are never built into the firmware; they load from the SD card only.** The carts built into the firmware are system software only (the launcher and the diagnostics cart), are `const` in flash and cost no RAM; the 5 MB game-cart ceiling does not apply to them. **PROPOSED, to be measured on hardware.**
 
 ---
 

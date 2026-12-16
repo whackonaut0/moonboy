@@ -10,8 +10,8 @@ Anything marked **PROPOSED** has not been measured on real hardware, because the
 |---|---|---|
 | Panel | **320 x 240** | hardware |
 | Screen a game draws at | **320 x 240 by default**, or 160 x 120 if the cart says so | `meta.txt` `screen:` |
-| 160 x 120 carts | doubled on the way to the panel, and get their saved memory back as Lua heap | `mb_set_screen` |
-| Palettes | **45**, of **5 colours** each, plus transparency | `MB_NUM_PALETTES`, `MB_PAL_COLORS` |
+| 160 x 120 carts | doubled on the way to the panel | `mb_set_screen` |
+| Palettes | **50**, of **5 colours** each, plus transparency | `MB_NUM_PALETTES`, `MB_PAL_COLORS` |
 | Colour id | `palette * 5 + shade - 1`, so 0..254. One byte per screen pixel, which is why the library stops at 50 palettes | `MB_NUM_COLORS` |
 | Live palette | one more (number 50), system carts only | `MB_LIVE_PALETTE` |
 | Sprite sheet | **512 x 512 pixels = 4096 sprites of 8 x 8** | `MB_SHEET_W/H`, `MB_NUM_SPRITES` |
@@ -58,13 +58,14 @@ patterns is on the order of 25 KB.
 
 | | Limit | Where |
 |---|---|---|
-| Files in a cart | 80 | `MB_CART_MAX_FILES` |
-| Cart size | **5 MB**, at most **80 files** | `MB_CART_MAX_BYTES`, `MB_CART_MAX_FILES`. Held whole in PSRAM, so it is paired with the 2 MB Lua heap; neither moves alone |
-| Carts built into the firmware | not copied to RAM, not limited by the above | firmware |
-| Lua heap | **192 KB**, or **128 KB** for a 320 x 240 cart that also asks for 3D | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_3D` |
+| Files in a game cart | 80 | `MB_CART_MAX_FILES` |
+| Game cart size (loaded from the SD card) | **5 MB**, at most **80 files** | `MB_CART_MAX_BYTES`, `MB_CART_MAX_FILES`. Held whole in PSRAM, so it is paired with the 2 MB Lua heap; neither moves alone |
+| System carts built into the firmware | launcher and diagnostics cart only. Games are never built in; they load from the SD card only. Not copied to RAM, not limited by the 5 MB game-cart ceiling | firmware; Director ruling 2026-12-16 |
+| Lua heap | **2 MB** (all screen-size and 3D variants) | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_3D`, `MB_LUA_MEM_LIMIT_SMALL`, `MB_LUA_MEM_LIMIT_SMALL_3D` |
 | Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
 | Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
 | Board RAM | 512 KB internal SRAM **plus 8 MB PSRAM** | ESP32-S3R8. The framebuffer stays internal; the Lua heap goes to PSRAM |
+| Current firmware SD load cap | `CONFIG_MB_CART_MAX_KB`, default **128 KB**, PROPOSED | firmware `carts.c`; the Director's SD-only ruling (2026-12-16) says this setting must not limit games, and the code does not match the ruling yet (code-side gap) |
 
 ## Controls
 
