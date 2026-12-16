@@ -129,7 +129,7 @@ def main():
     for k, v in ex.items(): text = text.replace('@%s@' % k, v)
     intro = api[api.index('Games are written'):api.index('## 1. The game loop')].rstrip('\n')
     bank = rd('docs', 'INSTRUMENTS.md')
-    bank = bank[bank.index('Every Moonboy has'):]
+    bank = bank[bank.index('**A game brings its own instruments.**'):]
     out = text + intro + '\n\n' + body + '\n\n---\n\n# The instrument bank\n\n' + bank + '\n'
     open(os.path.join(ROOT, 'docs', 'LLM_GUIDE.md'), 'w', encoding='utf-8').write(out)
     print('wrote docs/LLM_GUIDE.md (%d lines)' % out.count('\n'))

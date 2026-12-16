@@ -435,7 +435,7 @@ The functions `tone()`, `note()` and `duty()` do not exist on the Moonboy. Calli
 
 ### Music and sound effects (sfx.txt and music.txt)
 
-For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Apollo Editor, the editor, reads and writes the same files.)
+For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Moonside Editor, the editor, reads and writes the same files.)
 
 **`sfx.txt`** holds up to 64 sound effects (numbers 0..63). Each starts with a header line, followed by its steps (at most 32):
 
@@ -575,7 +575,7 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
-| `bank.mbsf` | Optional. The game's own instruments. Apollo puts one in automatically; without it a cart can only use the console's three. See "Instruments" below. |
+| `bank.mbsf` | Optional. The game's own instruments. Moonside Editor puts one in automatically; without it a cart can only use the console's three. See "Instruments" below. |
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
@@ -614,7 +614,7 @@ console and which a game may not change. The console itself carries only three -
 Marimba (19), Vibraphone (20) - because that is what its own menus need to make their own noises.
 Everything a game plays, the game carries.
 
-They travel in the cart, as a file called `bank.mbsf`. Apollo puts one there for you: it starts
+They travel in the cart, as a file called `bank.mbsf`. Moonside Editor puts one there for you: it starts
 every project with `default.mbsf`, the 48-instrument set listed below, and writes it into the cart
 when you export. You can replace that file, and a game that needs twelve instruments rather than
 forty-eight should ship a smaller one - the full set is 1,108 KB of a 5 MB cart.
@@ -629,7 +629,7 @@ A game picks an instrument by **number**, and the numbers below are the ones in 
 - Notes in an sfx run from C1 to D#6 (MIDI 24..87); `inote` takes any MIDI note 0..127. C4 = 60 = middle C, A4 = 69 = 440 Hz.
 - An instrument only sounds on keys its zones cover; a key outside them is silent.
 
-**The soundfont Apollo starts you with:** Moonboy VCSL (`data/soundfonts/default.mbsf`)
+**The soundfont Moonside Editor starts you with:** Moonboy VCSL (`data/soundfonts/default.mbsf`)
 
 > **Instrument numbers are part of a game's compatibility, not just a label.** A cart stores
 > the number, never the sound, so a game and the soundfont it shipped with belong together. Keep
