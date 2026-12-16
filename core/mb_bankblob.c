@@ -270,7 +270,7 @@ uint8_t *mb_banktrim(const uint8_t *src, size_t len, const int *instruments, int
     size_t names_len = 0;
     size_t npos = 0;
     for (int slot = 0; slot < oni; slot++) {
-        const char *nm = src + off_n + (npos <= len_n ? npos : len_n);
+        const uint8_t *nm = src + off_n + (npos <= len_n ? npos : len_n);
         size_t avail = npos <= len_n ? len_n - npos : 0;
         size_t sl = 0; while (sl < avail && nm[sl]) sl++;
         if (keep[slot]) names_len += sl;
@@ -347,7 +347,7 @@ uint8_t *mb_banktrim(const uint8_t *src, size_t len, const int *instruments, int
     /* Names again, in slot order. Empty slots contribute their single NUL. */
     size_t no = off_n2, nsrc = 0;
     for (int slot = 0; slot < oni; slot++) {
-        const char *nm = src + off_n + (nsrc <= len_n ? nsrc : len_n);
+        const uint8_t *nm = src + off_n + (nsrc <= len_n ? nsrc : len_n);
         size_t avail = nsrc <= len_n ? len_n - nsrc : 0;
         size_t sl = 0; while (sl < avail && nm[sl]) sl++;
         if (keep[slot]) { memcpy(out + no, nm, sl); no += sl; }
