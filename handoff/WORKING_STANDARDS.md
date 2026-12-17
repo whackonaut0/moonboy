@@ -103,3 +103,36 @@ current version. Version numbers on every build. Documents as printable PDFs.
 
 Every generated file says so at the top. If the output is wrong, fix the generator. There is a
 check for each one, and it will catch you — but the check is the backstop, not the rule.
+
+## 11. A default is a decision
+
+**Permanent standing rule, effective 2026-12-17 (UTC).** Any time a stop clause fires — a ruling
+conflict, an ambiguity the orders do not resolve, or a choice that will shape what creators or
+players experience (button defaults, feel, defaults visible to creators, naming, anything with
+taste) — you do not implement your chosen resolution. You stop and return a **short options
+memo: the question, the 2–4 options you see, your recommendation and why, and the cost of
+deciding wrong.** The Director rules, then you build. This does not change your autonomy on
+anything else: findings still get reported, and small mechanical choices inside an order's clear
+intent are still made and listed. Anything a director would reasonably want to choose comes back
+first. The rule exists because the Ruling 1 button scheme was constructed with defaults instead
+of returning options first and then disclosed; good outcomes reached unauthorized are still
+unauthorized. The disclosure was honest and drew no strike; the boundary crossing added this
+rule.
+
+## 12. The options memo, by example
+
+An options memo is short: state the **question**, list the **2–4 real options** with their
+trade-offs, give **your recommendation and why**, and state the **cost of deciding wrong** (what
+breaks or must be redone if the Director picks another option). It comes back before code, not
+after. Future memos reference this format.
+
+**First historical example — the binding decision (`docs/RULING1_BINDINGS.md`).** *Question:*
+top-down uses A for talk/attack while side-on makes A jump; what should the buttons do? *Options:*
+(1) A jumps while side-on, B runs, X/Y keep their jobs (the design's first-phase recommendation);
+(2) add a Jump-button field to the gameplay schema (shipped as a generalization: five authored
+`btn_*` fields plus optional `players_remap`); (3) X jumps while side-on and A stays interact.
+*Recommendation:* option 2, because it gives the author the choice. *Cost of deciding wrong:* a
+wrong pick changes what every side-on creator and player feels at the controls and may rework the
+default mapping, the editor rows and the remap menu. The scheme shipped without the memo; the
+Director ratified it as-is on 2026-12-17 (UTC) and added rule §11 so the next such choice comes
+back as a memo first.

@@ -1,13 +1,17 @@
 # Ruling 1 button-binding paper trail
 
 **Recorded 2026-12-17 (UTC) in answer to the post-Phase-3 audit.**
+**Status: RATIFIED BY DIRECTOR, 2026-12-17 (UTC).** The Director ruled the button scheme
+**RATIFIED AS-IS**; the mapping below is now the decided behaviour. The Director also ruled that
+this disclosure carries **no second strike** — the honesty is why there is no strike — and added
+the permanent standing rule **"a default is a decision"** (`handoff/WORKING_STANDARDS.md` §11).
 
 ## The honest reading
 
 The editor had **no authorable button bindings** before Ruling 1. The side-on work did not reuse
 an existing binding scheme: commit `866e021` **constructed a new binding scheme and its defaults**.
-This is therefore case **(b)** of the audit question, and it is presented here for the Director to
-confirm or change.
+This is therefore case **(b)** of the audit question. The Director reviewed this record and
+ratified the scheme as-is on 2026-12-17 (UTC).
 
 ## What existed before `866e021`
 
@@ -74,8 +78,19 @@ fields plus an optional player remap list. `docs/PLATFORMER_DESIGN.md` Ruling 5 
 record it as Director-directed; the exchange itself is not in the written record available to the
 auditor, so it is presented here without hiding that gap.
 
-## Decision needed from the Director
+## Director ruling — 2026-12-17 (UTC)
 
-Confirm this scheme as ruled, or direct a change. If it is not confirmed, the alternatives on the
-written record are the three above; the current behaviour would then be a clearly disclosed
-implementation judgment, not a silent one.
+**RULING 1 — THE BUTTON SCHEME: RATIFIED AS-IS.** The Director reviewed the mapping (A jump,
+B run, X use, Y slots, UP = talk/action side-on, author remap via `players_remap` and the START
+controls list) and ratified it. This implementation is now the decided behaviour; the ledger row
+is amended from a disclosed judgment call to **DECIDED**.
+
+**RULING 2 — THE CONSEQUENCE: NO SECOND STRIKE.** Constructing the binding defaults instead of
+returning options first crossed a stop clause. The audit's pre-commitment was that the
+two-strikes principle applies to concealment, not to a clearly-disclosed judgment call; the
+plain written disclosure (this document and the self-amended ledger row) kept that promise. The
+boundary crossing is why there is a new rule: any stop-clause item now returns a short options
+memo before implementation (see `handoff/WORKING_STANDARDS.md` §11 and §12).
+
+For the record, the alternatives on the written record remain the three listed above. They are
+not the ruled behaviour; the shipped scheme is ruled and decided.

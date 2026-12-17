@@ -71,8 +71,11 @@ Freebuff writes the code. The working rules:
   commit messages. This is not self-flagellation; it is how the next person avoids the same hole.
 
 **Do not:**
-* **Invent features.** If the work needs something that was not asked for, ask first. This has been
-  said more than once and it is a standing rule.
+* **Invent features.** If the work needs something that was not asked for, ask first. This has
+  been said more than once and it is a standing rule.
+* **Implement a resolution when a stop clause fires.** A default is a decision: stop and return
+  a short options memo (question, options, recommendation, cost of deciding wrong) before
+  building. See `WORKING_STANDARDS.md` §11–12.
 * Touch a `DECIDED` row in the ledger without the director saying so.
 * Report success you have not verified.
 * Expand scope because the adjacent thing looked easy.
@@ -84,7 +87,9 @@ stop there. Do not guess on anything irreversible.
 
 ## How a decision gets made
 
-1. The implementer finds something that needs deciding and writes up the options with trade-offs.
+1. The implementer finds something that needs deciding and writes up the options with trade-offs
+   as a short options memo (`WORKING_STANDARDS.md` §11–12): question, options, recommendation,
+   cost of deciding wrong.
 2. The auditor checks the framing is honest — that the options are real and the recommendation is
    not hiding a cost.
 3. The director picks.
