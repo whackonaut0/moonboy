@@ -3,8 +3,12 @@
 
 The side-on path is added beside the top-down player update. This test records player
 x/y, camera x/y and HP for 120 scripted frames in three top-down carts: view absent at
-60 fps, view=0 at 60 fps, and view absent at 30 fps. The baseline was captured before
-Phase 1 of the platformer build; the text must stay byte-identical after every phase.
+60 fps, view=0 at 60 fps, and view absent at 30 fps. A fourth cart walks through shallow
+water with stealth off and the standard noise settings (noise_walk=3, noise_run=8), and
+also traces the noise timer (noise_now, noise_t) so the shallow-water splash path cannot
+change silently. The baseline was captured before Phase 1 of the platformer build; the
+text must stay byte-identical after every phase, and the water section was added later
+without changing any existing section.
 """
 import argparse
 import subprocess
@@ -24,13 +28,20 @@ def lua_string(data: bytes) -> str:
     return '"' + "".join("\\%03d" % b for b in data) + '"'
 
 
-def make_cart(tmp: Path, name: str, view: int | None, fps: int | None) -> Path:
+def make_cart(tmp: Path, name: str, view: int | None, fps: int | None,
+              water: bool = False, engine_text: str | None = None) -> Path:
     d = tmp / name
     d.mkdir()
     kf = bytearray(MAP_W * MAP_H)
     for y in range(16, 31):
         kf[y * MAP_W + 30] = 1          # solid wall
-    kf[20 * MAP_W + 24] = 4            # hurt tile on the walking line
+    if water:
+        for y in range(19, 24):
+            for x in range(23, 30):
+                if kf[y * MAP_W + x] == 0:
+                    kf[y * MAP_W + x] = 2   # shallow water on the walking path
+    else:
+        kf[20 * MAP_W + 24] = 4          # hurt tile on the walking line
     g = bytes(MAP_W * MAP_H * 2)
     gp = bytes(MAP_W * MAP_H)
 
@@ -39,6 +50,10 @@ def make_cart(tmp: Path, name: str, view: int | None, fps: int | None) -> Path:
         "max_hp=6", "iframes=30", "stealth=0", "crouch=0", "aim=0", "camera=1",
         "deadzone=0", "start_x=22", "start_y=20", "knockback=1",
     ]
+    if water:
+        # The standard noise settings are present and consistent; stealth is off so the
+        # shallow-water splash path is the only source of noise and its effect is visible.
+        game += ["noise_walk=3", "noise_run=8", "noise_shot=22"]
     if view is not None:
         game.append(f"view={view}")
     if fps is not None:
@@ -63,17 +78,20 @@ def make_cart(tmp: Path, name: str, view: int | None, fps: int | None) -> Path:
     )
     (d / "map0.lua").write_text(map_lua, encoding="utf-8")
 
-    engine = ENGINE.read_text(encoding="utf-8")
+    engine = engine_text if engine_text is not None else ENGINE.read_text(encoding="utf-8")
+    print_fmt = "TDTRACE %d %.4f %.4f %.4f %.4f %.4f %d %d" if water else "TDTRACE %d %.4f %.4f %.4f %.4f %.4f"
+    print_args = ("frame_t, player.x, player.y, cam.x, cam.y, player.hp, U.noise_now, U.noise_t"
+                  if water else "frame_t, player.x, player.y, cam.x, cam.y, player.hp")
     probe = """
 -- Trace probe appended in the same chunk, so it can see the engine's locals.
 local _trace_base_update = _update
 function _update()
   if frame_t == 69 then player.kx, player.ky = -5, 3 end
   _trace_base_update()
-  print(string.format("TDTRACE %d %.4f %.4f %.4f %.4f %.4f",
-    frame_t, player.x, player.y, cam.x, cam.y, player.hp))
+  print(string.format("%s",
+    %s))
 end
-"""
+""" % (print_fmt, print_args)
     (d / "main.lua").write_text(engine + probe, encoding="utf-8")
     return d
 
@@ -95,17 +113,19 @@ def run_trace(emu: Path, cart: Path) -> list[str]:
     return lines
 
 
-def build_trace(emu: Path) -> str:
+def build_trace(emu: Path, engine_path: Path = ENGINE) -> str:
+    engine_text = engine_path.read_text(encoding="utf-8")
     out = ["# Top-down frame-trace baseline. Captured before platformer Phase 1."]
     cases = [
-        ("view_absent_60fps", None, None),
-        ("view_zero_60fps", 0, None),
-        ("view_absent_30fps", None, 0),
+        ("view_absent_60fps", None, None, False),
+        ("view_zero_60fps", 0, None, False),
+        ("view_absent_30fps", None, 0, False),
+        ("view_absent_water_stealth_60fps", None, None, True),
     ]
     with tempfile.TemporaryDirectory(prefix="mb_td_trace_") as td:
         tmp = Path(td)
-        for name, view, fps in cases:
-            cart = make_cart(tmp, name, view, fps)
+        for name, view, fps, water in cases:
+            cart = make_cart(tmp, name, view, fps, water=water, engine_text=engine_text)
             out.append(f"[{name}]")
             out.extend(run_trace(emu, cart))
     return "\n".join(out) + "\n"
@@ -116,11 +136,12 @@ def main() -> int:
     ap.add_argument("--emu", required=True, help="path to moonboy-emu")
     ap.add_argument("--capture", action="store_true", help="rewrite the baseline file")
     ap.add_argument("--baseline", default=str(BASELINE))
+    ap.add_argument("--engine", default=str(ENGINE), help="engine2.lua to trace (for proofs)")
     args = ap.parse_args()
     emu = Path(args.emu).resolve()
     baseline = Path(args.baseline)
     try:
-        got = build_trace(emu)
+        got = build_trace(emu, Path(args.engine).resolve())
     except Exception as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
