@@ -116,7 +116,14 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME system_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_system_cart.sh $<TARGET_FILE:moonboy-emu>)
   add_test(NAME firmware_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_firmware_carts.sh $<TARGET_FILE:moonboy-emu>)
   add_test(NAME version_matches COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_version.sh)
-  add_test(NAME bringup_onepage COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
+  # Use the interpreter CMake found rather than a bare `python3` name: on a shell without a
+  # python3 alias (Windows without the Store stub, or a PATH that only has `python`) the check
+  # failed for being unable to launch Python, not for the page drifting.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME bringup_onepage COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
+  else()
+    add_test(NAME bringup_onepage COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
+  endif()
   # A doc that points at a missing file is worse than one that says nothing.
   add_test(NAME doc_paths COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_doc_paths.sh)
   # The beginner's example must export AND run - exporting alone hid a frame-one crash.
