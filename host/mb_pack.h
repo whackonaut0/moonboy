@@ -9,7 +9,7 @@ typedef struct { const char *name; const uint8_t *data; size_t len; } mb_pack_fi
 /* Build a .mbc image from files already in memory. Returns 0 and a malloc'd image in *out. */
 int  mb_pack_build(const mb_pack_file_t *files, int n, uint8_t **out, size_t *outlen, char *msg, size_t msgsz);
 
-/* Pack a cart folder: *.lua, sheet.png, map.csv, flags.txt, meta.txt.
+/* Pack a cart folder: *.lua, sheet.png, map.csv, flags.txt, meta.txt, icon.png, cover.png.
  * Returns 0 on success. msg receives errors (on failure) or warnings (on success, may be empty). */
 int  mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_t msgsz);
 

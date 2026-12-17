@@ -119,9 +119,12 @@ const char *mb_palette_name(int palette);                        /* "" when out 
 const char *mb_palette_author(int palette);
 const char *mb_palette_slug(int palette);
 
-/* Cart information (title, author, icon, save id) ------------------------------------------------------------------ */
+/* Cart information (title, author, icon, cover, save id) --------------------------------------------------------- */
 #define MB_ICON_W 24
 #define MB_ICON_H 24
+#define MB_COVER_W 64                     /* launcher carousel panel interior */
+#define MB_COVER_H 96
+#define MB_COVER_BYTES (MB_COVER_W * MB_COVER_H / 2)   /* 4 bits per pixel, high nibble first */
 #define MB_META_MAX_BYTES 1024            /* largest meta.txt */
 typedef struct {
     char title[24], author[24], version[12], description[64], id[32];
@@ -132,8 +135,10 @@ typedef struct {
      * as Lua heap. */
     int  screen_w, screen_h;
     int  has_icon;
-    int  icon_pal;                        /* palette 0..MB_NUM_PALETTES-1 the icon is drawn with (meta.txt "palette:"), default 0 */
+    int  has_cover;                       /* optional cover.bin, same 4-bit shade rules as the icon */
+    int  icon_pal;                        /* palette 0..MB_NUM_PALETTES-1 the icon and cover are drawn with (meta.txt "palette:"), default 0 */
     uint8_t icon[MB_ICON_W * MB_ICON_H / 2];   /* 4 bits per pixel, high nibble first: 0 = see-through, 1..5 = shade of icon_pal */
+    uint8_t cover[MB_COVER_BYTES];        /* 64 x 96, 4 bits per pixel, high nibble first: 0 = see-through, 1..5 = shade of icon_pal */
 } mb_meta_t;
 
 /* Read cart information without loading the cart. rd() copies n bytes at byte offset `offset` of the cart image to buf and

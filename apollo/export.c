@@ -681,6 +681,36 @@ static int write_data(pack_t *P, const char *dir, const char *path, ui_table *T[
 
 /* ------------------------------------------------------------------ the rest of the cart */
 
+/* An optional cover.png kept beside the project travels into the exported cart folder. A project
+ * without one exports without one, and a stale cover from an earlier export is removed. */
+int apollo_export_cover(const char *dir, const char *proj)
+{
+    char pdir[600]; size_t dl = 0;
+    const char *slash = NULL;
+    for (const char *c = proj; *c; c++) if (*c == '/' || *c == '\\') slash = c;
+    if (slash) {
+        dl = (size_t)(slash - proj) + 1;
+        if (dl >= sizeof pdir) dl = sizeof pdir - 1;
+        memcpy(pdir, proj, dl);
+    }
+    pdir[dl] = 0;
+    char src[700], dst[700];
+    snprintf(src, sizeof src, "%scover.png", pdir);
+    snprintf(dst, sizeof dst, "%s/cover.png", dir);
+    FILE *in = fopen(src, "rb");
+    if (!in) { remove(dst); return 1; }
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    unsigned char buf[8192]; size_t n;
+    int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+    if (ferror(in)) ok = 0;
+    fclose(in);
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
 static int write_text(const char *path, const char *text)
 {
     FILE *f = fopen(path, "wb");

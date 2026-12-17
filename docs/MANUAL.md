@@ -167,6 +167,7 @@ a folder called `carts`. Games load from the SD card only and are never built in
 | `map0.lua` … | the maps |
 | `data.lua` | everything Moonside Editor authored — enemies, items, triggers, dialogue |
 | `bank.mbsf` | the game's own instruments (see [Sound](#8-sound)) |
+| `cover.png` | optional cover art, at most 64 x 96, shown on the cart's panel in the launcher carousel (same art rules as `sheet.png`). Without one the panel shows a clean placeholder; a cart without a cover works unchanged. Make it look good — it is what players see when they browse their games. Moonside Editor copies a `cover.png` kept beside the project on export. |
 
 ### The limits
 

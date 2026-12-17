@@ -164,6 +164,11 @@ int mb_cart_meta(mb_read_fn rd, void *user, size_t total, mb_meta_t *out)
             out->has_icon = 1;
             for (size_t k = 0; k < sizeof out->icon; k++)        /* a pixel above shade 5 means this is not an icon of this console */
                 if ((out->icon[k] >> 4) > MB_PAL_COLORS || (out->icon[k] & 15) > MB_PAL_COLORS) out->has_icon = 0;
+        } else if (strcmp(name, "cover.bin") == 0 && len == sizeof out->cover) {
+            if (rd(user, pos, out->cover, sizeof out->cover) != 0) return -1;
+            out->has_cover = 1;
+            for (size_t k = 0; k < sizeof out->cover; k++)
+                if ((out->cover[k] >> 4) > MB_PAL_COLORS || (out->cover[k] & 15) > MB_PAL_COLORS) out->has_cover = 0;
         }
         pos += len;
     }

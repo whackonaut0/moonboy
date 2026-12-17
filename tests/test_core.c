@@ -673,8 +673,9 @@ static void test_meta_and_save_id(void)
     mb_meta_parse_text("title: 123456789012345678901234567890\n", strlen("title: 123456789012345678901234567890\n"), &m);              /* long values are cut to fit */
     CHECK(strlen(m.title) == sizeof m.title - 1);
 
-    /* a cart with meta.txt and icon.bin */
+    /* a cart with meta.txt, icon.bin and the optional cover.bin */
     uint8_t icon[MB_ICON_W * MB_ICON_H / 2]; memset(icon, 0x12, sizeof icon);
+    uint8_t cover[MB_COVER_BYTES]; memset(cover, 0x12, sizeof cover);
     const char *meta1 = "title: SAVER\nid: test.saver\n";
     mb_pack_file_t f[4]; char msg[128]; uint8_t *img = NULL; size_t il = 0;
     const char *src1 = "function _update() end function _draw() end", *src2 = "function _update() x=1 end function _draw() end";
@@ -682,9 +683,24 @@ static void test_meta_and_save_id(void)
     f[1].name = "meta.txt"; f[1].data = (const uint8_t *)meta1; f[1].len = strlen(meta1);
     f[2].name = "icon.bin"; f[2].data = icon; f[2].len = sizeof icon;
     CHECK(mb_pack_build(f, 3, &img, &il, msg, sizeof msg) == 0);
-    CHECK(mb_cart_meta_blob(img, il, &m) == 0 && strcmp(m.title, "SAVER") == 0 && m.has_icon && m.icon[0] == 0x12 && m.icon[sizeof icon - 1] == 0x12);
+    CHECK(mb_cart_meta_blob(img, il, &m) == 0 && strcmp(m.title, "SAVER") == 0 && m.has_icon && !m.has_cover && m.icon[0] == 0x12 && m.icon[sizeof icon - 1] == 0x12);
     memset(&m, 0, sizeof m);
     CHECK(mb_cart_meta(mem_rd, img, il, &m) == 0 && strcmp(m.title, "SAVER") == 0 && m.has_icon);   /* same through a stream reader */
+    {   /* a cover is optional; absent works unchanged, and a bad pixel is ignored */
+        mb_pack_file_t fc[5]; memcpy(fc, f, sizeof f);
+        fc[3].name = "cover.bin"; fc[3].data = cover; fc[3].len = sizeof cover;
+        uint8_t *ci = NULL; size_t cl = 0;
+        CHECK(mb_pack_build(fc, 4, &ci, &cl, msg, sizeof msg) == 0);
+        memset(&m, 0, sizeof m);
+        CHECK(mb_cart_meta_blob(ci, cl, &m) == 0 && m.has_cover && m.cover[0] == 0x12 && m.cover[sizeof cover - 1] == 0x12);
+        cover[0] = 0x66;
+        fc[3].data = cover;
+        free(ci); ci = NULL; cl = 0;
+        CHECK(mb_pack_build(fc, 4, &ci, &cl, msg, sizeof msg) == 0);
+        memset(&m, 0, sizeof m);
+        CHECK(mb_cart_meta_blob(ci, cl, &m) == 0 && !m.has_cover);
+        free(ci);
+    }
     CHECK(mb_cart_meta_blob(img, 5, &m) != 0);                                                        /* truncated image is refused */
 
     mb_t *a = new_mb(); char err[128];
@@ -1167,6 +1183,7 @@ static int sy_info(void *u, int i, mb_meta_t *o)
     if (i < 0 || i > 1) return -1;
     memset(o, 0, sizeof *o); snprintf(o->title, sizeof o->title, i ? "BETA" : "ALPHA"); snprintf(o->author, sizeof o->author, "ME");
     o->has_icon = 1; memset(o->icon, 0x33, sizeof o->icon); o->icon_pal = 5;      /* every pixel = shade 3 of palette 5 */
+    o->has_cover = 1; memset(o->cover, 0x33, sizeof o->cover);
     return 0;
 }
 static int sy_launch(void *u, int i) { if (i < 0 || i > 1) return -1; g_sys_launch = i; return 0; }
@@ -1183,7 +1200,7 @@ static void test_system_api(void)
         "function _init()\n"
         " local n = sys.count(); local a = sys.info(1); local b = sys.info(2); local c = sys.info(3)\n"
         " local mv, pct = sys.battery()\n"
-        " print(n .. a.title .. b.title .. tostring(c) .. a.author .. tostring(a.has_icon))\n"
+        " print(n .. a.title .. b.title .. tostring(c) .. a.author .. tostring(a.has_icon) .. tostring(a.has_cover))\n"
         " sys.set('volume', 250); sys.set('leds', 7)\n"
         " print(sys.get('volume') .. ',' .. sys.get('leds') .. ',' .. sys.get('sd') .. ',' .. sys.get('brightness'))\n"
         " print(mv .. ',' .. pct .. ',' .. tostring(sys.launch(2)) .. ',' .. tostring(sys.launch(9)) .. ',' .. sys.version())\n"
@@ -1193,13 +1210,14 @@ static void test_system_api(void)
         " local n1, a1 = sys.palette_name(0); local n2, a2 = sys.palette_name(999)\n"
         " print('theme' .. t1 .. ',' .. t2 .. ',' .. sys.get('theme') .. ':' .. n1 .. ':' .. a1 .. ':' .. #n2 .. #a2)\n"
         " cls(1); sys.icon(1, 10, 10); sys.icon(1, 50, 50, 2); sys.icon(3, 110, 100)\n"
+        " sys.cover(1, 120, 10); sys.cover(3, 0, 0)\n"
         "end function _update() end function _draw() end";
     mb_t *mb = new_mb(); mb_set_system(mb, &sys);
     const uint8_t *img = mk_cart(src, (const char *)NULL);
     CHECK(mb_load_cart(mb, img, g_imglen, err, sizeof err) == 0);
     mb_tick(mb, 0);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
-    CHECK(strstr(g_log, "2ALPHABETAnilMEtrue") != NULL);
+    CHECK(strstr(g_log, "2ALPHABETAnilMEtruetrue") != NULL);
     CHECK(g_sys_vol == 100 && g_sys_leds == 1);                       /* values are clamped by the core: 250 -> 100, 7 -> 1 */
     CHECK(strstr(g_log, "|100,1,1,55") != NULL);
     CHECK(strstr(g_log, "|3725,") != NULL && strstr(g_log, ",true,false," MB_VERSION_STR) != NULL);
@@ -1213,6 +1231,7 @@ static void test_system_api(void)
     CHECK(px(mb, 10, 10) == CID(5, 3) && px(mb, 33, 33) == CID(5, 3) && px(mb, 9, 10) == CID(0, 1) && px(mb, 34, 10) == CID(0, 1));   /* 24x24 icon at 1x */
     CHECK(px(mb, 50, 50) == CID(5, 3) && px(mb, 97, 97) == CID(5, 3) && px(mb, 98, 98) == CID(0, 1));                           /* ... and at 2x */
     CHECK(px(mb, 110, 100) == CID(0, 1));                                     /* sys.icon of a missing cart draws nothing */
+    CHECK(px(mb, 120, 10) == CID(5, 3) && px(mb, 183, 105) == CID(5, 3) && px(mb, 119, 10) == CID(0, 1));   /* 64x96 cover */
     mb_free(mb);
 
     /* a normal cart never sees the table, even when the host offers one */

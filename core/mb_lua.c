@@ -610,7 +610,7 @@ static int s_count(lua_State *L)
     lua_pushinteger(L, mb && mb->sys.cart_count ? mb->sys.cart_count(mb->sys.user) : 0);
     return 1;
 }
-static int s_info(lua_State *L)        /* sys.info(i) -> { title, author, version, description, id, has_icon } or nil */
+static int s_info(lua_State *L)        /* sys.info(i) -> { title, author, version, description, id, has_icon, has_cover } or nil */
 {
     mb_t *mb = sysmb(L); int i = ai(L, 1) - 1;                      /* Lua counts from 1 */
     mb_meta_t *m = mb && mb->sys.cart_info ? calloc(1, sizeof *m) : NULL;
@@ -622,6 +622,7 @@ static int s_info(lua_State *L)        /* sys.info(i) -> { title, author, versio
     lua_pushstring(L, m->description); lua_setfield(L, -2, "description");
     lua_pushstring(L, m->id); lua_setfield(L, -2, "id");
     lua_pushboolean(L, m->has_icon); lua_setfield(L, -2, "has_icon");
+    lua_pushboolean(L, m->has_cover); lua_setfield(L, -2, "has_cover");
     lua_pushinteger(L, m->icon_pal); lua_setfield(L, -2, "palette");
     free(m);
     return 1;
@@ -640,6 +641,22 @@ static int s_icon(lua_State *L)        /* sys.icon(i, x, y [, scale]): draw cart
             if (c == 0) continue;                                    /* 0 = see-through */
             if (sc == 1) mb_pset(mb, x + px, y + py, base + c);
             else mb_rectfill(mb, x + px * sc, y + py * sc, x + px * sc + sc - 1, y + py * sc + sc - 1, base + c);
+        }
+    }
+    free(m);
+    return 0;
+}
+static int s_cover(lua_State *L)       /* sys.cover(i, x, y): draw cart i's 64x96 cover in the palette its meta.txt names */
+{
+    mb_t *mb = sysmb(L); int i = ai(L, 1) - 1, x = ai(L, 2), y = ai(L, 3);
+    mb_meta_t *m = mb && mb->sys.cart_info ? calloc(1, sizeof *m) : NULL;
+    if (!m) return 0;
+    if (mb->sys.cart_info(mb->sys.user, i, m) == 0 && m->has_cover) {
+        int base = m->icon_pal * MB_PAL_COLORS - 1;
+        for (int py = 0; py < MB_COVER_H; py++) for (int px = 0; px < MB_COVER_W; px++) {
+            int idx = py * MB_COVER_W + px, c = (idx & 1) ? (m->cover[idx >> 1] & 15) : (m->cover[idx >> 1] >> 4);
+            if (c == 0) continue;
+            mb_pset(mb, x + px, y + py, base + c);
         }
     }
     free(m);
@@ -695,7 +712,7 @@ static int s_tint(lua_State *L)
 }
 
 static const luaL_Reg sys_api[] = {
-    {"count", s_count}, {"info", s_info}, {"icon", s_icon}, {"launch", s_launch},
+    {"count", s_count}, {"info", s_info}, {"icon", s_icon}, {"cover", s_cover}, {"launch", s_launch},
     {"get", s_get}, {"set", s_set}, {"battery", s_battery}, {"version", s_version}, {"palette_name", s_palname}, {"tint", s_tint}, {NULL, NULL}
 };
 

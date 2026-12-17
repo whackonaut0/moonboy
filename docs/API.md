@@ -269,8 +269,11 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
 | `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..49, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
+| `cover.png` | Optional. At most 64 x 96 (smaller is centred). Same art rules as `sheet.png`, drawn in the palette named by `palette:` in `meta.txt`. The launcher carousel shows it on the cart's panel; without one the panel shows a clean placeholder. Make it look good: it is what players browse their library by. Moonside Editor copies a `cover.png` kept beside the project into its cart. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
+
+A cart's `cover.png` is optional and is only for the launcher carousel; a cart without one works unchanged and shows the clean placeholder panel.
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 

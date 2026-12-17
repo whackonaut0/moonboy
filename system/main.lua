@@ -1,11 +1,10 @@
 -- MOONBOY HOME: the home screen. Runs as the "system cart": it is an ordinary Lua cart that is also given the
 -- `sys` table (cart list, settings, battery, launch). Games never get `sys`.
--- Layout: Director's launcher v1 - 320 x 240, black-dominant, grayscale placeholder glyphs, three portrait
--- panels, center panel bright red, segmented selector meter, light bottom info panel. Sprite art is pending;
--- every placeholder coordinate and drawing helper is in the PLACEHOLDER GRAPHICS section below.
+-- Layout: Director's launcher v1.1 - 320 x 240, black-dominant, grayscale glyphs, three portrait panels
+-- showing each cart's optional cover art (center = selected, sides = neighbours), segmented selector meter,
+-- light bottom info panel. Cart drawing is in the PLACEHOLDER GRAPHICS section below.
 -- Settings keeps the player's system palette (THEME) and system font; the home screen's grayscale uses the
--- live palette because no fixed palette is neutral gray. The red accent uses fixed palette 22 (Firecracker),
--- shade 3 (#dc4149).
+-- live palette because no fixed palette is neutral gray.
 
 local home_pal = sys.get("theme")
 local home_font = sys.get("font")
@@ -50,7 +49,6 @@ end
 -- ================================================================================================
 local LIVE = LIVE_PALETTE
 local G_BLACK, G_DARK, G_MID, G_LIGHT, G_WHITE = 1, 2, 3, 4, 5
-local RED_PAL, RED_SHADE = 22, 3          -- Firecracker shade 3 = #dc4149, the single accent red
 
 local BAR_H = 20
 local PANEL_Y, PANEL_W, PANEL_H, PANEL_GAP = 30, 72, 104, 8
@@ -113,18 +111,23 @@ local function ph_top_bar()
   rectfill(W - 15, 8, W - 14, 11, G_DARK)
 end
 
-local function ph_panel(x0, y0, x1, y1, is_center, filled)
-  if is_center and filled then
-    palette(RED_PAL)
-    rectfill(x0, y0, x1, y1, RED_SHADE)
-  else
-    palette(LIVE)
-    rectfill(x0, y0, x1, y1, filled and G_DARK or G_BLACK)
-  end
+local function ph_panel(x0, y0, x1, y1, has_cart, has_cover, idx)
   palette(LIVE)
+  if has_cart and has_cover then
+    -- the cart's cover fills the frame interior; transparent pixels show black
+    rectfill(x0, y0, x1, y1, G_BLACK)
+    sys.cover(idx, x0 + FRAME_T, y0 + FRAME_T)
+    palette(LIVE)
+  elseif has_cart then
+    -- no cover: a clean dark placeholder with a dashed inner border
+    rectfill(x0, y0, x1, y1, G_DARK)
+  else
+    rectfill(x0, y0, x1, y1, G_BLACK)
+  end
   ph_frame(x0, y0, x1, y1, FRAME_T, G_LIGHT)
-  ph_dashed(x0 + FRAME_T + 2, y0 + FRAME_T + 2, x1 - FRAME_T - 2, y1 - FRAME_T - 2,
-            (is_center and filled) and G_WHITE or G_MID)
+  if has_cart and not has_cover then
+    ph_dashed(x0 + FRAME_T + 2, y0 + FRAME_T + 2, x1 - FRAME_T - 2, y1 - FRAME_T - 2, G_MID)
+  end
 end
 
 local function ph_meter(count, selected)
@@ -169,7 +172,9 @@ local function ph_draw_home()
     local i = sel + k - 2
     local x0 = PANEL_X0 + (k - 1) * (PANEL_W + PANEL_GAP)
     local x1 = x0 + PANEL_W - 1
-    ph_panel(x0, PANEL_Y, x1, PANEL_Y + PANEL_H - 1, k == 2, i >= 1 and i <= #carts)
+    local has_cart = i >= 1 and i <= #carts
+    ph_panel(x0, PANEL_Y, x1, PANEL_Y + PANEL_H - 1, has_cart,
+             has_cart and carts[i].has_cover, i)
   end
   if #carts > 0 then ph_meter(#carts, sel) end
   ph_info_panel(carts[sel])

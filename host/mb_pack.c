@@ -177,7 +177,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
     DIR *d = opendir(dir);
     if (!d) { snprintf(msg, msgsz, "cannot open folder '%s'", dir); return -1; }
     char *lua[MB_CART_MAX_FILES]; int nlua = 0;
-    int has_pal = 0, has_png = 0, has_map = 0, has_flags = 0, has_meta = 0, has_icon = 0, has_sfx = 0, has_music = 0, has_bank = 0;
+    int has_pal = 0, has_png = 0, has_map = 0, has_flags = 0, has_meta = 0, has_icon = 0, has_cover = 0, has_sfx = 0, has_music = 0, has_bank = 0;
     struct dirent *e;
     while ((e = readdir(d))) {
         const char *nm = e->d_name; size_t l = strlen(nm);
@@ -192,6 +192,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         else if (!strcmp(nm, "flags.txt")) has_flags = 1;
         else if (!strcmp(nm, "meta.txt")) has_meta = 1;
         else if (!strcmp(nm, "icon.png")) has_icon = 1;
+        else if (!strcmp(nm, "cover.png")) has_cover = 1;
         else if (!strcmp(nm, "sfx.txt")) has_sfx = 1;
         else if (!strcmp(nm, "music.txt")) has_music = 1;
         else if (!strcmp(nm, "bank.mbsf")) has_bank = 1;
@@ -364,6 +365,32 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         if (ai.source >= 0 && ai.source != icon_pal)
             addmsg(msg, msgsz, "warning: icon.png is drawn in the colours of palette %d (%s) but meta.txt selects palette %d, so the icon will show in palette %d. Add 'palette: %d' to meta.txt to match", ai.source, mb_palette_name(ai.source), icon_pal, icon_pal, ai.source);
         files[nf].name = iconname; files[nf].data = ib; files[nf].len = MB_ICON_W * MB_ICON_H / 2; nf++;
+    }
+    if (has_cover) {
+        static char covername[] = "cover.bin";
+        snprintf(path, sizeof path, "%s/cover.png", dir);
+        size_t n; uint8_t *png = mb_read_file(path, &n);
+        if (!png) { snprintf(msg, msgsz, "cannot read %s", path); goto done; }
+        int w, h, ch;
+        uint8_t *px = stbi_load_from_memory(png, (int)n, &w, &h, &ch, 4);
+        free(png);
+        if (!px) { snprintf(msg, msgsz, "cover.png: cannot decode (%s)", stbi_failure_reason()); goto done; }
+        if (w > MB_COVER_W || h > MB_COVER_H) { snprintf(msg, msgsz, "cover.png is %dx%d; the maximum is %dx%d", w, h, MB_COVER_W, MB_COVER_H); stbi_image_free(px); goto done; }
+        uint8_t *cb = calloc(1, MB_COVER_BYTES); own[nown++] = cb;
+        uint8_t *shades = malloc((size_t)w * (size_t)h);
+        art_info_t ai;
+        classify_art(px, w, h, shades, &ai);
+        int ox = (MB_COVER_W - w) / 2, oy = (MB_COVER_H - h) / 2;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int idx = (y + oy) * MB_COVER_W + (x + ox), v = shades[y * w + x];
+            if (idx & 1) cb[idx >> 1] |= (uint8_t)v; else cb[idx >> 1] |= (uint8_t)(v << 4);
+        }
+        free(shades);
+        stbi_image_free(px);
+        art_warnings("cover.png", &ai, msg, msgsz);
+        if (ai.source >= 0 && ai.source != icon_pal)
+            addmsg(msg, msgsz, "warning: cover.png is drawn in the colours of palette %d (%s) but meta.txt selects palette %d, so the cover will show in palette %d. Add 'palette: %d' to meta.txt to match", ai.source, mb_palette_name(ai.source), icon_pal, icon_pal, ai.source);
+        files[nf].name = covername; files[nf].data = cb; files[nf].len = MB_COVER_BYTES; nf++;
     }
     {
         char tmp[256]; tmp[0] = 0;

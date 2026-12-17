@@ -27,6 +27,7 @@
 #include "mb_version.h"
 
 int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, int rcap);
+int apollo_export_cover(const char *dir, const char *proj);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,6 +201,7 @@ static int export_and_pack(const char *proj, ui_table *tabs[], gameplay_t *g,
         snprintf(why, ycap, "%.700s", rep);
         return 0;
     }
+    if (!apollo_export_cover(dir, proj)) { snprintf(why, ycap, "Could not copy cover.png into the cart folder"); return 0; }
     uint8_t *blob = NULL; size_t blen = 0; char msg[256] = "";
     if (mb_pack_dir(dir, &blob, &blen, msg, sizeof msg) != 0) {
         snprintf(why, ycap, "built the files but could not pack them: %.200s", msg);
@@ -2020,6 +2022,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
         char rep[2048];
         int ok = apollo_export(export_to, tabs, tbl_sel(&GAME), rep, sizeof rep);
+        if (ok && !apollo_export_cover(export_to, proj)) { ok = 0; snprintf(rep, sizeof rep, "Could not copy cover.png into the cart folder"); }
         fputs(rep, ok ? stdout : stderr);
         fputc('\n', ok ? stdout : stderr);
         if (ok) {

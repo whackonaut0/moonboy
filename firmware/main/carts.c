@@ -43,13 +43,14 @@ int carts_meta(const cart_entry_t *e, mb_meta_t *out)
 
 int carts_scan(cart_entry_t *out, int max, bool sd_present)
 {
+    static mb_meta_t m;                                     /* large: mb_meta_t carries the optional 64x96 cover */
     int n = 0;
     for (size_t i = 0; i < sizeof k_embedded / sizeof k_embedded[0] && n < max; i++) {
         cart_entry_t *e = &out[n++];
         memset(e, 0, sizeof *e);
         snprintf(e->name, sizeof e->name, "%s", k_embedded[i].name);
         e->data = k_embedded[i].s; e->len = (size_t)(k_embedded[i].e - k_embedded[i].s); e->embedded = true;
-        mb_meta_t m;                                        /* the cart's own title (meta.txt) wins over the built-in name */
+        /* the cart's own title (meta.txt) wins over the built-in name */
         if (mb_cart_meta_blob(e->data, e->len, &m) == 0 && m.title[0]) snprintf(e->name, sizeof e->name, "%s", m.title);
     }
     if (!sd_present) return n;
@@ -66,7 +67,7 @@ int carts_scan(cart_entry_t *out, int max, bool sd_present)
         snprintf(e->path, sizeof e->path, "/sdcard/carts/%s", de->d_name);
         FILE *f = fopen(e->path, "rb");                     /* read only the title: no need to load the whole cart */
         if (f) {
-            struct stat st; mb_meta_t m;
+            struct stat st;
             if (fstat(fileno(f), &st) == 0 && mb_cart_meta(file_rd, f, (size_t)st.st_size, &m) == 0 && m.title[0])
                 snprintf(e->name, sizeof e->name, "%s", m.title);
             fclose(f);
