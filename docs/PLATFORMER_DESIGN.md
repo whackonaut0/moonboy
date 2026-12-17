@@ -1,8 +1,10 @@
 # Platformer engine: design for the Director's decision
 
 **Status:** design approved by the Director on 2026-12-17 (UTC). Phases 1 (movement) and 2
-(collisions and ground behavior) have landed; Phase 3 follows the approved order. The design was
-written before any engine change.
+(collisions and ground behavior) have landed. After the Phase 2 audit the Director ruled on two
+findings: Ruling 1 (action-block parity, wired through authored button settings) is landed; Ruling 2
+(water splash noise in both views) and Phase 3 follow. The design was written before any engine
+change.
 
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.
@@ -24,6 +26,8 @@ support.
 | 2 — Jump button (Blocker B) | **RESOLVED: A jumps in side-on.** B runs/holds as today; UP/DOWN move vertically only when `gravity_on = 0`. No new editor field for jump binding in this build; the MANUAL controls section will state this. |
 | 3 — Enemy physics | **RESOLVED: player-only for v1.** Enemies, actors and mounts keep their current movement in side-on view. This stays a documented known limitation. |
 | 4 — Build approval | **RESOLVED: all three phases approved** in the design's order (movement; collisions/ground behaviour; editor-facing honesty), with break-it-watch-it-fail proofs per behavior, the top-down frame trace compared after each phase, `runtime_combat` and existing suites green at each commit, ledger rows in the same commits, and CI green on each phase tip. |
+| 5 — Action-block parity and button bindings (post-Phase-2 finding #1) | **RESOLVED: the side-on branch runs the top-down action block.** Talk/attack/mount get-on/off, use/plant/seed/door crafting and quick slots all work in side-on. A stays jump only. Because there is no free button and no binding table, the Director directed that bindings be game settings the author chooses (`btn_jump`, `btn_run`, `btn_action`, `btn_use`, `btn_slots`, with keep-zero presence bits) plus `players_remap`, a game setting that adds a CONTROLS list to the START menu so players can rebind the same buttons. Top-down defaults are A/B/X/Y; the side-on action default is Up when the field is absent so A never does two jobs in a seeded cart. |
+| 6 — Water splash noise (post-Phase-2 finding #2) | **RESOLVED: implement in both views.** Moving while overlapping shallow water makes noise in top-down and side-on, using the existing noise system with the same trigger (moving in Shallow water), cadence (`frame_t % 20 == 0`) and value (`noise_run` or `noise_walk`, crouch-halved where crouch exists). No new sound channel or API. A top-down trace change is authorized if needed; the traced carts have no shallow water so the baseline stays byte-identical. |
 
 ---
 

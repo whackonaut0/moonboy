@@ -368,13 +368,23 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                          (!strcmp(sc->kind, "faction") && !strcmp(fl->key, "start")) ||
                          (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "gravity_on")) ||
                          (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "coyote")) ||
-                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "var_jump")));
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "var_jump")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "btn_jump")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "btn_run")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "btn_action")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "btn_use")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "btn_slots")));
                     if (keepzero && !strcmp(sc->kind, "gameplay")) {
                         unsigned bit = 0;
                         if (!strcmp(fl->key, "fps")) bit = GP_SEEN_FPS;
                         else if (!strcmp(fl->key, "gravity_on")) bit = GP_SEEN_GRAVITY_ON;
                         else if (!strcmp(fl->key, "coyote")) bit = GP_SEEN_COYOTE;
                         else if (!strcmp(fl->key, "var_jump")) bit = GP_SEEN_VAR_JUMP;
+                        else if (!strcmp(fl->key, "btn_jump")) bit = GP_SEEN_BTN_JUMP;
+                        else if (!strcmp(fl->key, "btn_run")) bit = GP_SEEN_BTN_RUN;
+                        else if (!strcmp(fl->key, "btn_action")) bit = GP_SEEN_BTN_ACTION;
+                        else if (!strcmp(fl->key, "btn_use")) bit = GP_SEEN_BTN_USE;
+                        else if (!strcmp(fl->key, "btn_slots")) bit = GP_SEEN_BTN_SLOTS;
                         if (!(((const gameplay_t *)rec)->seen & bit)) keepzero = 0;
                     }
                     if (iv || keepzero) fprintf(f, "%s=%d,", fl->key, iv);

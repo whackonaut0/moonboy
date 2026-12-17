@@ -37,7 +37,7 @@ local acts_q = {}                        -- actions still to run
 local U = { shake_t = 0, shake_amp = 0, light_t = 0, light_amt = 0, wipe_mode = 0, wipe_t = 0,
             noise_now = 0, noise_t = 0, craft_open = false, craft_sel = 1, game_over = false,
             acts_wait = 0, msg_t = 0, known = {}, plants = {}, standing = {}, quest_t = {},
-            log_open = false }
+            log_open = false, bind_sel = 1 }
 local waiting = {}                       -- triggers counting down their "Wait first"
 local talk_q = {}                        -- the boxes of a conversation still to be said
 local ask                                -- the question on screen, if the box is asking one
@@ -485,6 +485,30 @@ local mount_refuel, mount_armour, mount_lets_you_shoot
 local mount_in_front, mount_get_on, mount_get_off, update_riding, mount_blocked, mount_rec     -- filled in further down; the player presses A and X long before
                                  -- the code that answers them appears in this file
 
+-- ---- button bindings ---------------------------------------------------------------------------------
+-- The author picks the buttons in the game settings. A missing field gets the view's default so every
+-- minimal cart and every older project keeps working: top-down uses A, B, X and Y, and side-on keeps A
+-- for jumping and puts talk/attack on Up because A is the jump button there.
+U.bind_info = { { "jump", "Jump" }, { "run", "Run / hold" }, { "action", "Talk / attack" },
+                { "use", "Use / craft" }, { "slots", "Quick slots" } }
+U.btn_label = { "Left", "Right", "Up", "Down", "A", "B", "X", "Y", "Start" }
+function U.bind_setting(v, def)
+  if v == nil then return def end
+  if v < 0 or v > 8 then return def end
+  return v
+end
+function U.load_binds()
+  local g = D.game
+  local side = (g.view or 0) == 1
+  U.binds = {
+    jump = U.bind_setting(g.btn_jump, A),
+    run = U.bind_setting(g.btn_run, B),
+    action = U.bind_setting(g.btn_action, side and UP or A),
+    use = U.bind_setting(g.btn_use, X),
+    slots = U.bind_setting(g.btn_slots, Y),
+  }
+end
+
 local function update_player_side()
   local g = D.game
   -- Hybrid keep-zero defaults: an explicit 0 in data.lua is a real author choice for
@@ -543,7 +567,7 @@ local function update_player_side()
   local ud = 0
   if btn(UP) then ud = -1 elseif btn(DOWN) then ud = 1 end
 
-  player.running = btn(B) and not meter_blocks("blocks_running")
+  player.running = btn(U.binds.run) and not meter_blocks("blocks_running")
                    and (g.run or 0) > (g.walk or 0)
   local mult = st_mul(player, "speed_pct")
   local sp = ((player.running and g.run or g.walk) or 0) * mult
@@ -598,7 +622,7 @@ local function update_player_side()
   end
 
   -- Taller jump if held: releasing A while still rising cuts the rise to 40% of the jump speed.
-  if grav_on ~= 0 and vjump ~= 0 and player.vy < 0 and not btn(A) and (player.jump_v or 0) > 0 then
+  if grav_on ~= 0 and vjump ~= 0 and player.vy < 0 and not btn(U.binds.jump) and (player.jump_v or 0) > 0 then
     local cut = player.jump_v * 0.4
     if player.vy < -cut then player.vy = -cut end
   end
@@ -709,7 +733,7 @@ local function update_player_side()
     player.on_ground = false
   end
 
-  if grav_on ~= 0 and btnp(A) then
+  if grav_on ~= 0 and btnp(U.binds.jump) then
     if btn(DOWN) and player.on_ground and ground_ledge then
       -- DOWN + A drops through a one-way Ledge: nudge the feet below its top edge so the
       -- same tile no longer counts as ground; gravity takes over from the next frame.
@@ -733,14 +757,61 @@ local function update_player_side()
   if not player.on_ground and player.coyote_t > 0 then
     player.coyote_t = player.coyote_t - 1
   end
+  if player.inv_t > 0 then player.inv_t = player.inv_t - 1 end
+  if player.atk_t > 0 then player.atk_t = player.atk_t - 1 end
+  if player.swing > 0 then player.swing = player.swing - 1 end
 
   player.t = player.t + 1
   if player.moving then player.frame = (player.t // 8) % 4 else player.frame = 0 end
 end
 
+-- The action block, shared by both camera angles: talk/attack/mount on the action button, X's job on
+-- the use button and the quick slots on the slot button. Returns true when a conversation or a mount
+-- took over the frame, which is how top-down has always skipped the rest of its player update.
+function U.action_block()
+  local wep = D.weapons and D.weapons[player.weapon or 0]
+  local auto = wep and wep.kind == 4
+  if btnp(U.binds.action) then
+    local who, rec = npc_in_front()
+    if who then npc_talk(who, rec) return true end
+    if U.riding then mount_get_off() return true end
+    local m = mount_in_front()
+    if m and mount_get_on(m) then return true end
+  end
+  if ((auto and btn(U.binds.action)) or btnp(U.binds.action)) and player.atk_t <= 0
+     and not meter_blocks("blocks_attacking") and mount_lets_you_shoot() then
+    meters_spend_attack()
+    player_attack()
+  end
+  -- what the use button does depends on what you are standing on and holding: a plant to pull up,
+  -- a seed to put in the ground, a workbench at a door, otherwise use what is in the quick slot
+  if btnp(U.binds.use) then
+    local p = plant_at_player()
+    local slot = player.slot or 0; if slot < 1 then slot = 1 end
+    local e = inv[slot]
+    local seed_of = e and seed_crop(e.item)
+    if p and plant_harvest(p) then
+    elseif seed_of and plant_here(seed_of) then
+      inv_remove(e.item, 1)
+    elseif kind_at(player.x // TILE, player.y // TILE) == T_DOOR and #craft_list() > 0 then
+      U.craft_open, U.craft_sel = true, 1
+    else
+      inv_use(slot)
+    end
+  end
+  if btnp(U.binds.slots) then
+    local n = D.game.hotbar or 0
+    if n > 0 then
+      local slot = player.slot or 0; if slot < 1 then slot = 1 end
+      player.slot = (slot % n) + 1
+    end
+  end
+  return false
+end
+
 local function update_player()
   local g = D.game
-  if (g.view or 0) == 1 then update_player_side() return end
+  if (g.view or 0) == 1 then update_player_side() U.action_block() return end
   local ax, ay = 0, 0
   if btn(LEFT) then ax = -1 elseif btn(RIGHT) then ax = 1 end
   if btn(UP) then ay = -1 elseif btn(DOWN) then ay = 1 end
@@ -749,10 +820,10 @@ local function update_player()
   -- Crouching, when the game has it: slower, quieter, and small enough to hide in cover. The run
   -- button does it while you are standing still, which is the only button left - X uses what you are
   -- holding and Y moves along the quick slots, and neither of those can be taken away.
-  if (g.stealth or 0) ~= 0 and (g.crouch or 0) ~= 0 and btnp(B) and ax == 0 and ay == 0 then
+  if (g.stealth or 0) ~= 0 and (g.crouch or 0) ~= 0 and btnp(U.binds.run) and ax == 0 and ay == 0 then
     player.crouching = not player.crouching
   end
-  player.running = btn(B) and not player.crouching
+  player.running = btn(U.binds.run) and not player.crouching
                    and (g.run or 0) > (g.walk or 0) and not meter_blocks("blocks_running")
   local sp = (player.running and g.run or g.walk) or 0   -- see line above: a missing speed is 0, not nil
   if player.crouching then sp = sp * 0.5 end
@@ -782,7 +853,7 @@ local function update_player()
   if player.moving then player.dx, player.dy = ax, ay end
   -- "Hold a button to lock your facing" was a setting that never locked anything, so strafing - which
   -- the design asks for by name - was impossible.
-  local locked = (g.aim or 0) == 1 and btn(Y)
+  local locked = (g.aim or 0) == 1 and btn(U.binds.slots)
   if not locked then
     if ay < 0 then player.face = 0 elseif ax > 0 then player.face = 1
     elseif ay > 0 then player.face = 2 elseif ax < 0 then player.face = 3 end
@@ -849,44 +920,7 @@ local function update_player()
   if player.inv_t > 0 then player.inv_t = player.inv_t - 1 end
   if player.atk_t > 0 then player.atk_t = player.atk_t - 1 end
   if player.swing > 0 then player.swing = player.swing - 1 end
-  local wep = D.weapons and D.weapons[player.weapon or 0]
-  local auto = wep and wep.kind == 4
-  if btnp(A) then
-    local who, rec = npc_in_front()
-    if who then npc_talk(who, rec) return end          -- A talks to whoever is in front of you
-    if U.riding then mount_get_off() return end
-    local m = mount_in_front()
-    if m and mount_get_on(m) then return end
-  end
-  if ((auto and btn(A)) or btnp(A)) and player.atk_t <= 0 and not meter_blocks("blocks_attacking")
-     and mount_lets_you_shoot() then
-    meters_spend_attack()
-    player_attack()
-  end
-  -- X uses what is in the chosen quick slot, Y moves along the quick slots
-  if btnp(X) then
-    -- what X does depends on what you are standing on and holding: a plant to pull up, a seed to put
-    -- in the ground, a workbench to make something at, otherwise use what is in the quick slot
-    local p = plant_at_player()
-    local slot = player.slot or 0; if slot < 1 then slot = 1 end
-    local e = inv[slot]
-    local seed_of = e and seed_crop(e.item)
-    if p and plant_harvest(p) then
-    elseif seed_of and plant_here(seed_of) then
-      inv_remove(e.item, 1)
-    elseif kind_at(player.x // TILE, player.y // TILE) == T_DOOR and #craft_list() > 0 then
-      U.craft_open, U.craft_sel = true, 1
-    else
-      inv_use(slot)
-    end
-  end
-  if btnp(Y) then
-    local n = D.game.hotbar or 0
-    if n > 0 then
-      local slot = player.slot or 0; if slot < 1 then slot = 1 end
-      player.slot = (slot % n) + 1
-    end
-  end
+  if U.action_block() then return end
 
   player.t = player.t + 1
   if player.moving then player.frame = (player.t // 8) % 4 else player.frame = 0 end
@@ -1695,6 +1729,7 @@ function _init()
   U.craft_open, U.known, U.plants, U.riding = false, {}, {}, nil
   U.log_open = false
   U.wipe_t, U.light_t = 0, 0
+  U.load_binds()
   while #waiting > 0 do table.remove(waiting) end
   while #shots > 0 do table.remove(shots) end
   player.mag = 0
@@ -2714,6 +2749,25 @@ local function quest_line(id, r)
   return ""
 end
 
+local function update_log()
+  if (D.game.players_remap or 0) == 0 then return end
+  local n = #U.bind_info
+  if (U.bind_sel or 0) < 1 then U.bind_sel = 1 end
+  if btnp(UP) then U.bind_sel = U.bind_sel > 1 and U.bind_sel - 1 or n end
+  if btnp(DOWN) then U.bind_sel = U.bind_sel < n and U.bind_sel + 1 or 1 end
+  local d = 0
+  if btnp(LEFT) then d = -1 elseif btnp(RIGHT) then d = 1 end
+  if d ~= 0 then
+    local key = U.bind_info[U.bind_sel][1]
+    local cur = U.binds[key]
+    local idx = 0
+    for i = 0, 7 do if i == cur then idx = i end end
+    idx = (idx + d) % 8                        -- players cycle the eight face and direction buttons
+    if idx < 0 then idx = idx + 8 end
+    U.binds[key] = idx
+  end
+end
+
 local function draw_log()
   palette(D.ui_pal)
   draw_frame(2, 2, SW - 3, SH - 3)
@@ -2747,7 +2801,19 @@ local function draw_log()
     end
   end
   if n == 0 then text("Nothing yet.", 8, y, 4) end
-  text("START", SW - 36, SH - 11, 4)
+  if (D.game.players_remap or 0) ~= 0 then
+    local cy = SH - 12 - (#U.bind_info + 1) * (fontline() + 1) - 8
+    text("CONTROLS", 8, cy, 5)
+    for i = 1, #U.bind_info do
+      local yy = cy + fontline() + 2 + (i - 1) * (fontline() + 1)
+      local on = (U.bind_sel == i)
+      text((on and ">" or " ") .. U.bind_info[i][2], 8, yy, on and 4 or 5)
+      text(U.btn_label[(U.binds[U.bind_info[i][1]] or 0) + 1] or "?", SW - 48, yy, 4)
+    end
+    text("UP/DOWN row  LEFT/RIGHT button", 8, SH - 11, 4)
+  else
+    text("START", SW - 36, SH - 11, 4)
+  end
 end
 
 -- ---- shops and saving ---------------------------------------------------------------------------------
@@ -2822,6 +2888,8 @@ end
 function save_game()
   local t = { "MB1", map_i, player.x // 1, player.y // 1, player.hp // 1,
               player.xp or 0, player.deaths or 0 }
+  -- Player-remapped buttons ride in the head so old saves without them still load.
+  for i = 1, #U.bind_info do t[#t + 1] = U.binds[U.bind_info[i][1]] end
   local s = table.concat(t, ",") .. "|"
   for i = 1, #inv do s = s .. inv[i].item .. "," .. inv[i].n .. ";" end
   s = s .. "|"
@@ -2865,6 +2933,12 @@ function resume_save()
     local kv = split(e, ",")
     if kv[2] then vars[tonumber(kv[1])] = tonumber(kv[2]) end
   end
+  if U.binds then
+    for i = 1, #U.bind_info do
+      local v = tonumber(head[7 + i])
+      if v and v >= 0 and v <= 8 then U.binds[U.bind_info[i][1]] = v end
+    end
+  end
   return true
 end
 
@@ -2902,7 +2976,7 @@ function _update()
   end
   -- START opens the quest log and closes it again; the world waits while it is open
   if btnp(START) and not say and not shop and not U.craft_open then U.log_open = not U.log_open end
-  if U.log_open then return end
+  if U.log_open then update_log() return end
   if U.craft_open then update_craft() return end
   if shop then update_shop() return end
   if say then update_say() end

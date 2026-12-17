@@ -37,7 +37,7 @@ def spans(*items: str) -> str:
     return ";".join(items)
 
 
-def make_map(path: Path, w: int, h: int, solid=(), kv=None, kinds=None):
+def make_map(path: Path, w: int, h: int, solid=(), kv=None, kinds=None, who=None):
     kf = bytearray(w * h)
     for x, y in solid:
         if 0 <= x < w and 0 <= y < h:
@@ -49,19 +49,20 @@ def make_map(path: Path, w: int, h: int, solid=(), kv=None, kinds=None):
     kv_s = ""
     if kv:
         kv_s = "{" + ",".join(f"[{y * w + x}]={v}" for (x, y), v in kv.items()) + "}"
+    who_s = "{" + ",".join(who or ()) + "}"
     g = bytes(w * h * 2)
     gp = bytes(w * h)
     (path / "map0.lua").write_text(
         "return {\n w=%d, h=%d,\n g=%s, gp=%s, kf=%s,\n"
-        " kv=%s, detail=\"\", over={\"\", \"\"}, who={},\n}\n"
-        % (w, h, lua_string(g), lua_string(gp), lua_string(bytes(kf)), kv_s or "{}"),
+        " kv=%s, detail=\"\", over={\"\", \"\"}, who=%s,\n}\n"
+        % (w, h, lua_string(g), lua_string(gp), lua_string(bytes(kf)), kv_s or "{}", who_s),
         encoding="utf-8",
     )
 
 
 def make_cart(tmp: Path, name: str, game: dict, w: int, h: int, solid=(),
               kv=None, probe: str = "", frames: int = 60, data_text: str | None = None,
-              map_written: bool = True, kinds=None, psize: int = 8) -> Path:
+              map_written: bool = True, kinds=None, psize: int = 8, who=None) -> Path:
     d = tmp / name
     d.mkdir(parents=True, exist_ok=True)
     if data_text is None:
@@ -73,7 +74,7 @@ def make_cart(tmp: Path, name: str, game: dict, w: int, h: int, solid=(),
         )
     (d / "data.lua").write_text(data_text, encoding="utf-8")
     if map_written:
-        make_map(d, w, h, solid, kv, kinds)
+        make_map(d, w, h, solid, kv, kinds, who)
     engine = ENGINE.read_text(encoding="utf-8")
     (d / "main.lua").write_text(engine + probe, encoding="utf-8")
     return d
@@ -407,6 +408,201 @@ def run_phase1(s: Suite, tmp: Path):
 
 
 # ---- Phase 2: ground behavior, tile kinds, box edges, camera ----
+
+# ---- Ruling 1: shared action block in side-on, authored buttons, player remap menu ----
+
+def lua_tables(**kw) -> str:
+    s = EMPTY_TABLES
+    for k, v in kw.items():
+        s = s.replace(f"{k}={{}},", f"{k}={v},")
+    return s
+
+
+def luadata(game: dict, w: int, h: int, psize: int = 8, **kw) -> str:
+    fields = " ".join(f"{k}={v}," for k, v in game.items())
+    return (
+        "return {\n game = { %s },\n psize=%d, player_pal=0, ui_pal=0,\n"
+        " maps = { {w=%d,h=%d,name=\"Test\"} },\n%s}\n"
+        % (fields, psize, w, h, lua_tables(**kw))
+    )
+
+
+def run_ruling1(s: Suite, tmp: Path):
+    side = {"view": 1, "walk": 1, "run": 2, "start_x": 1, "start_y": 5}
+    floor = [(x, 6) for x in range(20)]
+
+    def mk(name, game, probe, who=None, kinds=None, psize=8, **tables_kw):
+        return make_cart(tmp, name, game, 20, 10, floor, kinds=kinds, who=who,
+                         probe=probe, data_text=luadata(game, 20, 10, psize, **tables_kw))
+
+    # 1. Talk to an NPC in a side-on cart with the default side-on action button (Up).
+    def c_talk():
+        frames = 25
+        checks = (
+            'need(say ~= nil, "no talk box opened");\n'
+            '    need(say.lines and #say.lines > 0, "talk box has no lines");'
+        )
+        cart = mk("r1_talk", dict(side), probe_wrap(frames, checks, "ok"),
+                  who=['{k=1,id=0,x=2,y=5,face=3,act=0}'],
+                  npcs='{ { name="Elder", mood=0, greeting="Hello", role=0, hp=10, damage=0 } }')
+        run_emu(s.emu, cart, frames, spans(span(1, 2, "RIGHT"), span(5, 5, "UP")))
+        return "Up opened the NPC conversation"
+    s.check("r1_side_talk", c_talk)
+
+    # 2. Attack an enemy in side-on (weapon + actor in reach).
+    def c_attack():
+        frames = 12
+        checks = 'need(actors[1] and actors[1].hp < 10, "enemy not hit: hp=" .. tostring(actors[1] and actors[1].hp));'
+        cart = mk("r1_attack", dict(side), probe_wrap(frames, checks, "ok"),
+                  who=['{k=0,id=0,x=2,y=5,face=3,act=0}'],
+                  weapons='{ { name="Stick", kind=0, damage=5, range=1.2, rate=18 } }',
+                  enemies='{ { name="Blob", hp=10, damage=0, spot=0, armour=0 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "UP")))
+        return "Up hit the enemy for 5"
+    s.check("r1_side_attack", c_attack)
+
+    # 3. Mount get on and off with the action button.
+    def c_mount():
+        frames = 14
+        checks = (
+            'need(_rode == true, "never got on the mount");\n'
+            '    need(U.riding == nil, "still riding after the second press");'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 6 then _rode = (U.riding ~= nil) end")
+        cart = mk("r1_mount", dict(side), probe,
+                  who=['{k=2,id=0,x=2,y=5,face=0,act=0}'],
+                  mounts='{ { name="Bike", kind=1, speed=2 } }')
+        run_emu(s.emu, cart, frames, spans(span(3, 3, "UP"), span(9, 9, "UP")))
+        return "Up mounted and dismounted"
+    s.check("r1_side_mount", c_mount)
+
+    # 4. X uses an item in side-on.
+    def c_use():
+        frames = 12
+        checks = (
+            'need(math.abs(player.hp - 13) < 0.01, "hp=" .. player.hp);\n'
+            '    need(inv_count(0) == 0, "item was not used up");'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 1 then player.hp = 10; inv_add(0, 1); player.slot = 1 end")
+        cart = mk("r1_use", dict(side, max_hp=100, slots=8), probe,
+                  items='{ { name="Herb", kind=1, use=1, amount=3, consumed=1, stack=5 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "X")))
+        return "X healed 10 -> 13 and consumed the herb"
+    s.check("r1_side_use", c_use)
+
+    # 5. X plants a seed in side-on.
+    def c_plant():
+        frames = 12
+        checks = (
+            'need(plant_at_player() ~= nil, "seed was not planted");\n'
+            '    need(inv_count(0) == 0, "seed was not taken from the pocket");'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 1 then inv_add(0, 1); player.slot = 1 end")
+        cart = mk("r1_plant", dict(side, slots=8), probe,
+                  crops='{ { name="Turnip", seed=0, stages=2 } }',
+                  items='{ { name="Seeds", kind=7, stack=5 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "X")))
+        return "X planted the seed"
+    s.check("r1_side_plant", c_plant)
+
+    # 6. X opens crafting while standing on a Door tile.
+    def c_craft():
+        frames = 10
+        checks = (
+            'need(U.craft_open == true, "crafting did not open");\n'
+            '    need(#craft_list() > 0, "recipe list is empty");'
+        )
+        game = dict(side); game["start_x"] = 2
+        cart = mk("r1_craft", game, probe_wrap(frames, checks, "ok"),
+                  kinds={(2, 5): 9}, recipes='{ { name="Torch", known=1 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "X")))
+        return "X opened crafting on the Door tile"
+    s.check("r1_side_craft", c_craft)
+
+    # 7. Y moves along the quick slots in side-on.
+    def c_slots():
+        frames = 10
+        checks = 'need(player.slot == 2, "slot=" .. tostring(player.slot));'
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 1 then inv_add(0, 1); inv_add(1, 1); player.slot = 1 end")
+        cart = mk("r1_slots", dict(side, hotbar=2), probe,
+                  items='{ { name="A", kind=4, stack=5 }, { name="B", kind=4, stack=5 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "Y")))
+        return "Y moved slot 1 -> 2"
+    s.check("r1_side_slots", c_slots)
+
+    # 8. An authored jump button replaces A in side-on (A does nothing, the chosen button jumps).
+    def c_jump_remap():
+        def run(label, inp):
+            frames = 60
+            checks = ('need(_saw_up == ' + ("true" if label == "X" else "false") +
+                      ', "saw_up=" .. tostring(_saw_up));')
+            cart = mk("r1_jump_" + label,
+                      dict(side, jump=3, gravity=0.35, var_jump=0, btn_jump=6, btn_use=7),
+                      probe_wrap(frames, checks, "ok"))
+            run_emu(s.emu, cart, frames, inp)
+        run("A", spans(span(2, 2, "A")))
+        run("X", spans(span(2, 2, "X")))
+        return "btn_jump=X: A inert, X jumps"
+    s.check("r1_bind_jump", c_jump_remap)
+
+    # 9. An authored action button replaces the default in side-on.
+    def c_action_remap():
+        def run(label, inp, want):
+            frames = 20
+            checks = ('need((say ~= nil) == ' + ("true" if want else "false") +
+                      ', "say=" .. tostring(say ~= nil));')
+            cart = mk("r1_action_" + label, dict(side, btn_action=7),
+                      probe_wrap(frames, checks, "ok"),
+                      who=['{k=1,id=0,x=2,y=5,face=3,act=0}'],
+                      npcs='{ { name="Elder", mood=0, greeting="Hello", role=0, hp=10, damage=0 } }')
+            run_emu(s.emu, cart, frames, inp)
+        face = spans(span(1, 2, "RIGHT"))
+        run("up", spans(face, span(5, 5, "UP")), False)
+        run("y", spans(face, span(5, 5, "Y")), True)
+        return "btn_action=Y: Up inert, Y talks"
+    s.check("r1_bind_action", c_action_remap)
+
+    # 10. Explicit zero binding is a real button (Left), not the default.
+    def c_bind_zero():
+        frames = 20
+        checks = 'need(say ~= nil, "btn_action=0 (Left) did not talk");'
+        game = dict(side); game["start_x"] = 2; game["btn_action"] = 0
+        cart = mk("r1_bind_zero", game, probe_wrap(frames, checks, "ok"),
+                  who=['{k=1,id=0,x=1,y=5,face=1,act=0}'],
+                  npcs='{ { name="Elder", mood=0, greeting="Hello", role=0, hp=10, damage=0 } }')
+        run_emu(s.emu, cart, frames, spans(span(5, 5, "LEFT")))
+        return "btn_action=0 (Left) talked"
+    s.check("r1_bind_zero", c_bind_zero)
+
+    # 11. Player remap menu when the game allows it: START, RIGHT changes Jump and saves.
+    def c_remap_menu():
+        frames = 12
+        checks = (
+            'need(U.log_open == true, "log did not open");\n'
+            '    need(U.binds.jump == 5, "jump binding=" .. tostring(U.binds.jump));\n'
+            '    save_game(); U.binds.jump = 4; resume_save();\n'
+            '    need(U.binds.jump == 5, "binding did not survive save/resume: " .. tostring(U.binds.jump));'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 1 then U.load_binds() end")
+        cart = mk("r1_remap_on", dict(side, players_remap=1), probe)
+        run_emu(s.emu, cart, frames, spans(span(2, 2, "START"), span(5, 5, "RIGHT")))
+
+        checks = (
+            'need(U.log_open == true, "log did not open on control");\n'
+            '    need(U.binds.jump == 4, "binding changed with the menu off: " .. tostring(U.binds.jump));'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra=
+                           "if _pf == 1 then U.load_binds() end")
+        cart = mk("r1_remap_off", dict(side, players_remap=0), probe)
+        run_emu(s.emu, cart, frames, spans(span(2, 2, "START"), span(5, 5, "RIGHT")))
+        return "menu on: Jump A->B and saved; menu off: unchanged"
+    s.check("r1_remap_menu", c_remap_menu)
+
 
 def run_phase2(s: Suite, tmp: Path):
     # One-way Ledge: jump from below, pass through, land on top.
@@ -884,6 +1080,7 @@ def main() -> int:
         tmp = Path(td)
         run_phase1(s, tmp)
         run_phase2(s, tmp)
+        run_ruling1(s, tmp)
         if apollo is not None:
             try:
                 run_exports(s, tmp)

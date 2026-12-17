@@ -343,6 +343,8 @@ static const char *const FPSOPT[] = { "30 (more room for heavy games)", "60 (smo
 static const char *const SCREENS[] = { "320 x 240  -  the whole panel",
                                        "160 x 120  -  chunky, doubled on the way out" };
 static const char *const SPEEDS[] = { "Slow", "Normal", "Fast", "Instant" };
+/* Same numbers as the console's own button constants: left/right/up/down are 0..3, then A, B, X, Y, start. */
+static const char *const BTNOPTS[] = { "Left", "Right", "Up", "Down", "A", "B", "X", "Y", "Start" };
 
 #define TOPDOWN_GENRES 0x3Du          /* every genre except Platformer (bit 1) */
 #define PLATFORM_ONLY  0x02u
@@ -371,6 +373,14 @@ static const ui_field GAMEPLAY_F[] = {
  { "run", "Run speed", F_FLOAT, N(gameplay_t, run), 0,12,0.05f, NULL,0, NULL, "Same as walk speed means no running.", 0 },
  { "accel", "Gets going in", F_SLIDER, N(gameplay_t, accel), 0,30,0, NULL,0, NULL, "Frames to reach full speed. 0 is instant, arcade-like.", 0 },
  { "friction", "Stops in", F_SLIDER, N(gameplay_t, friction), 0,30,0, NULL,0, NULL, "Frames to stop. High values feel like ice.", 0 },
+
+ { "", "Buttons", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
+ { "btn_jump", "Jump", F_ENUM, N(gameplay_t, btn_jump), 0,8,1, BTNOPTS,9, NULL, "Side-on games. A jumps by default.", 0 },
+ { "btn_run", "Run / hold", F_ENUM, N(gameplay_t, btn_run), 0,8,1, BTNOPTS,9, NULL, "Hold to run. In side-on it is also crouch's button in top-down.", 0 },
+ { "btn_action", "Talk / attack", F_ENUM, N(gameplay_t, btn_action), 0,8,1, BTNOPTS,9, NULL, "Talks to people, attacks and gets on a mount. A does this top-down; side-on defaults to Up because A jumps.", 0 },
+ { "btn_use", "Use / craft", F_ENUM, N(gameplay_t, btn_use), 0,8,1, BTNOPTS,9, NULL, "Uses the quick slot, plants a seed and opens crafting at a door.", 0 },
+ { "btn_slots", "Quick slots", F_ENUM, N(gameplay_t, btn_slots), 0,8,1, BTNOPTS,9, NULL, "Moves to the next quick slot. Top-down also locks your facing with it.", 0 },
+ { "players_remap", "Players can change the buttons", F_BOOL, N(gameplay_t, players_remap), 0,1,1, NULL,0, NULL, "Adds a controls list to the START menu so players can rebind these for themselves.", 0 },
 
  { "", "Gravity and jumping", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0, "view", 0x02u },
  { "gravity_on", "Things fall", F_BOOL, N(gameplay_t, gravity_on), 0,1,1, NULL,0, NULL, "Off makes a flying or swimming game.", 0, "view", 0x02u },

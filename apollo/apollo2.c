@@ -181,6 +181,8 @@ static void seed_gameplay(void)
     g->slots = 16; g->hotbar = 4; g->weight_on = 1; g->weight_max = 40; g->drop_on_death = 0;
     g->xp_on = 1; g->max_level = 20; g->xp_curve = 1;
     g->stealth = 1; g->crouch = 1; g->noise_walk = 3; g->noise_run = 8; g->noise_shot = 22;
+    g->btn_jump = 4; g->btn_run = 5; g->btn_action = 4; g->btn_use = 6; g->btn_slots = 7;
+    g->players_remap = 0;
     g->fps = 1; g->start_map = 0; g->text_speed = 1; g->transition = 1;
 }
 
@@ -418,6 +420,11 @@ static int load_all(const char *path)
                     else if (!strncmp(q, "coyote", 6) && (q[6] == ' ' || q[6] == '\t' || q[6] == '=')) gp->seen |= GP_SEEN_COYOTE;
                     else if (!strncmp(q, "var_jump", 8) && (q[8] == ' ' || q[8] == '\t' || q[8] == '=')) gp->seen |= GP_SEEN_VAR_JUMP;
                     else if (!strncmp(q, "jump", 4) && (q[4] == ' ' || q[4] == '\t' || q[4] == '=')) gp->seen |= GP_SEEN_JUMP;
+                    else if (!strncmp(q, "btn_jump", 8) && (q[8] == ' ' || q[8] == '\t' || q[8] == '=')) gp->seen |= GP_SEEN_BTN_JUMP;
+                    else if (!strncmp(q, "btn_run", 7) && (q[7] == ' ' || q[7] == '\t' || q[7] == '=')) gp->seen |= GP_SEEN_BTN_RUN;
+                    else if (!strncmp(q, "btn_action", 10) && (q[10] == ' ' || q[10] == '\t' || q[10] == '=')) gp->seen |= GP_SEEN_BTN_ACTION;
+                    else if (!strncmp(q, "btn_use", 7) && (q[7] == ' ' || q[7] == '\t' || q[7] == '=')) gp->seen |= GP_SEEN_BTN_USE;
+                    else if (!strncmp(q, "btn_slots", 9) && (q[9] == ' ' || q[9] == '\t' || q[9] == '=')) gp->seen |= GP_SEEN_BTN_SLOTS;
                 }
             }
             tbl_load_line(into, line);
@@ -2454,12 +2461,28 @@ int main(int argc, char **argv)
                     int co = gp ? gp->coyote : 0;
                     int vj = gp ? gp->var_jump : 0;
                     int fs = gp ? gp->fps : 0;
+                    int ov = gp ? gp->view : 0;
+                    int bj = gp ? gp->btn_jump : 4, br = gp ? gp->btn_run : 5;
+                    int ba = gp ? gp->btn_action : 4, bu = gp ? gp->btn_use : 6;
+                    int bs = gp ? gp->btn_slots : 7;
                     if (ui_form(&GAMEPLAY_S, gp)) {
                         if (gp->gravity_on != go) gp->seen |= GP_SEEN_GRAVITY_ON;
                         if (gp->jump != jm) gp->seen |= GP_SEEN_JUMP;
                         if (gp->coyote != co) gp->seen |= GP_SEEN_COYOTE;
                         if (gp->var_jump != vj) gp->seen |= GP_SEEN_VAR_JUMP;
                         if (gp->fps != fs) gp->seen |= GP_SEEN_FPS;
+                        if (gp->btn_jump != bj) gp->seen |= GP_SEEN_BTN_JUMP;
+                        if (gp->btn_run != br) gp->seen |= GP_SEEN_BTN_RUN;
+                        if (gp->btn_action != ba) gp->seen |= GP_SEEN_BTN_ACTION;
+                        if (gp->btn_use != bu) gp->seen |= GP_SEEN_BTN_USE;
+                        if (gp->btn_slots != bs) gp->seen |= GP_SEEN_BTN_SLOTS;
+                        /* A game's action button is chosen by its author. Switching to side-on
+                           must not leave talk/attack on the jump button: move the seeded action
+                           to Up unless the author has picked one. */
+                        if (gp->view != ov && !(gp->seen & GP_SEEN_BTN_ACTION)) {
+                            if (gp->view == 1 && gp->btn_action == gp->btn_jump) gp->btn_action = 2;
+                            else if (gp->view == 0 && gp->btn_action == 2) gp->btn_action = 4;
+                        }
                     }
                 }
                 ui_scroll_end();

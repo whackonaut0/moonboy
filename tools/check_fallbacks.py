@@ -88,7 +88,10 @@ def main():
     export = EXPORT.read_text(encoding="utf-8")
     for kind, key in (("gameplay", "fps"), ("faction", "start"),
                       ("gameplay", "gravity_on"), ("gameplay", "coyote"),
-                      ("gameplay", "var_jump"), ("gameplay", "jump")):
+                      ("gameplay", "var_jump"), ("gameplay", "jump"),
+                      ("gameplay", "btn_jump"), ("gameplay", "btn_run"),
+                      ("gameplay", "btn_action"), ("gameplay", "btn_use"),
+                      ("gameplay", "btn_slots")):
         if (f'!strcmp(sc->kind, "{kind}") && !strcmp(fl->key, "{key}")') not in export:
             print(f"FAIL: exporter no longer writes explicit zero for {kind}.{key}")
             bad = 1

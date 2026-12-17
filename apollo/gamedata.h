@@ -134,7 +134,12 @@ enum {
     GP_SEEN_GRAVITY_ON = 1 << 1,
     GP_SEEN_COYOTE = 1 << 2,
     GP_SEEN_VAR_JUMP = 1 << 3,
-    GP_SEEN_JUMP = 1 << 4
+    GP_SEEN_JUMP = 1 << 4,
+    GP_SEEN_BTN_JUMP = 1 << 5,
+    GP_SEEN_BTN_RUN = 1 << 6,
+    GP_SEEN_BTN_ACTION = 1 << 7,
+    GP_SEEN_BTN_USE = 1 << 8,
+    GP_SEEN_BTN_SLOTS = 1 << 9
 };
 
 typedef struct {
@@ -151,6 +156,7 @@ typedef struct {
     int  slots, hotbar, weight_on, weight_max, drop_on_death, money_item;
     int  xp_on, max_level, xp_curve;
     int  stealth, crouch, noise_walk, noise_run, noise_shot;
+    int  btn_jump, btn_run, btn_action, btn_use, btn_slots, players_remap;
     int  screen, ui_pal, music_on;
     int  player_spr, player_pal, player_size, start_x, start_y;
     int  fps, start_map, text_speed, transition;
