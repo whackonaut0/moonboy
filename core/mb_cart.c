@@ -110,13 +110,6 @@ int mb_meta_parse_text(const char *text, size_t len, mb_meta_t *out)
                 else bad++;
                 known = 1;
             }
-            else if (key_is(ln, kl, "depth")) {
-                char dv[8]; put_field(dv, sizeof dv, v, vl);
-                if (!strcmp(dv, "on") || !strcmp(dv, "yes") || !strcmp(dv, "1")) out->want_depth = 1;
-                else if (!strcmp(dv, "off") || !strcmp(dv, "no") || !strcmp(dv, "0")) out->want_depth = 0;
-                else bad++;
-                known = 1;
-            }
             else if (key_is(ln, kl, "palette")) {
                 char pv[8]; put_field(pv, sizeof pv, v, vl);
                 int ok = pv[0] != 0, n = 0;

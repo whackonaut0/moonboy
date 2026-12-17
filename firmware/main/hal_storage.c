@@ -75,28 +75,28 @@ int hal_save_write(void *user, uint32_t cart_id, const uint8_t *buf, int len)
     return e == ESP_OK ? 0 : -1;
 }
 
-/* Console settings are six bytes (volume, brightness, LEDs, 3D, system palette, system font) under one key, separate from every
- * cart's save slot. Shorter values written by earlier firmware are still read; the missing settings take their defaults
- * (3D off, palette 0, font 0). */
-bool hal_settings_load(int *volume, int *brightness, int *leds, int *stereo, int *theme, int *font)
+/* Console settings are five bytes (volume, brightness, LEDs, system palette, system font) under one key,
+ * separate from every cart's save slot. A three-byte value from an older firmware is still read; the
+ * missing settings take their defaults (palette 0, font 0). */
+bool hal_settings_load(int *volume, int *brightness, int *leds, int *theme, int *font)
 {
     nvs_handle_t h;
     if (nvs_open("moonboy", NVS_READONLY, &h) != ESP_OK) return false;
-    uint8_t b[6] = {0}; size_t len = sizeof b;
+    uint8_t b[5] = {0}; size_t len = sizeof b;
     esp_err_t e = nvs_get_blob(h, "settings", b, &len);
     nvs_close(h);
-    if (e != ESP_OK || len < 3 || len > 6) return false;
-    *volume = b[0] > 100 ? 100 : b[0]; *brightness = b[1] > 100 ? 100 : b[1]; *leds = b[2] ? 1 : 0; *stereo = (len >= 4 && b[3]) ? 1 : 0;
-    *theme = (len >= 5 && b[4] < MB_NUM_PALETTES) ? b[4] : 0;
-    *font  = (len >= 6 && b[5] < MB_NUM_FONTS) ? b[5] : 0;
+    if (e != ESP_OK || (len != 3 && len != 5)) return false;
+    *volume = b[0] > 100 ? 100 : b[0]; *brightness = b[1] > 100 ? 100 : b[1]; *leds = b[2] ? 1 : 0;
+    *theme = (len == 5 && b[3] < MB_NUM_PALETTES) ? b[3] : 0;
+    *font  = (len == 5 && b[4] < MB_NUM_FONTS) ? b[4] : 0;
     return true;
 }
 
-void hal_settings_save(int volume, int brightness, int leds, int stereo, int theme, int font)
+void hal_settings_save(int volume, int brightness, int leds, int theme, int font)
 {
     nvs_handle_t h;
     if (nvs_open("moonboy", NVS_READWRITE, &h) != ESP_OK) return;
-    uint8_t b[6] = { (uint8_t)volume, (uint8_t)brightness, (uint8_t)(leds ? 1 : 0), (uint8_t)(stereo ? 1 : 0), (uint8_t)theme, (uint8_t)font };
+    uint8_t b[5] = { (uint8_t)volume, (uint8_t)brightness, (uint8_t)(leds ? 1 : 0), (uint8_t)theme, (uint8_t)font };
     if (nvs_set_blob(h, "settings", b, sizeof b) == ESP_OK) nvs_commit(h);
     nvs_close(h);
 }

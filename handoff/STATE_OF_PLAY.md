@@ -8,7 +8,7 @@
 
 | Piece | State |
 |---|---|
-| **Core console** | works. Drawing, sprites, maps, input, sound, save, 3D |
+| **Core console** | works. Drawing, sprites, maps, input, sound, save |
 | **Emulator** | works, bit-identical to the console by design |
 | **Firmware** | builds; **never flashed to a board** |
 | **Apollo** | 23 tabs, authoring works end to end for top-down games |

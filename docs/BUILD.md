@@ -28,7 +28,6 @@ The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short 
 | LED stick, 8 x **WS2812B-V6** | 1 | $6 | Four of the eight are used, under the screen. **Must be the V6** |
 | MicroSD card, 8-32 GB | 1 | $8 | Carts |
 | Jumper wire and a scrap of perfboard | - | $10 | Wiring the buttons and the LEDs |
-| Red/cyan 3D glasses | 1 | $6 | The anaglyph mode, if you want it |
 | Printed shell, front and back | 1 | filament | `hardware/moonboy-shell-front.stl`, `-back.stl` |
 | M2 x 8 mm self-tapping screws | 4 | - | Holding the two halves together, into the four posts |
 
@@ -162,7 +161,7 @@ to a language model and have it write one.
 ## 7. Using it
 
 * **START held 3 seconds** closes whatever is running and returns to the home screen.
-* Settings holds volume, brightness, the LED strip, 3D, the system palette (50 of them) and the system font
+* Settings holds volume, brightness, the LED strip, the system palette (50 of them) and the system font
   (8 of them). Everything is remembered across a power cycle.
 * The splash waits for a button press. It never advances on its own.
 

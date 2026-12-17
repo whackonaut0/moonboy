@@ -28,10 +28,6 @@ For artists making graphics for Moonboy games. Every number here is a hard limit
 * Any other colour is matched to the nearest guide grey **by brightness**, and the packer prints a warning with the first such pixel. That is a safety net, not a way to paint.
 * A game picks palettes by number, so the palette list is the one thing every game depends on. The 45 were chosen on 2026-11-30 and may still change; when the list changes, games keep working but look different.
 
-## 3D (red/cyan) and art
-
-Players can switch on a red/cyan 3D mode in the console's settings. A game decides what sits in front of or behind the screen (`depth()`); you do not have to draw anything twice. In 3D mode the picture is shown to the red lens as brightness only and to the cyan lens in colour, so strong contrast between shades matters even more than usual and colours look tinted. Design important sprites so that they are readable in flat mode first.
-
 ## Sprite sheet
 
 * One sheet per cart: **512 x 512 pixels = 64 x 64 cells of 8 x 8 = 4096 sprites**, numbered row by row (sprite 0 is the top-left cell, sprite 1 is next to it, sprite 64 is below sprite 0).

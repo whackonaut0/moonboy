@@ -59,13 +59,16 @@ Backlight comes on after the first frame is drawn.
 
 | Check | OK | Notes |
 |---|---|---|
-| A cart menu appears | [ ] | |
+| The launcher appears directly: black background, slim top strip with five placeholder glyphs, three portrait panels, light bottom info panel | [ ] | |
+| The center panel is bright red; the side panels are near-black; empty slots are dark | [ ] | |
 | Text is readable and not mirrored | [ ] | |
-| BOOT tap moves the highlight; BOOT hold 0.7 s starts the highlighted cart | [ ] | |
+| LEFT/RIGHT moves the red selection and updates the segmented selector meter and the bottom title/author | [ ] | |
+| START or A launches the selected cart; Y or a tap on the gear opens Settings | [ ] | |
+| BOOT tap moves the selection; BOOT hold 0.7 s starts the highlighted cart | [ ] | |
 
 Choose the cart **diag** (diagnostics). It is six pages; **X** moves to the next page, **Y** back, and START held 3 s leaves. Page 1 SCREEN (TOP arrow, amber top-left marker, four colour bars, a one-pixel border), 2 BUTTONS, 3 TOUCH, 4 PALETTES, 5 SOUND, 6 FACTS.
 
-**Page 6 FACTS is the one to photograph.** It shows what the firmware measured at boot - PSRAM, free internal SRAM, what a game is left with flat and in 3D, which touch controller answered, the cart size and the Lua heap - the same numbers as the serial lines in section B. If you are at a bench with no laptop, that page is the boot report.
+**Page 6 FACTS is the one to photograph.** It shows what the firmware measured at boot - PSRAM, free internal SRAM, what a game is left with, which touch controller answered, the cart size and the Lua heap - the same numbers as the serial lines in section B. If you are at a bench with no laptop, that page is the boot report.
 
 | Check | If wrong, change in `idf.py menuconfig` -> Moonboy | OK |
 |---|---|---|
@@ -74,17 +77,6 @@ Choose the cart **diag** (diagnostics). It is six pages; **X** moves to the next
 | Colours are not inverted | (tell me; there is no setting yet) | [ ] |
 | The page background is black with grey text, with no stray colour cast | (tell me) | [ ] |
 | Image fills the whole panel, no shifted edge | (tell me) | [ ] |
-
-**Splash.** The console shows its own splash before the menu.
-
-| Check | OK | Notes |
-|---|---|---|
-| The logo pans down from above the screen and settles in the middle | [ ] | |
-| Once it lands it waves gently, like a flag | [ ] | |
-| The logo fades smoothly through colours, the whole wordmark at once, with no bands or stripes | [ ] | |
-| Stars stream right to left behind it, each one a different colour | [ ] | |
-| The LED strip twinkles along with them (needs the strip connected) | [ ] | |
-| It waits there until you press a button, however long you leave it | [ ] | |
 
 **System font.** Settings > FONT lists eight fonts.
 
@@ -103,15 +95,6 @@ Choose the cart **diag** (diagnostics). It is six pages; **X** moves to the next
 | The home screen and Settings move smoothly (60 fps; the monitor line shows the real fps) | [ ] | |
 | After powering off and on again the palette you left is still selected | [ ] | |
 
-**3D (red/cyan).** You need red/cyan glasses (red lens over the left eye). Open **MOON SLOPE** with 3D switched off: it is flat. Hold START for 3 s (or hold BOOT, which stands in for START until the buttons are wired) to return to the home screen, open Settings, switch 3D on, then start MOON SLOPE again.
-
-| Check | OK | Notes |
-|---|---|---|
-| With 3D off the cart is flat and readable | [ ] | |
-| With 3D on and glasses on, the far scenery sits behind the screen and the sledge in front of it | [ ] | |
-| Without glasses the 3D picture is a readable red/cyan double image (no wrong colours, no garbage) | [ ] | |
-| Frame rate with 3D on is acceptable (the monitor line shows fps; drawing is done twice) | [ ] | |
-
 After changing a setting: `idf.py build flash monitor` again. Final settings that worked: orientation ____ byte swap ____
 
 ## D. Sound
@@ -123,7 +106,7 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 | Press B on the same page: the tone sweeps up the keyboard | [ ] | |
 | If silent: check the speaker is in the board's own speaker socket. There is no codec to configure and no pin to choose on this board - audio is I2S straight to a PCM5101 on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47 | [ ] | |
 | Volume comfortable, no loud clicks or hiss | [ ] | |
-| The boot sound plays on the splash screen: a shooting star, falling fast | [ ] | |
+| The boot sound plays when the home screen starts: a shooting star, falling fast | [ ] | |
 | STORM: thunder (drum-kit crash) and wind play without crackle or dropouts | [ ] | |
 | While STORM plays, the screen and buttons stay smooth (12 sample voices reading from flash: CPU and flash speed are unmeasured) | [ ] | fps shown in the monitor line: |
 | The Lua heap runs from PSRAM on this board, which is slower per access than internal SRAM. If the frame rate is poor while nothing is playing, say so - the fallback is to move the heap into internal SRAM and spill only cart data to PSRAM (`MB_LUA_MEM_LIMIT` in `core/mb_config.h`) | [ ] | |
@@ -135,7 +118,7 @@ Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most dra
 
 | Cart | fps | core ms | present ms | Lua bytes | free heap min |
 |---|---|---|---|---|---|
-| home screen (splash + menu) | | | | | |
+| home screen (launcher) | | | | | |
 | diag | | | | | |
 | slope | | | | | |
 | storm | | | | | |
@@ -146,7 +129,7 @@ If a cart does not start and the monitor says "out of memory", write down the me
 
 | Check | OK |
 |---|---|
-| Holding START for 3 s closes the cart and returns to the home screen, with the boot sound and the splash | [ ] |
+| Holding START for 3 s closes the cart and returns to the home screen, with the boot sound | [ ] |
 | Holding BOOT for 1.5 s does the same (BOOT stands in for START until the buttons are wired) | [ ] |
 | After returning, another cart can be started | [ ] |
 

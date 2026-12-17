@@ -43,7 +43,7 @@ TO RUN A GAME
 Or run it with no arguments for the console's own home screen and cart list.
 
   arrows = D-pad    Z = A    X = B    A = X    S = Y    Enter = START
-  F5 restart   F3 3D on/off   F9 screenshot   F11 fullscreen   Esc menu
+  F5 restart   F9 screenshot   F11 fullscreen   Esc menu
 
 "diag" is the diagnostics cart: colour bars, every button, the touch grid, all 50
 palettes, a twelve-voice sound test, and what the machine says it is. X moves

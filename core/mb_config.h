@@ -41,7 +41,6 @@
 #define MB_FONT_MAX_W       16      /* the widest glyph any console font may use (one uint16 per row) */
 #define MB_FONT_LINE        10      /* line height of the console's own screens (error screen, fallback menu) */
 #define MB_UI_PALETTE       0       /* palette used by screens the console draws itself (error screen, fallback menu) */
-#define MB_DEPTH_MAX        8       /* depth() range in pixels, -MB_DEPTH_MAX..MB_DEPTH_MAX (3D anaglyph mode) */
 #define MB_SPRITE_SIZE      8
 /* The tile sheet: every 8 x 8 block the whole game can draw. This was 128 x 128 - 256 tiles - which
  * was sized for a board with 512 KB of memory, and it is HALF A GAME BOY COLOR. A GBC holds about
@@ -124,13 +123,11 @@
  * PSRAM, so the framebuffer and the game's Lua heap came out of the same pot:
  *
  *   320 x 240 flat :  75 + 200 = 275 KB      <- the engine alone needs about 200 KB to compile,
- *   320 x 240 3D   : 150 + 128 = 278 KB         which left nothing for a game
- *   160 x 120 flat :  19 + 256 = 275 KB      <- so this became the default, and 160 x 120 is
- *   160 x 120 3D   :  38 + 240 = 278 KB         FEWER PIXELS THAN A GAME BOY COLOR (160 x 144)
+ *   160 x 120 flat :  19 + 256 = 275 KB         which left nothing for a game
  *
  * The ESP32-S3-Touch-LCD-2.8 has 8 MB of PSRAM, and the rationing is over. The framebuffer stays in
  * internal SRAM, where it belongs - it is written every frame, and PSRAM is slower per access - and
- * costs 75 KB of 512 KB at full 320 x 240, or 150 KB in 3D. The Lua heap goes to PSRAM.
+ * costs 75 KB of 512 KB at full 320 x 240. The Lua heap goes to PSRAM.
  *
  * So the screen is 320 x 240 again and the heap is no longer set by what the screen costs. 2 MB is
  * a deliberate stop well short of the 8 MB available: it leaves room for the framebuffers, the
@@ -149,9 +146,7 @@
  * put the Lua heap in internal SRAM - roughly 300 KB is available once the framebuffer is taken -
  * and spill only cart data to PSRAM. */
 #define MB_LUA_MEM_LIMIT          (2 * 1024 * 1024)
-#define MB_LUA_MEM_LIMIT_3D       (2 * 1024 * 1024)
 #define MB_LUA_MEM_LIMIT_SMALL    (2 * 1024 * 1024)
-#define MB_LUA_MEM_LIMIT_SMALL_3D (2 * 1024 * 1024)
 #endif
 #ifndef MB_LUA_STRIP_ABOVE
 #define MB_LUA_STRIP_ABOVE  25                 /* per cent of the heap a cart's code may take before

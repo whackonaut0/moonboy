@@ -44,10 +44,6 @@ static mb_t *new_mb_keep_save(void)       /* like new_mb() but the stored save d
 
 /* Build a cart image from name/source pairs (NULL-terminated list of const char* pairs, strings only). */
 static uint8_t *g_img; static size_t g_imglen;
-/* The 3D mode costs a second framebuffer, so a cart has to ask for it in meta.txt before the console
- * will allocate one. These tests are carts, so they ask. */
-#define DEPTH_META "title: t\nid: depth-test\ndepth: on\n"
-
 static const uint8_t *mk_cart(const char *main_src, ...)
 {
     mb_pack_file_t f[16]; int n = 0;
@@ -305,7 +301,7 @@ static void test_palette_api(void)
         " pset(3,3,4) print(pget(3,3), ppal(3,3))\n print(pget(-1,0), ppal(-1,0), pget(SCREEN_W,0), pget(0,SCREEN_H))\n"
         " mset(2,2,7,5) print(mget(2,2), mpal(2,2))\n mset(2,2,9) print(mget(2,2), mpal(2,2))\n print(mget(99,0), mpal(99,0), mget(-1,-1))\n"
         " sset(0,0,3) print(sget(0,0))\n sset(0,0,0) print(sget(0,0))\n print(sget(500,0), sget(0,500))\n"
-        " print(type(PALETTES), PALETTES, depth ~= nil, stereo())\n"
+        " print(type(PALETTES), PALETTES)\n"
         " print(pcall(pal, 1, 2))\nend\nfunction _draw() end";
     mb_t *mb = run_cart(src, 1);
     CHECK(mb_state(mb) == MB_STATE_RUNNING);
@@ -313,7 +309,7 @@ static void test_palette_api(void)
         char want[200];
         const int last = MB_NUM_PALETTES - 1;
         snprintf(want, sizeof want,
-                 "0|%d|1\t%d|4\t%d|0\t0\t0\t0|7\t5|9\t5|0\t0\t0|3|0|0\t0|number\t%d\ttrue\tfalse|false\t",
+                 "0|%d|1\t%d|4\t%d|0\t0\t0\t0|7\t5|9\t5|0\t0\t0|3|0|0\t0|number\t%d|false\t",
                  last, last, last, MB_NUM_PALETTES);
         CHECK_STR_HAS(g_log, want);
     }
@@ -328,7 +324,6 @@ static void test_palette_api(void)
         {"spr(1,0,0,1,1,false,false,PAST_PAL)", "palette must be 0..LAST_PAL"},
         {"mset(0,0,PAST_TILE)", "tile must be 0..LAST_TILE"}, {"mset(0,0,1,PAST_PAL)", "palette must be 0..LAST_PAL"},
         {"sset(0,0,6)", "0 (see-through)"}, {"sset(0,0,-1)", "0 (see-through)"},
-        {"depth(9)", "depth must be -8..8"}, {"depth(-9)", "depth must be -8..8"},
         {"pal(1,2)", "does not exist on Moonboy"}, {"palt(0,false)", "does not exist on Moonboy"}, {"palset(1,2)", "does not exist on Moonboy"},
     };
     for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
@@ -454,80 +449,6 @@ static void test_cart_art_rules(void)
     snprintf(path, sizeof path, "%s/map.csv", dir); remove(path);
     snprintf(path, sizeof path, "%s/main.lua", dir); remove(path);
     rmdir(dir);
-}
-
-static void test_stereo(void)
-{
-    printf("3D anaglyph\n");
-    const char *src =
-        "function _draw()\n cls(1)\n depth(3)\n rectfill(50,50,59,59,4)\n depth(-2)\n pset(100,20,4)\n local a = pget(100,20)\n depth(0)\n pset(10,10,4)\n"
-        " print(pget(53,50), a, stereo())\nend";
-    /* 3D off: one image, nothing shifted, the right buffer is not used */
-    mb_t *mb = run_cart(src, 1);
-    CHECK(!mb_stereo(mb) && !mb_stereo_active(mb));
-    CHECK(px(mb, 50, 50) == CID(0, 4) && px(mb, 59, 59) == CID(0, 4) && px(mb, 49, 50) == CID(0, 1) && px(mb, 100, 20) == CID(0, 4));
-    CHECK_STR_HAS(g_log, "4\t4\tfalse");
-    mb_free(mb);
-
-    /* 3D on: left eye shifted by +depth, right eye by -depth */
-    mb = new_mb(); char err[128]; const uint8_t *img = mk_cart(src, "meta.txt", DEPTH_META, (const char *)NULL);
-    mb_set_stereo(mb, 1); CHECK(mb_stereo(mb) && !mb_stereo_active(mb));
-    CHECK(mb_load_cart(mb, img, g_imglen, err, sizeof err) == 0);
-    mb_tick(mb, 0);
-    CHECK(mb_state(mb) == MB_STATE_RUNNING && mb_stereo_active(mb));
-    const uint8_t *L = mb_pixels(mb), *R = mb_pixels_right(mb);
-    #define LP(x, y) L[(y) * MB_SCREEN_W + (x)]
-    #define RP(x, y) R[(y) * MB_SCREEN_W + (x)]
-    CHECK(LP(53, 50) == CID(0, 4) && LP(62, 59) == CID(0, 4) && LP(52, 50) == CID(0, 1) && LP(63, 50) == CID(0, 1));   /* 50..59 + 3 */
-    CHECK(RP(47, 50) == CID(0, 4) && RP(56, 59) == CID(0, 4) && RP(46, 50) == CID(0, 1) && RP(57, 50) == CID(0, 1));   /* 50..59 - 3 */
-    CHECK(LP(98, 20) == CID(0, 4) && LP(100, 20) == CID(0, 1) && RP(102, 20) == CID(0, 4) && RP(100, 20) == CID(0, 1));   /* depth(-2) */
-    CHECK(LP(10, 10) == CID(0, 4) && RP(10, 10) == CID(0, 4));           /* depth(0): both eyes agree */
-    CHECK_STR_HAS(g_log, "4\t4\ttrue");                                   /* pget finds what pset drew, also in 3D */
-    mb_tick(mb, 0);                                                      /* depth resets before every _draw: same picture again */
-    CHECK(LP(53, 50) == CID(0, 4) && LP(52, 50) == CID(0, 1));
-    mb_free(mb);
-
-    /* a cart that never calls depth() looks exactly the same with 3D on */
-    const char *flat = "function _draw() cls(2) rectfill(20,20,40,40,4) circfill(80,60,9,3) end";
-    mb_t *a = run_cart_meta(flat, DEPTH_META, 1);
-    mb_t *b = new_mb(); img = mk_cart(flat, "meta.txt", DEPTH_META, (const char *)NULL);
-    mb_set_stereo(b, 1); CHECK(mb_load_cart(b, img, g_imglen, err, sizeof err) == 0); mb_tick(b, 0);
-    CHECK(!mb_stereo_active(b));
-    CHECK(memcmp(mb_pixels(a), mb_pixels(b), MB_SCREEN_W * MB_SCREEN_H) == 0);
-    CHECK(memcmp(mb_pixels(b), mb_pixels_right(b), MB_SCREEN_W * MB_SCREEN_H) == 0);   /* both eyes identical */
-    mb_free(a); mb_free(b);
-
-    /* clipping applies per eye */
-    mb = new_mb(); img = mk_cart("function _draw() cls(1) depth(4) clip(0,0,10,10) rectfill(0,0,40,40,4) end", "meta.txt", DEPTH_META, (const char *)NULL);
-    mb_set_stereo(mb, 1); CHECK(mb_load_cart(mb, img, g_imglen, err, sizeof err) == 0); mb_tick(mb, 0);
-    L = mb_pixels(mb); R = mb_pixels_right(mb);
-    CHECK(LP(9, 5) == CID(0, 4) && LP(10, 5) == CID(0, 1) && LP(3, 5) == CID(0, 1) && LP(4, 5) == CID(0, 4) && RP(3, 5) == CID(0, 4) && RP(9, 5) == CID(0, 4) && RP(10, 5) == CID(0, 1));
-    mb_free(mb);
-
-    /* switching 3D on while a cart runs: the right image starts as a copy of the left one, then follows it */
-    mb = run_cart("function _draw() cls(2) rectfill(30,30,50,50,4) end", 1);
-    mb_set_stereo(mb, 1);
-    CHECK(memcmp(mb_pixels(mb), mb_pixels_right(mb), MB_SCREEN_W * MB_SCREEN_H) == 0);
-    mb_set_stereo(mb, 0); CHECK(!mb_stereo(mb));
-    mb_free(mb);
-
-    /* the error screen is always flat */
-    mb = new_mb(); img = mk_cart("function _draw() depth(5) error('x') end", "meta.txt", DEPTH_META, (const char *)NULL);
-    mb_set_stereo(mb, 1); CHECK(mb_load_cart(mb, img, g_imglen, err, sizeof err) == 0); mb_tick(mb, 0);
-    CHECK(mb_state(mb) == MB_STATE_ERROR);
-    CHECK(memcmp(mb_pixels(mb), mb_pixels_right(mb), MB_SCREEN_W * MB_SCREEN_H) == 0);
-    mb_free(mb);
-
-    /* the mix: red from the left image's brightness, green and blue from the right image */
-    uint8_t l[3] = {200, 100, 50}, r[3] = {10, 150, 250}, o[3];
-    mb_anaglyph_rgb(l, r, o);
-    CHECK(o[0] == mb_anaglyph_red(l) && o[1] == 150 && o[2] == 250);
-    uint8_t white[3] = {255, 255, 255}, black[3] = {0, 0, 0};
-    CHECK(mb_anaglyph_red(white) == 255 && mb_anaglyph_red(black) == 0);
-    mb_anaglyph_rgb(white, white, o); CHECK(o[0] == 255 && o[1] == 255 && o[2] == 255);   /* same picture in both eyes stays white */
-    mb_anaglyph_rgb(black, black, o); CHECK(o[0] == 0 && o[1] == 0 && o[2] == 0);
-    #undef LP
-    #undef RP
 }
 
 static void test_lifecycle_input_errors(void)
@@ -1318,7 +1239,6 @@ static void test_screen_choice(void)
     /* nothing said: the panel's own size */
     mb_t *big = run_cart("function _draw() cls(1) end", 1);
     CHECK(mb_screen_w(big) == 320 && mb_screen_h(big) == 240);
-    CHECK(mb_pixels_right(big) == mb_pixels(big));          /* no 3D asked for, no second buffer */
     mb_free(big);
 
     /* asked for the small screen */
@@ -1330,27 +1250,14 @@ static void test_screen_choice(void)
     CHECK(px(sm, 158, 119) == CID(0, 1));
     mb_free(sm);
 
-    /* the 3D mode has to be asked for, and then there really are two eyes */
-    mb_t *d = run_cart_meta("function _draw() cls(1) depth(4) pset(80,60,4) end",
-                            "title: t\nid: d\nscreen: 160x120\ndepth: on\n", 1);
-    mb_set_stereo(d, 1);
-    CHECK(mb_pixels_right(d) != mb_pixels(d));
-    mb_free(d);
-
-    /* a cart that wants the whole panel AND 3D pays for it out of its Lua heap */
-    mb_t *both = run_cart_meta("function _draw() cls(1) end", "title: t\nid: b\ndepth: on\n", 1);
-    CHECK(mb_screen_w(both) == 320);
-    CHECK(mb_mem_limit(both) == MB_LUA_MEM_LIMIT_3D);
-    mb_free(both);
-
-    /* ... and one that does not, gets the full heap */
+    /* every screen gets the full heap */
     mb_t *plain = run_cart("function _draw() cls(1) end", 1);
     CHECK(mb_mem_limit(plain) == MB_LUA_MEM_LIMIT);
     mb_free(plain);
 
     /* a size the console does not have is refused rather than half-applied */
     mb_t *x = new_mb();
-    CHECK(mb_set_screen(x, 200, 150, 0) == 0);
+    CHECK(mb_set_screen(x, 200, 150) == 0);
     CHECK(mb_screen_w(x) == 320);
     mb_free(x);
 }
@@ -1379,7 +1286,6 @@ static int hw_stub(void *u, mb_hwinfo_t *out)
     g_hw_calls++;
     out->sram_free   = 123456;
     out->sram_flat   = 77777;
-    out->sram_3d     = -4242;              /* negative on purpose: 3D not fitting is the case ruling 2d is for */
     out->psram_total = 8388608;
     out->psram_free  = 5242880;
     snprintf(out->touch, sizeof out->touch, "CST3530");
@@ -1407,8 +1313,7 @@ static const char *HW_SRC =
     "  print('hardware=' .. tostring(h.hardware))\n"
     "  print('sw=' .. h.screen_w .. ' sh=' .. h.screen_h .. ' fps=' .. h.fps)\n"
     "  print('cart=' .. h.cart_bytes .. ' limit=' .. h.lua_limit)\n"
-    "  print('stereo=' .. tostring(h.stereo))\n"
-    "  print('free=' .. tostring(h.sram_free) .. ' flat=' .. tostring(h.sram_flat) .. ' d3=' .. tostring(h.sram_3d))\n"
+    "  print('free=' .. tostring(h.sram_free) .. ' flat=' .. tostring(h.sram_flat))\n"
     "  print('pt=' .. tostring(h.psram_total) .. ' pf=' .. tostring(h.psram_free))\n"
     "  print('touch=' .. tostring(h.touch) .. ' board=' .. tostring(h.board))\n"
     /* Writing to the table must change nothing: the next call builds a fresh one. */
@@ -1426,7 +1331,7 @@ static void test_hwinfo(void)
     g_hw_calls = 0;
     mb_t *mb = run_cart_hw(HW_SRC, hw_stub, 1);
     CHECK_STR_HAS(g_log, "hardware=true");
-    CHECK_STR_HAS(g_log, "free=123456 flat=77777 d3=-4242");
+    CHECK_STR_HAS(g_log, "free=123456 flat=77777");
     CHECK_STR_HAS(g_log, "pt=8388608 pf=5242880");
     CHECK_STR_HAS(g_log, "touch=CST3530 board=esp32s3");
     /* The cart's own facts, checked against what the console says rather than against a written-down
@@ -1435,7 +1340,6 @@ static void test_hwinfo(void)
     CHECK_STR_HAS(g_log, want);
     snprintf(want, sizeof want, "cart=%zu limit=%zu", g_imglen, mb_mem_limit(mb));
     CHECK_STR_HAS(g_log, want);
-    CHECK_STR_HAS(g_log, "stereo=false");
     /* A cart cannot write through it: the second call is a fresh table, not the one it just edited. */
     CHECK_STR_HAS(g_log, "again=123456 esp32s3");
     CHECK(g_hw_calls == 2);                        /* asked once per hwinfo() call, never cached */
@@ -1445,7 +1349,7 @@ static void test_hwinfo(void)
           hardware keys are absent rather than zero - zero would read as a real measurement. */
     mb = run_cart_hw(HW_SRC, hw_stub_unknown, 1);
     CHECK_STR_HAS(g_log, "hardware=false");
-    CHECK_STR_HAS(g_log, "free=nil flat=nil d3=nil");
+    CHECK_STR_HAS(g_log, "free=nil flat=nil");
     CHECK_STR_HAS(g_log, "touch=nil board=nil");
     mb_free(mb);
 
@@ -1468,7 +1372,7 @@ static void test_hwinfo(void)
 
 int main(void)
 {
-    test_gfx(); test_text(); test_palette_api(); test_cart_art_rules(); test_stereo(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism(); test_hwinfo();
+    test_gfx(); test_text(); test_palette_api(); test_cart_art_rules(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism(); test_hwinfo();
     free(g_img);
     printf("\n%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

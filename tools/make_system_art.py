@@ -12,7 +12,7 @@ from PIL import Image
 GREYS = [(0x00, 0x00, 0x00), (0x40, 0x40, 0x40), (0xbf, 0xbf, 0xbf), (0xff, 0xff, 0xff)]
 
 def shade_of(r, g, b):
-    """Brightness (the same weights the console uses for the red eye in 3D mode) split into four bands."""
+    """Brightness split into four bands."""
     br = (54 * r + 183 * g + 19 * b) >> 8
     return 1 if br <= 64 else 2 if br <= 170 else 3 if br <= 240 else 4
 

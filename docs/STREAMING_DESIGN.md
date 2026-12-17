@@ -44,7 +44,7 @@ That is new code and is not written.
    decision (`core/mb_config.h`; CONSTITUTION ruling 2c), plus the map and palettes
    (budgeted 192 KB) and the firmware, audio and DMA estimate (about 200 KB). Streaming buffers must
    come out of that existing budget unless the ceiling and heap move together. Internal
-   SRAM (512 KB) holds the framebuffer (75 KB flat, 150 KB in 3D) and tile sheet (256 KB);
+   SRAM (512 KB) holds the framebuffer (75 KB) and tile sheet (256 KB);
    it is not a streaming buffer.
 3. **Nothing has run on hardware, and SD card speed is unmeasured.** The firmware uses the
    SD card in 1-bit SD mode, not SPI (`docs/ARCHITECTURE.md`; `firmware/main/hal_storage.c`).
@@ -128,7 +128,7 @@ stream_format: 1
 
 Unknown keys are already warned about by the packer. The new reader accepts these two keys;
 the old reader never reaches them because it rejects the `MBCS` magic first. The resident
-`meta.txt` still carries `title:`, `id:`, `palette:`, `screen:` and `depth:` as today, so
+`meta.txt` still carries `title:`, `id:`, `palette:` and `screen:` as today, so
 the new launcher can show the title and icon before deciding to run the cart.
 
 ### Graceful rejection rules
@@ -215,9 +215,8 @@ that could collide, and how each is currently classified:
   (`MB_CART_MAX_BYTES`). Streaming does not get new RAM for free; ring buffers and windows
   must fit inside the existing budget, or the ceiling and heap move together. Not a
   collision if the resident core stays small.
-* **Internal SRAM 512 KB** already holds the framebuffer and tile sheet; the tile sheet
-  may move to PSRAM only under the existing 3D fallback. No new internal-SRAM allocation is
-  assumed.
+* **Internal SRAM 512 KB** already holds the framebuffer and tile sheet. No new
+  internal-SRAM allocation is assumed.
 * **SD speed is unmeasured.** Until the hardware-day gates pass, no claim is made that
   streaming works on the real board. This design does not route around unmeasured hardware.
 

@@ -42,7 +42,7 @@ made for it lives inside the same ones.
 
 | | What it is | Where it runs |
 |---|---|---|
-| **The console** | an ESP32-S3 dev board in a 3D-printed shell, 320 × 240 screen | in your hands |
+| **The console** | an ESP32-S3 dev board in a printed shell, 320 × 240 screen | in your hands |
 | **Moonside Editor** | the editor — maps, sprites, sound, game logic, no code required | your computer |
 | **The SDK** | the Lua API a cart can call, for people who do want code | inside a cart |
 
@@ -121,7 +121,7 @@ get out of the way.
      frame, so they must not sit on the slower PSRAM bus.
    * **bulk** — PSRAM, for the map, the palette map, and the cart itself.
 3. **The system cart loads.** The launcher is itself a Moonboy cart (`system/`), not special
-   firmware code. It draws the boot animation, the cart list, and the settings screen.
+   firmware code. It draws the three-panel cart gallery, the selector meter, the info panel, and the settings screen.
 4. **You pick a game cart** and it is read off the SD card, validated, and run. (The launcher and the diagnostics cart are system software built into the firmware; games are never built in and load from the SD card only.)
 
 ### The memory budget, and the one number that matters
@@ -132,21 +132,12 @@ A game needs, in internal SRAM:
 |---|---|
 | Tile sheet | 256 KB |
 | Sprite flags | 4 KB |
-| Framebuffer | 75 KB — **150 KB in 3D**, because 3D draws two |
+| Framebuffer | 75 KB |
 | DMA strips | ~25 KB |
-| **Total** | **~335 KB flat, ~410 KB in 3D**, of 512 KB |
+| **Total** | **~335 KB**, of 512 KB |
 
-3D is tight and everyone knows it. The firmware measures the remainder at boot and warns if 3D
-leaves under 16 KB. **If it does not fit, the tile sheet moves to PSRAM** — that decision is already
-made and written down, so nobody has to improvise it on a bench. The framebuffer stays in internal
-SRAM unconditionally.
-
-### 3D
-
-Moonboy does red/cyan anaglyph 3D. It is a **player setting**, not a game feature — the player turns
-it on in Settings and the console draws two offset framebuffers. A game needs no code for it. A game
-can *read* whether it is on (`stereo()`) and can set per-sprite depth (`depth()`), but a game that
-ignores 3D entirely still works in 3D.
+The firmware measures the remainder at boot. The framebuffer stays in internal SRAM
+unconditionally.
 
 ### When something looks wrong
 
@@ -241,7 +232,7 @@ end
 
 **Drawing**
 `cls` `color` `pset` `pget` `ppal` `line` `rect` `rectfill` `circ` `circfill` `camera` `clip`
-`palette` `depth`
+`palette`
 
 **Text**
 `text` `textw` `font` `font_name` `fontline` — eight fonts are built in.
@@ -268,7 +259,7 @@ end
 `time` `frames` `setfps` `rnd` `irnd` `srand`
 
 **About the machine**
-`mem` `hwinfo` `print` `include` `stereo`
+`mem` `hwinfo` `print` `include`
 
 ### Constants a cart gets for free
 
@@ -286,12 +277,12 @@ changes anything.
 ```lua
 local h = hwinfo()
 if h.hardware then
-  -- only on a real board: sram_free, sram_flat, sram_3d,
+  -- only on a real board: sram_free, sram_flat,
   -- psram_total, psram_free, touch, board
   text("PSRAM " .. h.psram_free, 8, 8, 5)
 end
 -- always available, everywhere:
--- cart_bytes, lua_used, lua_limit, screen_w, screen_h, fps, stereo
+-- cart_bytes, lua_used, lua_limit, screen_w, screen_h, fps
 ```
 
 **Always check `h.hardware` first.** On a desktop the hardware keys are absent, so you get `nil`
@@ -598,7 +589,7 @@ moonboy-emu --pack out.mbc folder/    pack a folder into a cart
 moonboy-emu --home                    the launcher, as the console shows it
 ```
 
-**Keys:** arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 restart, F3 3D on/off,
+**Keys:** arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 restart,
 F9 screenshot, F11 fullscreen, Tab fast-forward, Esc menu.
 
 **Headless, for scripts and tests:**
@@ -622,18 +613,17 @@ change when it looks wrong.
 ![The FACTS page](manual/console-facts.png)
 
 **Page 6 FACTS is the one to photograph.** It shows what the firmware measured at boot — PSRAM, free
-internal SRAM, what a game is left with flat and in 3D, which touch chip answered, the cart size and
+internal SRAM, what a game is left with, which touch chip answered, the cart size and
 the Lua heap. These are the same numbers the serial log prints, on the screen, with no laptop on the
 bench.
 
 ### On real hardware
 
-`docs/BRINGUP_ONE_PAGE.pdf` is one printable page with blanks to write in. Its three stop conditions
+`docs/BRINGUP_ONE_PAGE.pdf` is one printable page with blanks to write in. Its two stop conditions
 are agreed in advance so nobody improvises at midnight:
 
 * **STOP** — PSRAM reads 0.
 * **STOP** — neither touch address answers.
-* **NOTE** — 3D leaves under 16 KB. Write it down and carry on; the fallback is already decided.
 
 ---
 

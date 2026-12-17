@@ -820,11 +820,10 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
 
     char meta[1024];
     snprintf(meta, sizeof meta,
-             "title: %.22s\nid: apollo.%.20s\nversion: 1\nscreen: %s\ndepth: %s\npalette: %d\n",
+             "title: %.22s\nid: apollo.%.20s\nversion: 1\nscreen: %s\npalette: %d\n",
              g->title[0] ? g->title : "UNTITLED",
              id,
              g->screen == 1 ? "160x120" : "320x240",
-             g->depth_on ? "on" : "off",
              g->ui_pal);
     snprintf(path, sizeof path, "%s/meta.txt", dir);
     if (!write_text(path, meta)) { snprintf(report, (size_t)rcap, "Could not write meta.txt"); return 0; }
@@ -837,12 +836,11 @@ int apollo_export(const char *dir, ui_table *T[], gameplay_t *g, char *report, i
 
     snprintf(report, (size_t)rcap,
              "Exported to %s\n%d of %d tiles used (%d left)\n%d map%s, %d sound%s, %d pattern%s\n"
-             "Screen %s%s",
+             "Screen %s",
              dir, P.n, CONSOLE_TILES, CONSOLE_TILES - P.n,
              W.nmaps, W.nmaps == 1 ? "" : "s",
              T[10]->n, T[10]->n == 1 ? "" : "s",
              T[11]->n, T[11]->n == 1 ? "" : "s",
-             g->screen == 1 ? "160x120" : "320x240",
-             g->depth_on ? ", 3D on (code memory 128 KB)" : "");
+             g->screen == 1 ? "160x120" : "320x240");
     return 1;
 }

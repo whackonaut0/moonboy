@@ -20,7 +20,7 @@ void mb_set_allocators(const mb_allocators_t *a)
     if (a) g_alloc = *a; else memset(&g_alloc, 0, sizeof g_alloc);
 }
 
-int mb_set_screen(mb_t *mb, int w, int h, int want_stereo)
+int mb_set_screen(mb_t *mb, int w, int h)
 {
     if (!mb) return 0;
     int small = (w == MB_SCREEN_W_SMALL && h == MB_SCREEN_H_SMALL);
@@ -28,11 +28,10 @@ int mb_set_screen(mb_t *mb, int w, int h, int want_stereo)
 
     size_t n = (size_t)w * h;
     uint8_t *a = afast(n);                        /* written for every pixel of every frame */
-    uint8_t *b = want_stereo ? afast(n) : NULL;
-    if (!a || (want_stereo && !b)) { ffast(a); ffast(b); return 0; }
+    if (!a) return 0;
 
-    ffast(mb->fb); ffast(mb->fbr);
-    mb->fb = a; mb->fbr = b;
+    ffast(mb->fb);
+    mb->fb = a;
     mb->sw = w; mb->sh = h;
     mb_gfx_reset(mb);
     return 1;
@@ -54,7 +53,7 @@ mb_t *mb_new(const mb_host_t *host)
     }
     if (host) mb->host = *host;
     mb->fps = MB_FPS_DEFAULT;
-    if (!mb_set_screen(mb, MB_SCREEN_W, MB_SCREEN_H, 1)) { free(mb); return NULL; }
+    if (!mb_set_screen(mb, MB_SCREEN_W, MB_SCREEN_H)) { free(mb); return NULL; }
     mb->mem_limit = 0;      /* decided when a cart is loaded */
     mb_audio_reset(mb);
     return mb;
@@ -72,7 +71,6 @@ void mb_free(mb_t *mb)
      * Put the console's own bank back before either goes away. */
     if (mb->bank_handle) { mb_soundbank_use(NULL); mb_bankblob_free(mb->bank_handle); mb->bank_handle = NULL; }
     ffast(mb->fb);
-    ffast(mb->fbr);
     ffast(mb->sheet);
     ffast(mb->flags);
     fbulk(mb->map);
@@ -112,7 +110,6 @@ void mb_reset(mb_t *mb)
     mb_audio_reset(mb);
     if (mb->host.audio_unlock) mb->host.audio_unlock(mb->host.user);
     memset(mb->fb, 0, (size_t)mb->sw * mb->sh);
-    if (mb->fbr) memset(mb->fbr, 0, (size_t)mb->sw * mb->sh);
     /* Sizes, not sizeof: these four became pointers when the sheet and the map outgrew a struct, and
        sizeof on a pointer clears eight bytes and leaves the rest of the sheet behind. */
     memset(mb->sheet, 0, (size_t)MB_SHEET_W * MB_SHEET_H);
@@ -198,20 +195,17 @@ int mb_load_cart(mb_t *mb, const uint8_t *blob, size_t len, char *err, size_t er
     mb->cart = blob; mb->cart_len = len;
     if (mb_cart_parse(mb, err, errsz) != 0) { mb->cart = NULL; mb->cart_len = 0; mb->nfiles = 0; return -1; }
     mb->cart_id = mb_hash32(blob, len);
-    /* The cart chooses its screen and whether it wants the 3D mode, and the heap it may use follows:
-     * two 320 x 240 framebuffers cost 150 KB, which 192 KB of Lua on top of will not fit in 512 KB. */
+    /* The cart chooses its screen, and the heap it may use follows. */
     { mb_meta_t *m = malloc(sizeof *m);
       if (m && mb_cart_meta_blob(blob, len, m) == 0) {
           int w = m->screen_w ? m->screen_w : MB_SCREEN_W;
           int h = m->screen_h ? m->screen_h : MB_SCREEN_H;
-          int big = (w == MB_SCREEN_W);
-          if (!mb_set_screen(mb, w, h, m->want_depth)) {
+          if (!mb_set_screen(mb, w, h)) {
               free(m);
               set_error(mb, "not enough memory for the screen this cart asked for");
               return -1;
           }
-          if (big) mb->mem_limit = m->want_depth ? MB_LUA_MEM_LIMIT_3D : MB_LUA_MEM_LIMIT;
-          else mb->mem_limit = m->want_depth ? MB_LUA_MEM_LIMIT_SMALL_3D : MB_LUA_MEM_LIMIT_SMALL;
+          mb->mem_limit = (w == MB_SCREEN_W) ? MB_LUA_MEM_LIMIT : MB_LUA_MEM_LIMIT_SMALL;
       }
       free(m); }
 
@@ -280,10 +274,8 @@ void mb_tick(mb_t *mb, uint32_t buttons)
         if (mb->btn_pressed & (1u << MB_A)) mb_reset(mb);
         return;
     }
-    mb->depth = 0;                                           /* depth() only lasts for one _update or _draw */
     int rc = mb_lua_call(mb, "_update");
     if (rc < 0) { enter_error_state(mb); mb_draw_error_screen(mb); flush_leds(mb); return; }
-    mb->depth = 0;
     rc = mb_lua_call(mb, "_draw");
     if (rc < 0) { enter_error_state(mb); mb_draw_error_screen(mb); flush_leds(mb); return; }
     mb->frame++;
@@ -294,7 +286,6 @@ void mb_tick(mb_t *mb, uint32_t buttons)
 }
 
 const uint8_t *mb_pixels(const mb_t *mb) { return mb->fb; }
-const uint8_t *mb_pixels_right(const mb_t *mb) { return mb->fbr ? mb->fbr : mb->fb; }
 int mb_fps(const mb_t *mb) { return mb->fps; }
 
 void mb_live_rgb(const mb_t *mb, uint8_t out[MB_PAL_COLORS][3])

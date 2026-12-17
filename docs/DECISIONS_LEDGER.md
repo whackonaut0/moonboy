@@ -31,6 +31,7 @@ Dates here are UTC, which is what GitHub and CI show. Worth stating: v0.22.0 was
 | Cart blob allocation | `MALLOC_CAP_SPIRAM` above 64 KB | `carts.c` | Was letting the allocator choose, which was a config-dependent crash |
 | Memory split | framebuffer and tile sheet internal, map and cart in PSRAM | `main.c` | `mb_set_allocators` — written during the board migration and never actually installed until now |
 | Launcher resolution | 320 × 240, composition scaled | `system/meta.txt` | Same layout as approved at 160 × 120, which stays byte-identical |
+| 3D anaglyph removal | **Removed entirely; no traces, no stubs.** `stereo()`, `depth()`, the 3D setting, `sram_3d`, the second framebuffer, F3 and `--3d` cease to exist | core, emu, firmware, SDK, docs, tests, tools | Director order 2026-12-16. Core, hosts, firmware, Apollo data and export, SDK examples and diagnostics, docs and generators were cleaned boundary by boundary; the old launcher died with the rebuild. Historical ledger rows and CHANGELOG are retained as history |
 | Binary format readers | must have a canonical-bytes test | LLM_GUIDE §13 | Structure passing is not the same as reading it right |
 | Diagnostic API `hwinfo()` | read-only facts: SRAM, PSRAM, touch chip, cart size, Lua heap, screen | LLM_GUIDE §10, `core/mb_lua.c` | Approved 2026-12-14, narrowly: facts, not permissions. A fresh table each call, nothing read back, so a cart cannot write through it. Desktop hosts report `hardware = false` rather than zeros. **No other new cart API without asking first** |
 | Project handed to a new team | Freebuff implements, Lumo + manages and audits, Whacko directs | `handoff/` | Decided 2026-12-15. The separation is the point: the director owns the product, the auditor checks claims, the implementer proposes and does not decide. `handoff/GOVERNANCE.md` is the whole arrangement |
@@ -50,7 +51,6 @@ Each row says what is measured, and what happens if the measurement goes the wro
 
 | What | Value now | How it is measured | If it fails |
 |---|---|---|---|
-| Internal SRAM in 3D | a game needs 335 KB flat, 410 KB in 3D, of 512 KB | the firmware logs free internal SRAM and both figures at boot; it warns under 16 KB left | **The tile sheet moves to PSRAM.** Read while drawing, so it survives the slower bus. **The framebuffer stays internal unconditionally.** Ruling 2d |
 | `MB_SVOICES` = 12 | never measured | BRINGUP §B: play STORM and watch the frame rate | lower the voice count, or lower the audio rate — but the rate is fixed, so the voice count moves first |
 | Lua heap in PSRAM | 2 MB | BRINGUP: frame rate with nothing playing | move the heap to internal SRAM (~300 KB free once the framebuffer is taken) and spill only cart data to PSRAM |
 | Cart ceiling 5 MB | derived, not measured | load a large cart and read the PSRAM line | move it **with** the heap, never alone |

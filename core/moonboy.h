@@ -28,13 +28,12 @@ typedef struct mb mb_t;
  * reads these values back from Lua, so there is no way to write through this. A host that knows none
  * of it - every desktop host - leaves the callback NULL and the Lua side reports hardware = false.
  *
- * sram_flat and sram_3d are the figures from boot, before any cart ran: "what a game would be left
- * with". They are deliberately not recomputed per call, because by then the running cart's own sheet
- * and framebuffer are already subtracted and the subtraction would happen twice. sram_free is live. */
+ * sram_flat is the figure from boot, before any cart ran: "what a game would be left with". It is
+ * deliberately not recomputed per call, because by then the running cart's own sheet and framebuffer
+ * are already subtracted and the subtraction would happen twice. sram_free is live. */
 typedef struct {
     uint32_t sram_free;      /* free internal SRAM right now, bytes */
     int32_t  sram_flat;      /* internal SRAM left after the sheet and one framebuffer; may be negative */
-    int32_t  sram_3d;        /* the same with two framebuffers (3D); CONSTITUTION.md ruling 2d watches this */
     uint32_t psram_total;    /* 0 = no PSRAM found */
     uint32_t psram_free;
     char     touch[16];      /* the touch controller that answered: "CST328", "CST3530", "" = neither */
@@ -78,11 +77,10 @@ void  mb_tick(mb_t *mb, uint32_t buttons);
  * cart may ask for 160 x 120 and be doubled on the way to the panel. */
 int mb_screen_w(const mb_t *mb);
 int mb_screen_h(const mb_t *mb);
-int mb_set_screen(mb_t *mb, int w, int h, int want_stereo);
+int mb_set_screen(mb_t *mb, int w, int h);
 size_t mb_mem_limit(const mb_t *mb);   /* the Lua heap this cart is allowed, which its screen choice decides */
 
-const uint8_t *mb_pixels(const mb_t *mb);                        /* mb_screen_w()*mb_screen_h() colour ids 0..MB_NUM_COLORS-1 (left eye when 3D is on) */
-const uint8_t *mb_pixels_right(const mb_t *mb);                  /* right-eye image; only meaningful while mb_stereo_active() */
+const uint8_t *mb_pixels(const mb_t *mb);                        /* mb_screen_w()*mb_screen_h() colour ids 0..MB_NUM_COLORS-1 */
 int   mb_fps(const mb_t *mb);                                    /* 30 or 60 */
 int   mb_state(const mb_t *mb);
 const char *mb_error(const mb_t *mb);
@@ -121,16 +119,6 @@ const char *mb_palette_name(int palette);                        /* "" when out 
 const char *mb_palette_author(int palette);
 const char *mb_palette_slug(int palette);
 
-/* 3D (anaglyph) mode. The player switches it on in the settings and the host passes that on with mb_set_stereo(); while it is
- * on, the core draws every pixel twice (left and right eye, shifted by the cart's depth()). The host shows the two images as
- * one red/cyan picture only when mb_stereo_active() is true, i.e. the setting is on AND the cart has called depth() at least
- * once; a cart that never uses depth() looks exactly the same with 3D on or off. */
-void  mb_set_stereo(mb_t *mb, int on);
-int   mb_stereo(const mb_t *mb);                                 /* the setting */
-int   mb_stereo_active(const mb_t *mb);
-int   mb_anaglyph_red(const uint8_t rgb[3]);                     /* the red channel the left eye contributes: brightness of rgb */
-void  mb_anaglyph_rgb(const uint8_t left[3], const uint8_t right[3], uint8_t out[3]);   /* red = brightness(left); green, blue = right */
-
 /* Cart information (title, author, icon, save id) ------------------------------------------------------------------ */
 #define MB_ICON_W 24
 #define MB_ICON_H 24
@@ -139,11 +127,10 @@ typedef struct {
     char title[24], author[24], version[12], description[64], id[32];
     int  has_id;                          /* the cart set "id:"; saves then follow the id and survive repacking */
     uint32_t save_id;                     /* valid when has_id; otherwise saves are keyed by the hash of the whole cart */
-    /* The screen and the 3D mode this cart asked for ("screen: 320x240" / "screen: 160x120",
-     * "depth: on"). 320 x 240 is the default; a 160 x 120 cart is doubled on the way to the panel and
-     * gets the memory it saves back as Lua heap. */
+    /* The screen this cart asked for ("screen: 320x240" / "screen: 160x120"). 320 x 240 is the
+     * default; a 160 x 120 cart is doubled on the way to the panel and gets the memory it saves back
+     * as Lua heap. */
     int  screen_w, screen_h;
-    int  want_depth;
     int  has_icon;
     int  icon_pal;                        /* palette 0..MB_NUM_PALETTES-1 the icon is drawn with (meta.txt "palette:"), default 0 */
     uint8_t icon[MB_ICON_W * MB_ICON_H / 2];   /* 4 bits per pixel, high nibble first: 0 = see-through, 1..5 = shade of icon_pal */
@@ -164,7 +151,7 @@ uint32_t mb_save_id_from_text(const char *id);
 
 /* The system cart (the home screen) is an ordinary Lua cart that is also given a `sys` table. Only the host can switch
  * this on, so a game on a cartridge can never reach it. The host answers these calls with real data. */
-enum { MB_SET_VOLUME = 0, MB_SET_BRIGHTNESS, MB_SET_LEDS, MB_SET_SD_PRESENT /* read only */, MB_SET_3D, MB_SET_THEME /* system palette 0..MB_NUM_PALETTES-1 */, MB_SET_FONT /* system font 0..MB_NUM_FONTS-1 */, MB_SET_COUNT };
+enum { MB_SET_VOLUME = 0, MB_SET_BRIGHTNESS, MB_SET_LEDS, MB_SET_SD_PRESENT /* read only */, MB_SET_THEME /* system palette 0..MB_NUM_PALETTES-1 */, MB_SET_FONT /* system font 0..MB_NUM_FONTS-1 */, MB_SET_COUNT };
 typedef struct mb_sys_host {
     int  (*cart_count)(void *user);
     int  (*cart_info)(void *user, int index, mb_meta_t *out);   /* 0 = ok; title falls back to the file name */

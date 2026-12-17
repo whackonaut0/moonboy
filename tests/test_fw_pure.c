@@ -73,31 +73,6 @@ int main(void)
     fb[0] = MB_NUM_COLORS;     mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
     fb[0] = 0xFF;              mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[0]);
 
-    /* 3D: the two lookup tables reproduce the core's mix (red from the left image, green and blue from the right) in RGB565 */
-    {
-        uint8_t lib[MB_NUM_COLORS][3]; mb_library_rgb(lib);
-        uint16_t ll[MB_NUM_COLORS], lr[MB_NUM_COLORS], llsw[MB_NUM_COLORS], lrsw[MB_NUM_COLORS];
-        mbfw_anaglyph_luts(lib, ll, lr, 0); mbfw_anaglyph_luts(lib, llsw, lrsw, 1);
-        static uint8_t fl[MB_SCREEN_W * MB_SCREEN_H], fr[MB_SCREEN_W * MB_SCREEN_H];
-        for (int i = 0; i < MB_SCREEN_W * MB_SCREEN_H; i++) { fl[i] = (uint8_t)(i % MB_NUM_COLORS); fr[i] = (uint8_t)((i * 7 + 3) % MB_NUM_COLORS); }
-        static uint16_t a[MBFW_PANEL_W * 8], asw[MBFW_PANEL_W * 8];
-        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 20, 4, ll, lr, a);
-        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 20, 4, llsw, lrsw, asw);
-        int badm = 0, badsw = 0;
-        for (int py = 0; py < 8; py++) for (int pxx = 0; pxx < MBFW_PANEL_W; pxx++) {
-            int sidx = (20 + py / 2) * MB_SCREEN_W_SMALL + pxx / 2;
-            uint8_t o[3]; mb_anaglyph_rgb(lib[fl[sidx]], lib[fr[sidx]], o);
-            uint16_t want = (uint16_t)(((o[0] >> 3) << 11) | ((o[1] >> 2) << 5) | (o[2] >> 3));
-            if (a[py * MBFW_PANEL_W + pxx] != want) badm++;
-            if (asw[py * MBFW_PANEL_W + pxx] != (uint16_t)((want >> 8) | (want << 8))) badsw++;
-        }
-        CHECK(badm == 0); CHECK(badsw == 0);
-        /* ids outside the table fall back to colour 0 in both eyes and never read past the tables */
-        fl[0] = MB_NUM_COLORS; fr[0] = 255;
-        mbfw_expand_rows_anaglyph(fl, fr, MB_SCREEN_W_SMALL, 0, 1, ll, lr, a);
-        CHECK(a[0] == (uint16_t)(ll[0] | lr[0]));
-    }
-
     /* Cart-size acceptance: SD game carts are checked against the documented 5 MB ceiling
      * (MB_CART_MAX_BYTES), not the old 128 KB firmware setting. One byte under is accepted, one
      * byte over is refused with the documented message. */

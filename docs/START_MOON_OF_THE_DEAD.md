@@ -12,7 +12,7 @@ have, not promised.
 | **4096 tiles** | distinct 8x8 blocks, whole game | scenery and every sprite frame share this |
 | **512 x 512 px** | the console's map | at 16px tiles that is **32 x 32 tiles a map** |
 | **320 x 240** | the screen | **20 x 15 tiles** visible at once |
-| **192 KB** | your game's memory | 128 KB if you turn 3D on |
+| **2 MB** | your game's Lua memory | in PSRAM, shared with the cart ceiling |
 | **12 sheets** | what Moonside Editor imports | they all merge into the one 256 at export |
 
 The tile budget is the one that will bite. Export prints where you stand every time:
@@ -36,7 +36,7 @@ costs far less than a noisy one. This is the single biggest thing to design arou
   deep, hurts, heals, slows, cover, ledge, door.
 * **Map** - five layers, the top two drawn over the player. Paint, fill, rectangle, pick, erase. Per-cell
   palette. A frame follows your cursor showing exactly one screenful.
-* **Game** - screen size, 3D, movement, camera, health, inventory, stealth, day and night.
+* **Game** - screen size, movement, camera, health, inventory, stealth, day and night.
 * **Meters** - health, hunger, stamina, anything. They draw on the HUD and they tick in the exported game.
 * **Triggers and actions** - regions that do things. Words, items, meters, variables, sounds, music,
   going to another map. **These run in the exported cart.**

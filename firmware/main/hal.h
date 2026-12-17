@@ -97,7 +97,7 @@ esp_err_t hal_spi_init(void);
 /* ---- display: 320 x 240 landscape, game screen shown at 2x ---------------------------------------------------- */
 esp_err_t hal_display_init(void);
 void      hal_display_set_live(const uint8_t rgb[MB_PAL_COLORS][3]);   /* re-tint the live palette (colour ids 225..229) */
-void      hal_display_present(const uint8_t *left160x120, const uint8_t *right160x120);   /* colour ids; right = NULL shows one flat image, else the red/cyan 3D picture */
+void      hal_display_present(const uint8_t *fb);              /* colour ids */
 void      hal_display_wait_idle(void);                        /* wait until every queued strip has been sent */
 void      hal_display_fill(uint16_t rgb565_native);           /* diagnostics: whole panel one colour (native byte order) */
 uint16_t  hal_display_color(uint8_t r, uint8_t g, uint8_t b); /* RGB888 -> panel byte order */
@@ -133,8 +133,8 @@ esp_err_t hal_storage_init(void);                             /* NVS; always wor
 bool      hal_sd_mount(void);                                 /* true if a card with a FAT file system is present */
 int       hal_save_read(void *user, uint32_t cart_id, uint8_t *buf, int max);
 int       hal_save_write(void *user, uint32_t cart_id, const uint8_t *buf, int len);
-bool      hal_settings_load(int *volume, int *brightness, int *leds, int *stereo, int *theme, int *font);   /* console settings (home screen); false = none saved yet */
-void      hal_settings_save(int volume, int brightness, int leds, int stereo, int theme, int font);
+bool      hal_settings_load(int *volume, int *brightness, int *leds, int *theme, int *font);   /* console settings (home screen); false = none saved yet */
+void      hal_settings_save(int volume, int brightness, int leds, int theme, int font);
 
 #ifdef __cplusplus
 }

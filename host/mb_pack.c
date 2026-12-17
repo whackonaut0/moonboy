@@ -156,7 +156,7 @@ static void classify_art(const uint8_t *px, int w, int h, uint8_t *shade, art_in
     for (int i = 0; i < np; i++) {                       /* neither: nearest guide grey by brightness */
         const uint8_t *p = px + i * 4;
         if (p[3] < 128) { shade[i] = 0; continue; }
-        int b = mb_anaglyph_red(p);                      /* brightness 0..255 */
+        int b = (54 * p[0] + 183 * p[1] + 19 * p[2]) >> 8;   /* brightness 0..255 */
         shade[i] = (uint8_t)(1 + (b * 4 + 127) / 255);
         if (!exact_shade(p, guide)) { if (!info->inexact) { info->fx = i % w; info->fy = i / w; } info->inexact++; }
     }
@@ -287,7 +287,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         int bad = mb_meta_parse_text((const char *)t, n, mm);
         const char *what = NULL;
         for (const char *c = (const char *)t; c < (const char *)t + n; c++) if ((unsigned char)*c >= 0x80) { what = "meta.txt contains characters outside plain ASCII; the console font shows them as '?'"; break; }
-        if (bad) addmsg(msg, msgsz, "warning: meta.txt has %d line(s) that are not 'title:', 'author:', 'version:', 'description:', 'palette:' (0..44) or a valid 'id:' (ids use a-z 0-9 . _ - and at most 30 characters), 'screen:' (320x240 or 160x120) or 'depth:' (on/off)", bad);
+        if (bad) addmsg(msg, msgsz, "warning: meta.txt has %d line(s) that are not 'title:', 'author:', 'version:', 'description:', 'palette:' (0..49), 'screen:' (320x240 or 160x120) or a valid 'id:' (ids use a-z 0-9 . _ - and at most 30 characters)", bad);
         icon_pal = mm->icon_pal;
         if (what) addmsg(msg, msgsz, "warning: %s", what);
         if (!mm->title[0]) addmsg(msg, msgsz, "warning: meta.txt has no title");

@@ -48,8 +48,6 @@ ROWS = [
     ("Jumper wire and a scrap of perfboard", 1, 1, 10.00, "Wiring the buttons and the LED stick.", "Amazon", ""),
     ("M2 x 8 mm self-tapping screws", 1, 1, 7.00, "Holding the two printed halves together.", "Amazon",
      "Four are used. Sold in assortment boxes; any M2 self-tapper of about 8 mm will do."),
-    ("Red/cyan 3D glasses", 1, 1, 6.00, "The anaglyph 3D mode.", "Amazon",
-     "Red lens over the LEFT eye. The first thing to drop if the total runs over."),
     ("Filament for the shell", 0, 1, 0.00, "The printed front and back.", "On hand",
      "About 90 g of PLA for both halves. PETG if it is going in a pocket. Costed at nothing because you have filament."),
     ("Soldering iron", 0, 1, 25.00, "The LED stick and the expander both need it.", "Amazon",
@@ -101,7 +99,7 @@ story += [
     Paragraph("Almost every open question in the project is answered by the first board, with nothing soldered: whether 60 fps holds on "
               "real hardware (on paper the screen transfer eats about 15 ms of a 16.7 ms frame, and I cannot tell you from here whether "
               "it makes it); whether the screen is the right way up and whether red and blue come out swapped; which audio pin actually "
-              "makes sound; how the 45 palettes look on a real IPS panel; touch; whether Lua running out of PSRAM is fast enough; the home screen, the splash and the "
+              "makes sound; how the 50 palettes look on a real IPS panel; touch; whether Lua running out of PSRAM is fast enough; the home screen and the "
               "credits starfield; the instrument bank through a real speaker; loading carts off the SD card; battery life. The BOOT "
               "button on the board stands in for A, so you can get through the menus before a single button is wired. "
               "<b>docs/BRINGUP.md</b> is the checklist for that first power-on. Print it and write on it.", BODY),
@@ -122,8 +120,7 @@ story += [
 
     Paragraph("Why the spare board", H2),
     Paragraph("You will be soldering to a board with no replacement on hand. If one dies the project stops cold until another ships. It is "
-              "the single highest-value $25 on the list. If the budget has to give somewhere, the 3D glasses go first, then the spare "
-              "board - in that order.", BODY),
+              "the single highest-value $25 on the list. If the budget has to give somewhere, the spare board goes last.", BODY),
 ]
 doc.build(story)
 print("wrote %s  (selected total $%.2f)" % (OUT, total))

@@ -53,7 +53,6 @@ noise_walk = 3
 noise_run = 8
 noise_shot = 22
 screen = 0
-depth_on = 0
 fps = 1
 start_map = 0
 text_speed = 1

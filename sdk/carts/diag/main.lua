@@ -231,13 +231,10 @@ function page_facts()
     fact(58,  "PSRAM",         h.psram_total > 0 and (kb(h.psram_free) .. " FREE OF " .. kb(h.psram_total)) or "NONE FOUND",
               h.psram_total > 0 and 5 or 1)
     fact(70,  "SRAM FREE NOW", kb(h.sram_free))
-    fact(82,  "A GAME GETS",   kb(h.sram_flat) .. " FLAT", h.sram_flat > 0 and 5 or 1)
-    fact(94,  "IN 3D",         kb(h.sram_3d), h.sram_3d >= 16384 and 5 or 1)
+    fact(82,  "A GAME GETS",   kb(h.sram_flat), h.sram_flat > 0 and 5 or 1)
     palette(GREY)
     if h.psram_total == 0 then
       text("PSRAM READS ZERO - STOP AND CHECK THE BOARD", 14, 110, 1)
-    elseif h.sram_3d < 16384 then
-      text("3D IS TIGHT: THIS IS RULING 2D - NOTE IT, CARRY ON", 14, 110, 1)
     else
       text("NOTHING HERE NEEDS A DECISION TODAY", 14, 110, 4)
     end
@@ -251,7 +248,6 @@ function page_facts()
   fact(130, "THIS CART",  kb(h.cart_bytes))
   fact(142, "LUA HEAP",   kb(h.lua_used) .. " OF " .. kb(h.lua_limit))
   fact(154, "SCREEN",     h.screen_w .. "X" .. h.screen_h .. " AT " .. h.fps .. "FPS")
-  fact(166, "3D SETTING", h.stereo and "ON" or "OFF")
   palette(GREY)
   center("THESE ARE THE SAME NUMBERS THE SERIAL LOG PRINTS", 190, 2)
   center("SEE docs/BRINGUP.md FOR WHAT STOPS THE DAY", 202, 2)

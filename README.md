@@ -2,7 +2,7 @@
 
 **Start with [`CONSTITUTION.md`](CONSTITUTION.md): what is settled about the console and what is still open.**
 
-A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. An optional **red/cyan 3D mode** is a setting on the home screen. A free drag-and-drop editor, **Moonside Editor**, is planned and **not started**. (It was called Apollo Editor before 2026-12-16.)
+A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. A free drag-and-drop editor, **Moonside Editor**, is planned and **not started**. (It was called Apollo Editor before 2026-12-16.)
 
 **Status: version 0.3, pre-hardware.** The core, the desktop emulator and the firmware exist. The firmware has been compiled but has never run on a real board. Read `docs/STATUS_AND_OPEN_ITEMS.md` first.
 
@@ -59,7 +59,7 @@ build-linux/emu/moonboy-emu /tmp/hello.mbc                                      
 
 **Android:** run `tools/android_prepare.sh <path to a built moonboy-emu>`, then `cd android && ./gradlew assembleDebug` (needs the Android SDK and NDK). **Never built so far.**
 
-Emulator keys: arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 restart, F2 screen only, F3 3D on/off (or start with `--3d`), F9 screenshot, F11 fullscreen, Tab fast-forward, Esc menu/quit.
+Emulator keys: arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 restart, F2 screen only, F9 screenshot, F11 fullscreen, Tab fast-forward, Esc menu/quit.
 
 ## Build and flash the firmware
 

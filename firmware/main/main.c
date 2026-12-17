@@ -36,7 +36,7 @@ static mb_t *g_mb;
 static volatile uint32_t g_batt_mv;
 
 /* ---- console settings (changed on the home screen, kept in NVS) ---- */
-static volatile int g_set_volume = 100, g_set_brightness = 100, g_set_leds = 1, g_set_3d = 0, g_set_theme = 0, g_set_font = 0;
+static volatile int g_set_volume = 100, g_set_brightness = 100, g_set_leds = 1, g_set_theme = 0, g_set_font = 0;
 static volatile bool g_batt_leds_ok = true;           /* false while the battery is too low for the LED strip */
 static volatile bool g_backlight_ready = false;       /* the first frame has been shown */
 static volatile int64_t g_settings_dirty_us = 0;      /* time of the last change not yet written to NVS; 0 = nothing pending */
@@ -108,46 +108,35 @@ static void hardware_report(void)
              (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
-    /* What internal SRAM a game would actually have, in both modes, before one runs.
+    /* What internal SRAM a game would actually have, before one runs.
      *
-     * On paper the tile sheet, the framebuffers, the sprite flags and the display's DMA strips come
-     * to about 435 KB of 512 KB in 3D - leaving roughly 60 KB for task stacks and ESP-IDF, which is
-     * an estimate nobody has measured. This turns that estimate into a number on the first board
-     * that boots. The second line is the one that matters: if it goes negative or near zero, 3D
-     * does not fit and the tile sheet moves to PSRAM (CONSTITUTION.md ruling 2d).
-     *
-     * The framebuffer figures are computed rather than allocated, because allocating them here to
-     * find out would be the very thing that fails. */
+     * The framebuffer figure is computed rather than allocated, because allocating it here to find
+     * out would be the very thing that fails. */
     {
         size_t have  = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
         size_t sheet = (size_t)MB_SHEET_W * MB_SHEET_H + MB_NUM_SPRITES;
         size_t fb    = (size_t)MB_SCREEN_W * MB_SCREEN_H;
-        ESP_LOGI(TAG, "internal SRAM budget: %u free now; a game needs %u flat, %u in 3D",
-                 (unsigned)have, (unsigned)(sheet + fb), (unsigned)(sheet + fb * 2));
+        ESP_LOGI(TAG, "internal SRAM budget: %u free now; a game needs %u",
+                 (unsigned)have, (unsigned)(sheet + fb));
         long flat = (long)have - (long)(sheet + fb);
-        long d3   = (long)have - (long)(sheet + fb * 2);
-        ESP_LOGI(TAG, "internal SRAM left after the sheet and screen: %ld flat, %ld in 3D", flat, d3);
-        if (d3 < 16 * 1024)
-            ESP_LOGW(TAG, "3D leaves %ld bytes of internal SRAM: this is the case ruling 2d is for - "
-                          "the tile sheet should move to PSRAM", d3);
-        /* Keep the same two numbers for hwinfo() so a diagnostic cart shows exactly what the line
-           above printed. Recomputing them later would subtract the running cart's own sheet and
-           framebuffer a second time and quietly report a smaller machine than this is. */
+        ESP_LOGI(TAG, "internal SRAM left after the sheet and screen: %ld", flat);
+        /* Keep the number for hwinfo() so a diagnostic cart shows exactly what the line above
+           printed. Recomputing it later would subtract the running cart's own sheet and framebuffer
+           a second time and quietly report a smaller machine than this is. */
         g_hw_boot.sram_flat = (int32_t)flat;
-        g_hw_boot.sram_3d   = (int32_t)d3;
         g_hw_boot_ok        = true;
     }
     ESP_LOGI(TAG, "-------------------------");
 }
 
 /* ------------------------------------------------------------------------------- hardware facts for a cart */
-/* hwinfo() in a cart reports what the board is and what it has left. The two SRAM budget figures are
- * taken once, at boot, by hardware_report() above - see the comment there for why they are not
+/* hwinfo() in a cart reports what the board is and what it has left. The SRAM budget figure is
+ * taken once, at boot, by hardware_report() above - see the comment there for why it is not
  * recomputed. Everything else is read fresh, because free memory moves. */
 static int fw_hwinfo(void *user, mb_hwinfo_t *out)
 {
     (void)user;
-    *out = g_hw_boot;                                     /* carries sram_flat / sram_3d from boot */
+    *out = g_hw_boot;                                     /* carries sram_flat from boot */
     out->sram_free   = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     out->psram_total = (uint32_t)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
     out->psram_free  = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
@@ -197,7 +186,7 @@ static int sys_launch(void *u, int i) { if (i < 0 || i >= g_ncarts) return -1; g
 static int sys_get(void *u, int k)
 {
     switch (k) { case MB_SET_VOLUME: return g_set_volume; case MB_SET_BRIGHTNESS: return g_set_brightness;
-                 case MB_SET_LEDS: return g_set_leds; case MB_SET_SD_PRESENT: return g_sd_present ? 1 : 0; case MB_SET_3D: return g_set_3d;
+                 case MB_SET_LEDS: return g_set_leds; case MB_SET_SD_PRESENT: return g_sd_present ? 1 : 0;
                  case MB_SET_THEME: return g_set_theme; case MB_SET_FONT: return g_set_font; }
     return 0;
 }
@@ -206,7 +195,6 @@ static void sys_set(void *u, int k, int v)
     if (k == MB_SET_VOLUME) g_set_volume = v;
     else if (k == MB_SET_BRIGHTNESS) { g_set_brightness = v; if (g_backlight_ready) hal_backlight(backlight_percent()); }
     else if (k == MB_SET_LEDS) { g_set_leds = v ? 1 : 0; leds_apply(); static const uint8_t off[MB_NUM_LEDS][3] = {{0}}; if (!g_set_leds) hal_leds_write(off); }
-    else if (k == MB_SET_3D) g_set_3d = v ? 1 : 0;
     else if (k == MB_SET_THEME) g_set_theme = v;
     else if (k == MB_SET_FONT) g_set_font = v;
     else return;
@@ -342,7 +330,7 @@ static void game_task(void *arg)
                 if (g_batt_mv) snprintf(status, sizeof status, "%s%u.%02uV", g_sd_present ? "SD " : "", (unsigned)(g_batt_mv / 1000), (unsigned)((g_batt_mv % 1000) / 10));
                 else snprintf(status, sizeof status, "%s", g_sd_present ? "SD" : "");
                 launcher_draw(g_menu_fb, g_carts, n, sel, msg, status);
-                hal_display_present(g_menu_fb, NULL);
+                hal_display_present(g_menu_fb);
             }
         }
         if (running) {
@@ -352,13 +340,12 @@ static void game_task(void *arg)
             /* In the cart's own pixels, which is not always the panel's 320 x 240. */
             bool tdown = hal_touch_read(mb_screen_w(g_mb), mb_screen_h(g_mb), &tx, &ty);
             mb_set_touch(g_mb, tdown, tx, ty);
-            mb_set_stereo(g_mb, g_set_3d);
             mb_tick(g_mb, btn);
             int64_t b = esp_timer_get_time();
             if (mb_live_changed(g_mb)) {                       /* the cart moved the live palette this frame */
                 uint8_t live[MB_PAL_COLORS][3]; mb_live_rgb(g_mb, live); hal_display_set_live(live);
             }
-            hal_display_present(mb_pixels(g_mb), mb_stereo_active(g_mb) ? mb_pixels_right(g_mb) : NULL);
+            hal_display_present(mb_pixels(g_mb));
             int64_t c = esp_timer_get_time();
             t_tick += b - a; t_present += c - b; frames++;
             fps = mb_fps(g_mb);
@@ -407,7 +394,7 @@ static void game_task(void *arg)
         }
         if (g_settings_dirty_us && esp_timer_get_time() - g_settings_dirty_us > 1000000) {   /* settings settle for 1 s, then are saved */
             g_settings_dirty_us = 0;
-            hal_settings_save(g_set_volume, g_set_brightness, g_set_leds, g_set_3d, g_set_theme, g_set_font);
+            hal_settings_save(g_set_volume, g_set_brightness, g_set_leds, g_set_theme, g_set_font);
         }
         pace(&next, fps);
     }
@@ -442,7 +429,7 @@ void app_main(void)
     }
     g_lock = xSemaphoreCreateRecursiveMutex();
     ESP_ERROR_CHECK(hal_storage_init());
-    { int v, b, l, s3, th, fo; if (hal_settings_load(&v, &b, &l, &s3, &th, &fo)) { g_set_volume = v; g_set_brightness = b; g_set_leds = l; g_set_3d = s3; g_set_theme = th; g_set_font = fo; } }
+    { int v, b, l, th, fo; if (hal_settings_load(&v, &b, &l, &th, &fo)) { g_set_volume = v; g_set_brightness = b; g_set_leds = l; g_set_theme = th; g_set_font = fo; } }
     ESP_ERROR_CHECK(hal_i2c_init());
     if (hal_panel_init() != ESP_OK) ESP_LOGE(TAG, "backlight and reset pins would not configure");
     hardware_report();

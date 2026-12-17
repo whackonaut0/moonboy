@@ -1442,7 +1442,6 @@ static const char *name_unread_reason(const char *k)
       { "var_jump",    "side-on, parked until top-down is finished" },
       /* Written twice over, and read under the other name. */
       { "player_size", "the engine reads this as D.psize, written beside D.game" },
-      { "depth_on",    "the console reads this from meta.txt, not the engine" },
       /* Still to wire. */
       { "boss",        "a boss is still just an enemy with more health" },
       { "n_hurt",      "no hurt animation yet" },

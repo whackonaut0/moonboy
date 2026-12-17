@@ -141,7 +141,7 @@ typedef struct {
     int  slots, hotbar, weight_on, weight_max, drop_on_death, money_item;
     int  xp_on, max_level, xp_curve;
     int  stealth, crouch, noise_walk, noise_run, noise_shot;
-    int  screen, depth_on, ui_pal, music_on;
+    int  screen, ui_pal, music_on;
     int  player_spr, player_pal, player_size, start_x, start_y;
     int  fps, start_map, text_speed, transition;
     int  frame_spr, frame_pal;       /* the nine cells a dialogue box is drawn with, and its palette */

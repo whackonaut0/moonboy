@@ -18,21 +18,19 @@ big and chunky or small and detailed is the developer's decision, not the consol
 | | 160 x 120 | 320 x 240 |
 |---|---|---|
 | One framebuffer | 19,200 B (18.8 KB) | 76,800 B (75 KB) |
-| Two, for the 3D mode | 37.5 KB | 150 KB |
 
 Against the ESP32-C6's 512 KB, with no PSRAM:
 
-| | today | 320 x 240 flat | 320 x 240 with 3D |
-|---|---|---|---|
-| Static firmware RAM | 105 KB | 105 KB | 105 KB |
-| Core state | 66 KB | 103 KB | 178 KB |
-| Lua heap | 192 KB | 192 KB | 192 KB |
-| Display buffers | 26 KB | 26 KB | 26 KB |
-| **Total** | **389 KB** | **426 KB** | **501 KB** |
-| Left for task stacks | ~123 KB | ~86 KB | **~11 KB - will not fit** |
+| | today | 320 x 240 |
+|---|---|---|
+| Static firmware RAM | 105 KB | 105 KB |
+| Core state | 66 KB | 103 KB |
+| Lua heap | 192 KB | 192 KB |
+| Display buffers | 26 KB | 26 KB |
+| **Total** | **389 KB** | **426 KB** |
+| Left for task stacks | ~123 KB | ~86 KB |
 
-So 320 x 240 is affordable. 320 x 240 *with the red/cyan 3D mode* is not, unless the Lua heap drops to
-about 128 KB.
+So 320 x 240 is affordable.
 
 Note the SPI transfer does not change: the firmware already sends a full 320 x 240 RGB565 frame every
 time. What grows is the CPU work to fill four times as many pixels, which is the thing to measure first
@@ -42,7 +40,6 @@ when the board arrives.
 
 ```
 screen: 320x240      # or 160x120
-depth: on            # the 3D mode, off by default
 ```
 
 The loader allocates to suit and refuses a combination that cannot fit, naming what to change. A chunky

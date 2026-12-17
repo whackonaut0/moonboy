@@ -24,7 +24,6 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 | Item | Value |
 |---|---|
 | Screen | 320 x 240, one byte per pixel holding a colour id (50 palettes x 5 shades: id = palette x 5 + shade - 1). 160 x 120 is still available for a cart that wants it. The 250 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
-| 3D | a second framebuffer for the right eye (75 KB at 320 x 240); used only when the player's 3D setting is on |
 | Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
 | Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices. The console's bank has three instruments (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`); a cart brings its own soundfont (`bank.mbsf`), and Moonside Editor writes a trimmed copy of the default 48-instrument one, keeping only the instruments the game's sounds use (see `docs/SOUNDBANK.md`) |
 | Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 2 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
@@ -38,7 +37,7 @@ The host gives the core a small set of callbacks (`mb_host_t` in `core/moonboy.h
 Each frame the host:
 
 1. calls `mb_tick(mb, buttons)` with the button bitmask, which runs `_update` and then `_draw`,
-2. passes the player's 3D setting with `mb_set_stereo()` before the tick, reads the framebuffer of colour ids with `mb_pixels()` and turns ids into RGB with `mb_library_rgb()`. If `mb_stereo_active()` is true it also reads the right-eye image with `mb_pixels_right()` and mixes the two for red/cyan glasses (`mb_anaglyph_rgb()`: red from the brightness of the left pixel, green and blue from the right pixel); otherwise it shows the one image,
+2. reads the framebuffer of colour ids with `mb_pixels()` and turns ids into RGB with `mb_library_rgb()`,
 3. receives LED changes through the `led_write` callback,
 4. separately, the audio thread calls `mb_audio_render()` to pull samples.
 
@@ -50,34 +49,28 @@ Each frame the host:
 | `hal.h` | pin numbers, I2C addresses and the HAL function list |
 | `hal_i2c.c` | shared I2C bus (new ESP-IDF driver API) |
 | `hal_panel.c` | backlight through LEDC, the panel and touch reset lines, and the battery reading (this board has no helper chip: the C6 board's CH32V003 is gone, and with it `hal_ch32.c`) |
-| `hal_display.c` | ST7789 over SPI; a 320 x 240 frame goes out pixel for pixel in 20-row strips with DMA, double-buffered, and a 160 x 120 cart is doubled into the same panel. In 3D it uses two lookup tables (red bits from the left image, green and blue bits from the right) and ORs them per pixel |
+| `hal_display.c` | ST7789 over SPI; a 320 x 240 frame goes out pixel for pixel in 20-row strips with DMA, double-buffered, and a 160 x 120 cart is doubled into the same panel |
 | `hal_buttons.c` | MCP23017 expander reader (proposed hardware) with the BOOT button as a fallback |
 | `hal_leds.c` | WS2812B-V6 LED chain on GPIO18 through the RMT peripheral, brightness cap |
 
-### Where memory comes from, and what happens if 3D does not fit
+### Where memory comes from
 
 Two pots, and the core asks for the right one through `mb_set_allocators` (installed in `main.c`).
 
-**Internal SRAM, 512 KB.** Whatever is written every frame: the framebuffer (75 KB at 320 x 240,
-150 KB in 3D), the tile sheet (256 KB) and the sprite flags (4 KB), plus about 25 KB of DMA strips
-for the display. A game needs **335 KB flat and 410 KB in 3D** before task stacks and ESP-IDF, whose
-own use is estimated at roughly 60 KB and **has never been measured**. The firmware prints both
-figures and the remainder at boot, so the first board to run replaces the estimate with a number.
+**Internal SRAM, 512 KB.** Whatever is written every frame: the framebuffer (75 KB at 320 x 240), the
+tile sheet (256 KB) and the sprite flags (4 KB), plus about 25 KB of DMA strips for the display. A game
+needs **335 KB** before task stacks and ESP-IDF, whose own use is estimated at roughly 60 KB and **has
+never been measured**. The firmware prints the figures and the remainder at boot, so the first board to
+run replaces the estimate with a number.
 
 **PSRAM, 8 MB.** The Lua heap (2 MB), the map and its palettes (192 KB), and the cart, which is held
 whole and pointed into. The cart ceiling and the heap are one decision for that reason - see
 CONSTITUTION.md ruling 2c.
-
-**If 3D overflows internal SRAM on hardware, the tile sheet moves to PSRAM.** That decision is made
-(ruling 2d); only its execution waits for the measurement. The sheet is read while drawing rather
-than written per pixel, so it survives the slower bus. **The framebuffer stays in internal SRAM
-unconditionally** - it is written for every pixel of every frame, and putting it across a slow bus
-is the mistake this whole split exists to prevent.
 | `hal_audio.c` | I2S straight out to a PCM5101 DAC. There is no codec on this board and nothing to configure over I2C; volume is applied in software. The audio task is pinned to core 1 |
 | `hal_touch.c` | probes for a CST328 at 0x1A (V1 boards) and a CST3530 at 0x58 (V2 boards, June 2026 onward) and uses whichever answers |
 | `hal_storage.c` | NVS saves and the SD card (1-bit SD mode, not SPI - faster, and it keeps card reads off the display's SPI bus) |
 | `carts.c`, `launcher.c` | system carts and SD-card game carts, and the menu |
-| `mb_fw_pure.c` | hardware-free helper functions (colour table to RGB565, 3D lookup tables, pixel doubling, battery maths, debounce, LED scaling, exit chord). These are unit-tested on the PC |
+| `mb_fw_pure.c` | hardware-free helper functions (colour table to RGB565, pixel doubling, battery maths, debounce, LED scaling, exit chord). These are unit-tested on the PC |
 
 Tasks: `game` (priority 5), `battery` (checks every 5 s and switches the LEDs off below a voltage threshold), an audio task (priority 10).
 
@@ -92,11 +85,11 @@ Audio is mono, 22050 Hz, integer-only. The sequencer ticks every 184 samples (ab
 
 ## Tests
 
-`ctest` in the Linux build runs four tests: the core tests (cart loading and the art rules, the 20-palette graphics, the palette/map/sheet API, 3D, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 540 checks (379 core, 161 firmware helpers). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames, flat and in 3D. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
+`ctest` in the Linux build runs four tests: the core tests (cart loading and the art rules, the 50-palette graphics, the palette/map/sheet API, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 718 checks (362 core, 356 firmware helpers). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
 
 ## Settings and the home screen
 
-The home screen is itself a cart (`system/`) with a privileged `sys` table (cart list, icons, launch, settings, battery). The home screen runs at 60 frames per second. Its Settings screen has volume, brightness, LEDs, **3D**, **THEME** and **CREDITS** (the system palette: the palette the home screen is drawn in, 0 to 19, default 0 = T-Lollipop; games are not affected). The CREDITS row opens a small starfield app in which the names glide past one at a time: the author of every system palette (read from the console's palette table, so it always matches), shown in that palette's own colours, then the entries of `system/credits.lua`. Credits are deliberately not shown on the THEME row. The host stores the settings (the emulator in `settings.cfg`, five numbers; the firmware as one 5-byte NVS value; a 3-byte or 4-byte value from an older build is still read, with 3D off and palette 0 where missing) and hands the 3D setting to the core with `mb_set_stereo()` every frame.
+The home screen is itself a cart (`system/`) with a privileged `sys` table (cart list, icons, launch, settings, battery). The home screen runs at 60 frames per second. Its Settings screen has volume, brightness, LEDs, **THEME** and **CREDITS** (the system palette: the palette the home screen is drawn in, 0 to 49, default 0 = T-Lollipop; games are not affected). The CREDITS row opens a small starfield app in which the names glide past one at a time: the author of every system palette (read from the console's palette table, so it always matches), shown in that palette's own colours, then the entries of `system/credits.lua`. Credits are deliberately not shown on the THEME row. The host stores the settings (the emulator in `settings.cfg`, five numbers; the firmware as one 5-byte NVS value; a 3-byte value from an older build is still read, with palette 0 and font 0 where missing).
 
 ## Tags used in the code
 

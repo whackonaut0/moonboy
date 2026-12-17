@@ -56,8 +56,7 @@ struct mb {
     /* The framebuffers are sized for the screen this cart asked for, so a 160 x 120 cart really does
      * cost a quarter of the memory of a 320 x 240 one rather than merely drawing smaller. */
     int sw, sh;                                   /* the active screen, in pixels */
-    uint8_t *fb;                                  /* sw*sh colour ids; the left eye when 3D is on */
-    uint8_t *fbr;                                 /* right eye, only allocated while the 3D mode is on */
+    uint8_t *fb;                                  /* sw*sh colour ids */
     /* Pointers, not arrays, since the sheet grew to 256 KB and the map to 192 KB: on the device the
      * sheet and the framebuffer want fast internal memory because every pixel drawn reads them,
      * while the map is read about a thousand times a frame and is happy in PSRAM. mb_alloc_fast and
@@ -71,9 +70,6 @@ struct mb {
     int cur_pal;                              /* palette every drawing call uses (palette()) */
     int pen;                                  /* default shade 1..5 (color()) */
     int cur_font;                             /* font every text call uses (font()) */
-    int depth;                                /* depth(): reset to 0 at the start of every _update and _draw */
-    bool stereo;                              /* the 3D setting, set by the host */
-    bool depth_used;                          /* the cart has called depth() */
 
     uint32_t btn, btn_prev, btn_pressed;
     bool t_in_down; int t_in_x, t_in_y;          /* touch as set by the host for the next frame */

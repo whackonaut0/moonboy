@@ -28,35 +28,6 @@ void mbfw_expand_rows(const uint8_t *idx, int src_w, int src_row0, int src_rows,
     }
 }
 
-void mbfw_anaglyph_luts(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t lut_left[MB_NUM_COLORS], uint16_t lut_right[MB_NUM_COLORS], int swap_bytes)
-{
-    for (int i = 0; i < MB_NUM_COLORS; i++) {
-        uint16_t l = (uint16_t)((mb_anaglyph_red(rgb[i]) >> 3) << 11);
-        uint16_t r = (uint16_t)(((rgb[i][1] >> 2) << 5) | (rgb[i][2] >> 3));
-        lut_left[i]  = swap_bytes ? (uint16_t)((l >> 8) | (l << 8)) : l;
-        lut_right[i] = swap_bytes ? (uint16_t)((r >> 8) | (r << 8)) : r;
-    }
-}
-
-void mbfw_expand_rows_anaglyph(const uint8_t *left, const uint8_t *right, int src_w, int src_row0, int src_rows,
-                               const uint16_t lut_left[MB_NUM_COLORS], const uint16_t lut_right[MB_NUM_COLORS], uint16_t *dst)
-{
-    int zoom = (src_w >= MBFW_PANEL_W) ? 1 : 2;
-    for (int r = 0; r < src_rows; r++) {
-        const uint8_t *sl = left  + (size_t)(src_row0 + r) * src_w;
-        const uint8_t *sr = right + (size_t)(src_row0 + r) * src_w;
-        uint16_t *d0 = dst + (size_t)(r * zoom) * MBFW_PANEL_W;
-        for (int x = 0; x < src_w; x++) {
-            uint16_t c = (uint16_t)(lut_left[sl[x] < MB_NUM_COLORS ? sl[x] : 0] |
-                                    lut_right[sr[x] < MB_NUM_COLORS ? sr[x] : 0]);
-            if (zoom == 1) d0[x] = c;
-            else { uint16_t *d1 = d0 + MBFW_PANEL_W;
-                   d0[x * 2] = c; d0[x * 2 + 1] = c;
-                   d1[x * 2] = c; d1[x * 2 + 1] = c; }
-        }
-    }
-}
-
 int mbfw_sd_cart_check(unsigned long size, char *err, size_t errsz)
 {
     if (size > (unsigned long)MB_CART_MAX_BYTES) {

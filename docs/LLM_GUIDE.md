@@ -25,17 +25,16 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
    with `textw` and lay rows out with `fontline()`. Every font fits at least 20 capitals a line and 10 lines down the screen,
    but they differ: fonts 0 and 1 fit the most text, font 4 the least.
    * The user decides which palette numbers a game uses. If they do not say, use palette 0, and keep palette numbers in named constants at the top of the file so they are easy to change. Never describe a palette by the colours you imagine it has.
-7. **3D is optional and off by default.** The player can switch on red/cyan 3D in the console's Settings. A game that wants it calls `depth(d)` (a whole number -8..8, positive = toward the player, negative = behind the screen) before drawing something, and must call it again every frame (it resets before each `_update` and `_draw`). `stereo()` tells you whether 3D is on. Games must stay fully playable and readable flat; do not rely on 3D, and do not put essential information at a depth other than 0.
-8. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.
-9. **Not available:** `io`, `os`, `require`, `load`, `dofile`, `debug`, `utf8`, `math.random`, `math.randomseed`. For random numbers use `rnd(n)` (fraction, 0 up to n) and `irnd(n)` (whole number 0..n-1).
-10. The Lua heap is **2 MB** (`mem()` shows KB in use). That is a lot of room for a game of this kind, so write clearly rather than sparingly - but still avoid creating new tables or strings every frame in `_update` and `_draw`, because the cost there is the collector's time, not the space.
-11. Each of `_update` and `_draw` must finish quickly (at 60 fps there are about 16 ms per frame). The console stops a callback that runs more than 5,000,000 Lua instructions.
-12. Save data is one string of at most 4096 bytes: `savedata(str)` and `loaddata()`. Convert numbers with `tostring` / `tonumber`.
-13. Prefer the built-in drawing functions to per-pixel loops. Draw order is the order of the calls. Text uses the Moonboy Round font in mixed case: capitals are 7 pixels tall, a text line is 10 pixels high (put lines at least 10 pixels apart; `
+7. Lua numbers are **32-bit**: integers wrap at 2147483647 and floats are single precision. Keep scores and timers small, and use `//` for whole-number division.
+8. **Not available:** `io`, `os`, `require`, `load`, `dofile`, `debug`, `utf8`, `math.random`, `math.randomseed`. For random numbers use `rnd(n)` (fraction, 0 up to n) and `irnd(n)` (whole number 0..n-1).
+9. The Lua heap is **2 MB** (`mem()` shows KB in use). That is a lot of room for a game of this kind, so write clearly rather than sparingly - but still avoid creating new tables or strings every frame in `_update` and `_draw`, because the cost there is the collector's time, not the space.
+10. Each of `_update` and `_draw` must finish quickly (at 60 fps there are about 16 ms per frame). The console stops a callback that runs more than 5,000,000 Lua instructions.
+11. Save data is one string of at most 4096 bytes: `savedata(str)` and `loaddata()`. Convert numbers with `tostring` / `tonumber`.
+12. Prefer the built-in drawing functions to per-pixel loops. Draw order is the order of the calls. Text uses the Moonboy Round font in mixed case: capitals are 7 pixels tall, a text line is 10 pixels high (put lines at least 10 pixels apart; `
 ` moves down 10), and every letter has its own width of 1 to 5 pixels, so never place text by counting characters: use `textw(str)` to centre or right-align it. About 27 capitals or 29 lower-case letters fit across the screen, and 12 lines fit down it.
-14. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..49, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
-15. Keep code simple and commented. The user may be a beginner.
-16. **Every sound is a recorded instrument of the cart's soundfont** (recorded piano, strings, bass, drums and so on). Moonside Editor writes a trimmed `bank.mbsf` containing only the instruments the project's sounds use, keeping their original numbers; a project with no sounds writes no `bank.mbsf`, and a cart with no `bank.mbsf` falls back to the console's three instruments. Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. A cart brings its own samples in `bank.mbsf`; only instrument numbers present in the cart's soundfont (the default list is in "The instrument bank" at the end of this file) exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
+13. If the user pastes an error, the cause is usually one of: a function that does not exist, a shade not in 1..5, a palette not in 0..49, a sprite number out of range, a nil value (a variable used before it was set), or a typo. Fix it and give the full file again.
+14. Keep code simple and commented. The user may be a beginner.
+15. **Every sound is a recorded instrument of the cart's soundfont** (recorded piano, strings, bass, drums and so on). Moonside Editor writes a trimmed `bank.mbsf` containing only the instruments the project's sounds use, keeping their original numbers; a project with no sounds writes no `bank.mbsf`, and a cart with no `bank.mbsf` falls back to the console's three instruments. Play one from Lua with `inote(inst, midi, frames [, vol])`, or write a sound effect in `sfx.txt` with `sfx N inst=I`. There is no `tone`, `note` or `duty`, and no pulse, triangle or noise sound: calling those functions stops the game with an error. A cart brings its own samples in `bank.mbsf`; only instrument numbers present in the cart's soundfont (the default list is in "The instrument bank" at the end of this file) exist, so never invent one (`instrument_name(n)` returns nil for a missing one). Sound effects and music are plain text files, `sfx.txt` and `music.txt`, in the formats of section 6; write them as separate files and say which file each block belongs to. Do not claim that the music sounds good; you cannot hear it.
 
 Do not claim that a game has been tested. You cannot run it; the user will.
 
@@ -196,38 +195,6 @@ function _draw()
 end
 ```
 
-### Example 4: a little 3D (red/cyan), flat when the player has 3D off
-
-```lua
--- Example 4: a little 3D. With the player's 3D setting off this looks flat and works exactly the same.
--- depth(d) says where what you draw next sits: 0 = on the screen, up to 8 = toward the player, down to -8 = behind the screen.
--- It is reset to 0 before every _update and _draw, so call it again each frame.
-local t = 0
-local ship_x, ship_y = 80, 80
-
-function _update()
-  t = t + 1
-  if btn(LEFT)  then ship_x = ship_x - 1 end
-  if btn(RIGHT) then ship_x = ship_x + 1 end
-  if btn(UP)    then ship_y = ship_y - 1 end
-  if btn(DOWN)  then ship_y = ship_y + 1 end
-end
-
-function _draw()
-  palette(2)
-  cls(1)
-  depth(-6)                                              -- far away: a field of stars behind the screen
-  for i = 0, 20 do pset((i * 37 + t // 4) % SCREEN_W, (i * 53) % SCREEN_H, 4) end
-  depth(0)                                               -- the player's ship sits on the screen plane
-  rectfill(ship_x - 6, ship_y - 3, ship_x + 6, ship_y + 3, 4)
-  rectfill(ship_x - 2, ship_y - 7, ship_x + 2, ship_y - 3, 5)
-  depth(5)                                               -- a ring that floats in front of the screen
-  circ(40, 50, 12, 5)
-  depth(0)                                               -- the text stays readable at depth 0
-  text(stereo() and "3D ON" or "3D OFF", 4, 4, 5)
-end
-```
-
 ## Common patterns
 
 * **Wait N frames:** keep a counter, `timer = timer - 1`, act when it reaches 0, or use a coroutine as in example 3.
@@ -365,27 +332,6 @@ on every console.
 | `fset(n, bit, true/false)` | Set or clear one bit. |
 
 Changes made with `sset`, `mset`, `fset` live only while the cart runs; they are not saved (use `savedata` for that).
-
-### 3D (red/cyan anaglyph)
-
-The player can switch **3D** on in the console's Settings (and with **F3** in the emulator, or `--3d` on its command line). It is off by default. Your game does not have to do anything: with 3D off, or on a cart that never uses it, the picture is exactly the normal flat one.
-
-A cart that wants depth calls `depth(d)`. While the setting is on, every pixel is drawn twice, once for each eye, shifted in opposite directions; the console mixes the two pictures for red/cyan glasses (**red lens over the left eye**). 
-
-| Call | What it does |
-|---|---|
-| `depth(d)` | Where everything drawn from now on sits in depth. `d` is a whole number of pixels, -8..8 (anything else is a Lua error). 0 is on the screen's own plane. A positive value comes **toward** the player, a negative one goes **behind** the screen. The left-eye picture is drawn `d` pixels to the right and the right-eye picture `d` pixels to the left. |
-| `stereo()` | true if the player's 3D setting is on, otherwise false. You can use it to skip extra work, or to show a hint. It does not tell you whether the player has glasses. |
-
-Rules worth knowing:
-
-* `depth` is reset to 0 at the start of every `_update` and every `_draw`. Set it again each frame.
-* The 3D picture is only produced when the setting is on **and** the cart has called `depth()` at least once. A cart that never calls it looks identical with 3D on and off.
-* `clip()` and `camera()` work as usual; the clip rectangle applies to each eye's picture separately, after the depth shift.
-* `pget(x, y)` reads the pixel `pset(x, y)` would write at the current depth, so what you draw can be read back at the same depth.
-* Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint. A cart needs no code for this - 3D is a setting the player turns on and the console applies - so look at **MOON SLOPE** (`sdk/carts/slope`) with 3D switched on rather than at any special example.
-* The error screen is always flat.
-* Both pictures use the same 320 x 240 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
 
 ## 5. Buttons
 
@@ -526,7 +472,6 @@ Always present, because the console knows them wherever it is running:
 | `cart_bytes` | the size of this cart in bytes |
 | `lua_used`, `lua_limit` | Lua heap in use and allowed, in bytes |
 | `screen_w`, `screen_h`, `fps` | the screen this cart asked for, and its frame rate |
-| `stereo` | the player's 3D setting (true/false) |
 | `hardware` | **true only on a real Moonboy board** |
 
 Present **only when `hardware` is true**, filled in by the firmware:
@@ -534,7 +479,7 @@ Present **only when `hardware` is true**, filled in by the firmware:
 | Key | Meaning |
 |---|---|
 | `sram_free` | free internal SRAM right now, in bytes |
-| `sram_flat`, `sram_3d` | internal SRAM a game is left with, measured at boot; `sram_3d` can be negative |
+| `sram_flat` | internal SRAM a game is left with, measured at boot |
 | `psram_total`, `psram_free` | 0 total means no PSRAM was found |
 | `touch` | the touch controller that answered: `"CST328"`, `"CST3530"`, or `""` |
 | `board` | the chip, e.g. `"esp32s3"` |
@@ -550,7 +495,7 @@ else
 end
 ```
 
-`sram_flat` and `sram_3d` are taken once at boot, before any cart ran, and are deliberately not recomputed: by the time a cart asks, its own tile sheet and framebuffer are already subtracted, and recomputing would subtract them twice and report a smaller machine than this is. They are the same two numbers the firmware prints to the serial log at boot.
+`sram_flat` is taken once at boot, before any cart ran, and is deliberately not recomputed: by the time a cart asks, its own tile sheet and framebuffer are already subtracted, and recomputing would subtract them twice and report a smaller machine than this is. It is the same number the firmware prints to the serial log at boot.
 
 `sdk/carts/diag` is the worked example - it is the cart used on hardware day.
 

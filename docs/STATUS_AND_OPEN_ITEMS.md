@@ -6,13 +6,12 @@
 
 | Item | How it was checked |
 |---|---|
-| Core library (20-palette graphics, 3D, Lua API, audio mixer, cart loader, saves) | 540 automated checks pass (`ctest`: 379 core + 161 firmware-helper checks, plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`) |
+| Core library (50-palette graphics, Lua API, audio mixer, cart loader, saves) | 718 automated checks pass (`ctest`: 362 core + 356 firmware-helper checks, plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`) |
 | Same checks under AddressSanitizer / UBSan | build-asan configuration (memory-error checks) |
 | Linux emulator | Built and run headless; screenshots of the sample carts inspected |
-| All sample carts (`hello walk storm snake slope jukebox diag depth`), the template, and examples (`dots tiles coroutine stereo`) | `tools/check_examples.sh`: each runs headless for 200 frames, flat and with 3D on, without Lua errors. This shows they start and run, not that they are fun or that the colours look right on the real panel |
+| Sample carts (`storm slope diag`), the template, and examples (`dots tiles coroutine hello`) | `tools/check_examples.sh`: each runs headless for 200 frames without Lua errors. This shows they start and run, not that they are fun or that the colours look right on the real panel |
 | Cart packer (`--pack`) | Used to build all sample carts; input parsing rules read back from the code |
 | ESP32-S3 firmware | Retargeted from the C6 on 2026-12-14. Compiles with ESP-IDF v5.5.x. The app partition is now **4 MB** of a 16 MB flash, with about 12 MB as a FAT `carts` partition. **The image size quoted here was measured on the C6 and has not been re-measured since the retarget.** |
-| 3D picture | In the emulator: a cart with `depth()` renders the expected red/cyan parallax; the firmware's lookup-table mix is tested on the PC to give the same RGB565 values as the core's mix, also byte-swapped |
 
 ## 2. Built but NOT run
 
@@ -24,13 +23,11 @@
 | Firmware | Compiled only. Flash/boot/display/audio/buttons/LEDs/SD/battery are all untested |
 | ESP-IDF version | Built with v5.5.6. Waveshare's own examples state v5.5.4. Not checked on 5.5.4 |
 
-## 2a. What changed in version 0.3 (colour model and 3D)
+## 2a. What changed in version 0.3 (colour model)
 
 * **50 palettes of 5 colours.** Every pixel on screen is `palette x 5 + shade - 1` (0..224). Games choose palettes with `palette(p)`, per sprite (`spr(..., palette)`) and per map cell; they cannot define colours (`pal`, `palt`, `palset` and `palette.txt` are gone and say so). Carts from the 16-colour SDK (format MBC1) are refused with a message.
 * **The 50 palettes were chosen by you on 2026-11-30** (from Lospec, loaded from the .pal files you sent; authors credited in `docs/PALETTES.md`). The list may still change. To change it, edit `data/palettes.txt` and run `python3 tools/gen_palettes.py`; no code changes are needed. Palette *numbers* used by the sample carts, the home screen and the diagnostics cart refer to the current list and need a look when the list changes (they were all re-checked on 2026-11-30). Palette 0 (T-Lollipop) is the default system palette. You said you may add 10 more later: the colour ids (30 x 4 = 120) would still fit in one byte, and the count is set in one constant (`MB_NUM_PALETTES` in `core/mb_config.h`) plus the generator, a few error messages that say "0..44", the tests and the docs. It is a small code change, not done yet.
-* **3D (red/cyan anaglyph)** is a setting on the home screen's Settings page (emulator: F3 or `--3d`). Games opt in with `depth()`; a cart that never calls it looks identical with 3D on. Red lens over the left eye.
 * The ski sample (MOON SLOPE) was converted. The Director's SD-only ruling (2026-12-16) says games are never built into the firmware; MOON SLOPE and STORM are SDK sample carts distributed on the SD card, and are no longer embedded in the firmware image.
-* The shipped 3D mix is red = brightness of the left image, green and blue from the right image. How it looks on the real panel, through real glasses, is not known yet.
 
 ## 2b. Text font (added 2026-11-30)
 
@@ -41,7 +38,7 @@
 ## 2c. System palette setting (added 2026-11-30)
 
 * Settings has a **THEME** row: LEFT/RIGHT (or A, or a tap on the row) steps through the 50 palettes and the home screen changes colour at once; the row shows the five shades, the number, and the palette's name at the bottom (the author is not shown here; see 2f). Palette 0 (T-Lollipop) is the default. It does not change what games draw with.
-* Stored with the other settings (emulator `settings.cfg` has a fifth number; the firmware's NVS value is five bytes, older three- and four-byte values still load with palette 0). Lua: `sys.get("theme")`, `sys.set("theme", n)` (clamped 0..44), `sys.palette_name(p)` returns name and author. Only the home screen has `sys`.
+* Stored with the other settings (emulator `settings.cfg` has five numbers; the firmware's NVS value is five bytes, an older three-byte value still loads with palette 0 and font 0). Lua: `sys.get("theme")`, `sys.set("theme", n)` (clamped 0..49), `sys.palette_name(p)` returns name and author. Only the home screen has `sys`.
 * Checked: tests (a new check for the clamp and the names), the emulator (setting saved to `settings.cfg`), rendered Settings pages in two palettes, firmware build. Not checked: the saved value on the real board, and how every palette looks on the home screen (a palette whose shade 4 is not the lightest-looking colour, such as Red-Blood Pain, gives low-contrast text).
 * Fixed in the same pass: a long game description on the home screen scrolled off and never came back; it now holds still, scrolls, and loops.
 
@@ -58,7 +55,7 @@
 
 * **Decision (yours):** "get rid of the beeps and boops. I don't want to see that in the system at all." Every sound on the Moonboy now comes from the instrument bank. Nothing else makes sound.
 * **Removed:** the four synthesizer channels in the engine; `tone()`, `note()` and `duty()` (they still exist only to stop the game with an error that names `inote()` and `sfx()`, like the removed `pal()` calls); the sfx types `pulse`, `triangle` and `noise` (an sfx must say `inst=N`, otherwise the packer and emulator refuse it with the file and line); the `WAVE` part of a sfx step; the `major` and `minor` arpeggio effects. The effects that remain are `slide`, `vibrato`, `drop`, `fadein`, `fadeout` and `tie`. The cart file format did not change, but an sfx in a cart packed by an older version that was not an instrument sfx now plays silence.
-* **Converted:** the home screen sounds (`system/sfx.txt`), the sample carts (hello, depth, diag, storm, slope, snake, jukebox), the SDK examples and the template. The jukebox's sounds list: band song (music 0), mallet song (music 4), jump (20), coin (21), hit (22), explosion (23), laser (24), power up (25), menu blip (26). Sound effects such as a laser or an explosion are now played by instruments (bell, marimba, drum kit), so they sound musical or drum-like, not synthetic. A real sound-effects set belongs in your own soundfont.
+* **Converted:** the home screen sounds (`system/sfx.txt`), the sample carts and the SDK examples and the template. The jukebox's sounds list: band song (music 0), mallet song (music 4), jump (20), coin (21), hit (22), explosion (23), laser (24), power up (25), menu blip (26). Sound effects such as a laser or an explosion are now played by instruments (bell, marimba, drum kit), so they sound musical or drum-like, not synthetic. A real sound-effects set belongs in your own soundfont.
 * **Bank change:** two placeholder instruments that were beeps in disguise were replaced: 14 "Chip Lead" is now "Reed Lead" and 20 "Wave Bass" is now "Round Bass". Their pitches were measured (Reed Lead C4 261.6 Hz and C5 523.3 Hz; Round Bass C3 130.8 Hz and C2 65.4 Hz).
 * **Checked:** `ctest` 4 of 4 (379 core and 161 firmware checks), the AddressSanitizer build, all example runs, the firmware build.
 * **Not checked:** how any of it sounds (nobody has listened to it; the new instruments are made from formulas and I could only check pitch and level), the speed of 12 voices on the real board, the Windows exe.
@@ -86,7 +83,6 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | LED cut-off battery voltage | 3500 mV (100 mV hysteresis) | Not measured on the real battery |
 | I2C speed | 400 kHz | Not checked against all devices |
 | Largest cart the firmware loads from SD into RAM | 5 MB (`MB_CART_MAX_BYTES`) | Matches the documented game-cart ceiling; RAM headroom not measured. Embedded system carts have a separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard, default 128 KB, not a game limit |
-| 3D colour mix (red from the brightness of the left image) | Luma weights 54/183/19 | Looks plausible in the emulator; the panel's red/cyan separation through real glasses is untested |
 | Cart menu: BOOT tap / hold, leave cart by holding BOOT or START for 3 s | | Moonboy design choice |
 | Button expander MCP23017 at address 0x20, button-to-pin map | | **Proposed hardware, still awaiting your OK**; without it, only the BOOT button works |
 | LED data pin GPIO4 (header J4 pin 7) | | Proposed wiring |
@@ -116,7 +112,7 @@ compared named features **with each other** and so could never see a feature mer
 The schematic names GPIO2 `I2S_ASDOUT` (the codec's output, i.e. the microphone line) and GPIO20 `I2S_DSDIN` (the codec's input, i.e. the speaker line). Waveshare's example code does the opposite: the ESP32 sends speaker audio on GPIO2 and reads the microphone on GPIO20. Working document v0.2 (pin table) follows the schematic wording and therefore **needs a correction or a note**. The firmware defaults to Waveshare's code; `MB_I2S_DATA_PINS` switches. Only a test on the board can settle it. A question for Waveshare should be added after O-15 in the question list (call it O-16; the list in v0.2 ends at O-15).
 
 ### 4.2 RAM fit is not measured
-Static RAM use was about 105 KB before this version, measured on the C6. The Lua heap limit is now **2 MB and lives in PSRAM**, paired with a 5 MB cart ceiling because both come out of the same 8 MB, not in internal SRAM; the framebuffer stays internal (75 KB at 320 x 240, 150 KB in 3D). **None of these numbers has been re-measured since the move to the S3 board**, which has 8 MB of PSRAM and 512 KB of internal SRAM. The firmware logs free heap and per-240-frame statistics (fps, core time, present time, Lua memory) to the USB serial console. **If it does not fit, the Lua heap limit must be lowered.**
+Static RAM use was about 105 KB before this version, measured on the C6. The Lua heap limit is now **2 MB and lives in PSRAM**, paired with a 5 MB cart ceiling because both come out of the same 8 MB, not in internal SRAM; the framebuffer stays internal (75 KB at 320 x 240). **None of these numbers has been re-measured since the move to the S3 board**, which has 8 MB of PSRAM and 512 KB of internal SRAM. The firmware logs free heap and per-240-frame statistics (fps, core time, present time, Lua memory) to the USB serial console. **If it does not fit, the Lua heap limit must be lowered.**
 
 ### 4.3 Frame rate
 **Decision (yours, 2026-11-30): 60 frames per second is the default** and the goal ("smooth as butter"); the home screen runs at 60 too. Whether the real board reaches it is **not known**: sending a whole 320 x 240 RGB565 frame (153.6 KB) over SPI at 80 MHz takes about 15 ms by calculation, which leaves little room at 60 fps (16.7 ms per frame). Measure first when the board arrives (BRINGUP.md prints the fps). `setfps(30)` stays available for heavy games.

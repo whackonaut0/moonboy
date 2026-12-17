@@ -4,8 +4,8 @@
 -- made and change it, so nothing here is a black box: everything the editor knows lives in data.lua, and
 -- everything that runs lives here.
 --
--- The one hard rule is memory. The console gives a cart 192 KB of Lua heap (128 KB if it asked for 3D),
--- and a table per map cell is sixteen thousand tables, which does not fit. So the ground layer goes into
+-- The one hard rule is memory. The console gives a cart 192 KB of Lua heap, and a table per map
+-- cell is sixteen thousand tables, which does not fit. So the ground layer goes into
 -- the console's own map once and is drawn with a single map() call, which is C; the other layers are flat
 -- sparse lists, not grids. An earlier engine learned that the hard way.
 

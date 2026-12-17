@@ -158,22 +158,33 @@ static int g_home;                    /* the console currently runs the home scr
 static int g_launch_req = -1;         /* sys.launch() asked for this entry (0-based), done after the frame */
 static const char *g_system_dir;      /* --system-dir: run the home screen from a folder (live development) */
 static uint8_t *g_sys_blob;           /* packed from g_system_dir; embedded otherwise */
-static int g_set_volume = 100, g_set_brightness = 100, g_set_leds = 1, g_set_3d = 0, g_set_theme = 0, g_set_font = 0, g_fake_batt_mv;
+static int g_set_volume = 100, g_set_brightness = 100, g_set_leds = 1, g_set_theme = 0, g_set_font = 0, g_fake_batt_mv;
 
 static void settings_path(char *o, size_t n) { snprintf(o, n, "%ssettings.cfg", g_pref_dir); }
 static void settings_load(void)
 {
     char p[700]; settings_path(p, sizeof p);
     FILE *f = fopen(p, "r"); if (!f) return;
-    int v, b, l, t3 = 0, th = 0, fo = 0; int n = fscanf(f, "%d %d %d %d %d %d", &v, &b, &l, &t3, &th, &fo);   /* the 4th (3D), 5th (system palette) and 6th (system font) are missing in older files */
-    if (n >= 3) { g_set_volume = v < 0 ? 0 : v > 100 ? 100 : v; g_set_brightness = b < 0 ? 0 : b > 100 ? 100 : b; g_set_leds = l ? 1 : 0; if (n >= 4) g_set_3d = t3 ? 1 : 0; if (n >= 5) g_set_theme = (th < 0 || th >= MB_NUM_PALETTES) ? 0 : th; if (n >= 6) g_set_font = (fo < 0 || fo >= MB_NUM_FONTS) ? 0 : fo; }
+    int v = 100, b = 100, l = 1, fourth = 0, fifth = 0, sixth = 0;
+    int n = fscanf(f, "%d %d %d %d %d %d", &v, &b, &l, &fourth, &fifth, &sixth);
+    if (n >= 3) {
+        g_set_volume = v < 0 ? 0 : v > 100 ? 100 : v;
+        g_set_brightness = b < 0 ? 0 : b > 100 ? 100 : b;
+        g_set_leds = l ? 1 : 0;
+        /* Five-number files are volume brightness leds theme font. Older six-number files had
+           one extra slot after LEDs: volume brightness leds slot theme font. */
+        int theme = (n == 5) ? fourth : (n >= 6 ? fifth : 0);
+        int font  = (n == 5) ? fifth  : (n >= 6 ? sixth : 0);
+        g_set_theme = (theme < 0 || theme >= MB_NUM_PALETTES) ? 0 : theme;
+        g_set_font  = (font  < 0 || font  >= MB_NUM_FONTS)     ? 0 : font;
+    }
     fclose(f);
 }
 static void settings_save(void)
 {
     char p[700]; settings_path(p, sizeof p);
     FILE *f = fopen(p, "w"); if (!f) return;
-    fprintf(f, "%d %d %d %d %d %d\n", g_set_volume, g_set_brightness, g_set_leds, g_set_3d, g_set_theme, g_set_font); fclose(f);
+    fprintf(f, "%d %d %d %d %d\n", g_set_volume, g_set_brightness, g_set_leds, g_set_theme, g_set_font); fclose(f);
 }
 
 static int sys_cart_count(void *u) { (void)u; return g_nentries; }
@@ -188,13 +199,13 @@ static int sys_launch(void *u, int i) { (void)u; if (i < 0 || i >= g_nentries) r
 static int sys_get(void *u, int k)
 {
     (void)u;
-    switch (k) { case MB_SET_VOLUME: return g_set_volume; case MB_SET_BRIGHTNESS: return g_set_brightness; case MB_SET_LEDS: return g_set_leds; case MB_SET_SD_PRESENT: return 1; case MB_SET_3D: return g_set_3d; case MB_SET_THEME: return g_set_theme; case MB_SET_FONT: return g_set_font; }
+    switch (k) { case MB_SET_VOLUME: return g_set_volume; case MB_SET_BRIGHTNESS: return g_set_brightness; case MB_SET_LEDS: return g_set_leds; case MB_SET_SD_PRESENT: return 1; case MB_SET_THEME: return g_set_theme; case MB_SET_FONT: return g_set_font; }
     return 0;
 }
 static void sys_set(void *u, int k, int v)
 {
     (void)u;
-    if (k == MB_SET_VOLUME) g_set_volume = v; else if (k == MB_SET_BRIGHTNESS) g_set_brightness = v; else if (k == MB_SET_LEDS) g_set_leds = v; else if (k == MB_SET_3D) g_set_3d = v ? 1 : 0; else if (k == MB_SET_THEME) g_set_theme = v; else if (k == MB_SET_FONT) g_set_font = v;
+    if (k == MB_SET_VOLUME) g_set_volume = v; else if (k == MB_SET_BRIGHTNESS) g_set_brightness = v; else if (k == MB_SET_LEDS) g_set_leds = v; else if (k == MB_SET_THEME) g_set_theme = v; else if (k == MB_SET_FONT) g_set_font = v;
     settings_save();
 }
 static int sys_battery(void *u) { (void)u; return g_fake_batt_mv; }
@@ -551,7 +562,7 @@ static int check_screen_sizes(void)
     const int SZ[][2] = { {160,120}, {320,240}, {160,120}, {320,240} };
     SDL_Texture *tex = NULL; int tw = 0, th = 0;
     for (size_t i = 0; i < sizeof SZ / sizeof SZ[0]; i++) {
-        if (!mb_set_screen(mb, SZ[i][0], SZ[i][1], 0)) {
+        if (!mb_set_screen(mb, SZ[i][0], SZ[i][1])) {
             printf("  FAIL the console refused %dx%d\n", SZ[i][0], SZ[i][1]); bad++; continue;
         }
         int w = mb_screen_w(mb), h = mb_screen_h(mb);
@@ -811,18 +822,15 @@ static void patch_live(const mb_t *mb, uint8_t lib[MB_NUM_COLORS][3])
         for (int k = 0; k < 3; k++) lib[MB_LIVE_PALETTE * MB_PAL_COLORS + i][k] = live[i][k];
 }
 
-/* Turn what the core drew into RGB. With 3D active the left image supplies the red channel and the right image green and blue. */
+/* Turn what the core drew into RGB. */
 static void compose_rgb(uint8_t (*out)[3], int brightness_pct)
 {
     uint8_t lib[MB_NUM_COLORS][3]; mb_library_rgb(lib);
     patch_live(g_mb, lib);                              /* the system cart's own five shades, re-tinted per frame */
-    const uint8_t *l = mb_pixels(g_mb), *r = mb_pixels_right(g_mb);
-    int st = mb_stereo_active(g_mb);
+    const uint8_t *l = mb_pixels(g_mb);
     for (int i = 0; i < SW() * SH(); i++) {
-        uint8_t px[3];
-        if (st) mb_anaglyph_rgb(lib[l[i] % MB_NUM_COLORS], lib[r[i] % MB_NUM_COLORS], px);
-        else { const uint8_t *c = lib[l[i] % MB_NUM_COLORS]; px[0] = c[0]; px[1] = c[1]; px[2] = c[2]; }
-        for (int k = 0; k < 3; k++) out[i][k] = (uint8_t)(px[k] * brightness_pct / 100);
+        const uint8_t *c = lib[l[i] % MB_NUM_COLORS];
+        for (int k = 0; k < 3; k++) out[i][k] = (uint8_t)(c[k] * brightness_pct / 100);
     }
 }
 static void fill_frame(void)
@@ -1341,7 +1349,6 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
         uint32_t m = 0; for (int i = 0; i < g_nspans; i++) if (f >= g_spans[i].a && f <= g_spans[i].b) m |= g_spans[i].mask;
         { int td = 0, tx = 0, ty = 0; for (int i = 0; i < g_ntspans; i++) if (f >= g_tspans[i].a && f <= g_tspans[i].b) { td = 1; tx = g_tspans[i].x; ty = g_tspans[i].y; }
           mb_set_touch(g_mb, td, tx, ty); }
-        mb_set_stereo(g_mb, g_set_3d);
         mb_tick(g_mb, m); g_last_held = m;
         { char hm[300]; home_hold_update(m, hm, sizeof hm); }
         if (g_home && g_launch_req >= 0) { char lm[300]; do_launch(g_launch_req, lm, sizeof lm); }
@@ -1353,7 +1360,6 @@ static int run_headless(int frames, const char *png_out, const char *wav_out, in
     printf("frames=%u state=%s fb_crc=%08x lua_mem=%zuB peak=%zuB live=%zuB limit=%zuB cart_id=%08x\n", mb_frame_count(g_mb),
            mb_state(g_mb) == MB_STATE_RUNNING ? "running" : mb_state(g_mb) == MB_STATE_ERROR ? "ERROR" : "empty",
            mb_hash32(mb_pixels(g_mb), (size_t)SW() * SH()), mb_lua_mem_used(g_mb), mb_lua_mem_peak(g_mb), mb_lua_mem_live(g_mb), mb_mem_limit(g_mb), mb_cart_id(g_mb));
-    if (mb_stereo_active(g_mb)) printf("3d=on right_crc=%08x\n", mb_hash32(mb_pixels_right(g_mb), (size_t)SW() * SH()));
     if (mb_state(g_mb) == MB_STATE_ERROR) printf("error: %s\n", mb_error(g_mb));
     return mb_state(g_mb) == MB_STATE_ERROR ? 1 : 0;
 }
@@ -1371,12 +1377,11 @@ static void usage(void)
            "  --no-audio            disable sound\n"
            "  --watch               reload automatically when the cart folder changes\n"
            "  --quiet               hide print() output\n"
-           "  --3d                  switch the 3D (anaglyph) setting on for this run (F3 toggles it and saves it)\n"
            "headless (no window; for tests and screenshots):\n"
            "  --info                 show title, author, id, icon and save key of a cart folder or .mbc\n"
            "  --home [--carts-dir DIR] [--system-dir DIR] [--battery MV]   start at the home screen (default when no cart is given)\n"
            "  --headless --frames N [--input \"10-20:A+RIGHT;30:START\"] [--touch \"10-20:80,60\"] [--png out.png] [--png-scale 4] [--ui-png out.png] [--wav out.wav] [--save-dir dir]\n"
-           "keys: arrows = D-pad, Z=A, X=B, A=X, S=Y, Enter=START, F5=restart/reload, F3=3D on/off, F9=screenshot,\n"
+           "keys: arrows = D-pad, Z=A, X=B, A=X, S=Y, Enter=START, F5=restart/reload, F9=screenshot,\n"
            "      F2=show/hide the shell, Tab=fast forward, Esc=menu/quit\n"
            "      Alt+Enter = fullscreen, Alt+Enter again leaves it.\n"
            "on a phone, where there is no keyboard: the shell has two buttons under it, FULL SCREEN and\n"
@@ -1389,7 +1394,7 @@ int main(int argc, char **argv)
 {
     int info = 0;
     const char *cart = NULL, *pack_out = NULL, *png_out = NULL, *wav_out = NULL, *input_script = NULL, *touch_script = NULL, *save_dir = NULL, *ui_png = NULL, *view_png = NULL; int view_w = 1080, view_h = 2400, want_home = 0;
-    int force_3d = 0, scale = 2, fullscreen = 0, screen_only = 0, no_audio = 0, watch = 0, headless = 0, frames = 60, png_scale = 4;
+    int scale = 2, fullscreen = 0, screen_only = 0, no_audio = 0, watch = 0, headless = 0, frames = 60, png_scale = 4;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define NEXT (i + 1 < argc ? argv[++i] : (usage(), exit(2), (char *)0))
@@ -1402,7 +1407,6 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--no-audio")) no_audio = 1;
         else if (!strcmp(a, "--watch")) watch = 1;
         else if (!strcmp(a, "--quiet")) g_verbose = 0;
-        else if (!strcmp(a, "--3d")) force_3d = 1;
         else if (!strcmp(a, "--headless")) headless = 1;
         /* Line numbers in a cart's error messages cost about 40 KB of the console's heap, so they are
            thrown away and an error says only which file. Turn them back on while hunting a bug. */
@@ -1476,7 +1480,6 @@ int main(int argc, char **argv)
         if (load_cart(cart, msg, sizeof msg) != 0) { fprintf(stderr, "cannot start cart: %s\n", msg); return 2; }
     } else if (headless && !want_home) { fprintf(stderr, "--headless needs a cart (or --home)\n"); return 2; }
     settings_load();
-    if (force_3d) g_set_3d = 1;
     if (!cart) {                                     /* no cart given: the console starts at its home screen */
         g_have_menu = 1;
         if (enter_home(msg, sizeof msg) != 0) {
@@ -1561,7 +1564,6 @@ int main(int argc, char **argv)
                 }
                 else if (k == SDLK_F5 && !g_in_menu && g_blob) { if (g_cart_is_dir) { if (load_cart(g_cart_path, msg, sizeof msg) != 0) fprintf(stderr, "%s\n", msg); } else mb_reset(g_mb); }
                 if (k == SDLK_F2) mode = (mode == VIEW_SHELL) ? VIEW_CLEAN : VIEW_SHELL;
-                if (k == SDLK_F3) { g_set_3d = !g_set_3d; settings_save(); printf("3D %s\n", g_set_3d ? "on" : "off"); }
                 if (k == SDLK_F11 || (k == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT))) {
                     /* Fullscreen shows the Moonboy screen alone, filling the display: that is what a handheld
                      * like a Steam Deck wants. F2 brings the shell back if you want it there too. */
@@ -1664,7 +1666,7 @@ int main(int argc, char **argv)
         int ticks = 0;
         while (acc >= step && ticks < 8) {
             if (!g_in_menu) {
-                mb_set_touch(g_mb, scr_touch, tx, ty); mb_set_stereo(g_mb, g_set_3d); mb_tick(g_mb, held);
+                mb_set_touch(g_mb, scr_touch, tx, ty); mb_tick(g_mb, held);
                 if (g_home && g_launch_req >= 0) { do_launch(g_launch_req, msg, sizeof msg); g_keys = 0; g_in_menu = !g_home && mb_state(g_mb) == MB_STATE_EMPTY; }
             }
             acc -= step; ticks++; frames_in_sec++;

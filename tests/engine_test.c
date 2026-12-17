@@ -276,7 +276,7 @@ int main(void)
             "pset", "pget", "ppal", "line", "rect", "rectfill",
             "circ", "circfill", "text", "font", "font_name", "sprrow",
             "map", "mpal", "mset", "sget", "sset", "fget",
-            "fset", "camera", "clip", "palette", "depth", "stereo",
+            "fset", "camera", "clip", "palette",
             "touch", "touchp", "touchr", "silence", "inote", "instrument_name",
             "instrument_keys", "sfx", "music", "music_playing", "sfx_playing", "led",
             "ledall", "time", "frames", "setfps", "irnd", "srand",

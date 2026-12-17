@@ -18,7 +18,6 @@ Anything marked **PROPOSED** has not been measured on real hardware, because the
 | Tile map | **256 x 256 cells** | `MB_MAP_W/H` |
 | Fonts | 8 built in | `MB_NUM_FONTS` |
 | Frame rate | **60** by default, `setfps(30)` available | `MB_FPS_DEFAULT` (PROPOSED on hardware) |
-| 3D depth | -8 to +8 pixels; the cart must ask with `depth: on` or there is no second eye | `MB_DEPTH_MAX` |
 
 ### The 256-tile budget, which is the one that bites
 
@@ -61,7 +60,7 @@ patterns is on the order of 25 KB.
 | Files in a game cart | 80 | `MB_CART_MAX_FILES` |
 | Game cart size (loaded from the SD card) | **5 MB**, at most **80 files** | `MB_CART_MAX_BYTES`, `MB_CART_MAX_FILES`. Held whole in PSRAM, so it is paired with the 2 MB Lua heap; neither moves alone |
 | System carts built into the firmware | launcher and diagnostics cart only. Games are never built in; they load from the SD card only. Not copied to RAM, not limited by the 5 MB game-cart ceiling | firmware; Director ruling 2026-12-16 |
-| Lua heap | **2 MB** (all screen-size and 3D variants) | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_3D`, `MB_LUA_MEM_LIMIT_SMALL`, `MB_LUA_MEM_LIMIT_SMALL_3D` |
+| Lua heap | **2 MB** (both screen sizes) | `MB_LUA_MEM_LIMIT`, `MB_LUA_MEM_LIMIT_SMALL` |
 | Lua instructions per callback | 5,000,000 (a runaway-loop guard, not a speed model) | `MB_LUA_INSTR_LIMIT` |
 | Save data per cart | 4096 bytes | `MB_SAVE_MAX_BYTES` |
 | Board RAM | 512 KB internal SRAM **plus 8 MB PSRAM** | ESP32-S3R8. The framebuffer stays internal; the Lua heap goes to PSRAM |

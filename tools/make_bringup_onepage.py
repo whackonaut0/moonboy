@@ -13,8 +13,6 @@ STOP = [
      "The build is not configured for the 8 MB part. Nothing below this means anything until it is fixed."),
     ("STOP", "Neither 0x1A nor 0x58 answers on the touch bus.",
      "No touch controller. The buttons still work, so the board runs - but do not spend the day testing touch."),
-    ("NOTE", "The boot log warns that 3D leaves under 16 KB of internal SRAM.",
-     "Expected, decided in advance: write the number down and CARRY ON. This is ruling 2d; the tile sheet moves to PSRAM later."),
 ]
 
 STEPS = [
@@ -32,16 +30,16 @@ STEPS = [
         ("Moonboy firmware %s           <- must match the build you just flashed" % VERSION, "____"),
         ("touch bus: CST328 at 0x1A (V1) OR CST3530 at 0x58 (V2)   <- circle which", "V1 / V2"),
         ("PSRAM <n> free of <n>, internal <n> free                 <- 0 means STOP", "____ / ____"),
-        ("internal SRAM left after the sheet and screen: <flat>, <3D>", "____ / ____"),
+        ("internal SRAM left after the sheet and screen: <n>", "____"),
         ("ST7789 ready, landscape 320x240, orientation A", "____"),
         ("I2S -> PCM5101 at 22050 Hz, data out on GPIO47", "____"),
         ("I2C scan: expect 0x51 (RTC) and 0x6B (IMU). NOT 0x20 yet - the expander is not fitted.", "____"),
         ("Anything at an address the firmware does not know is the most interesting line on the page.", "____"),
     ]),
-    ("3. SPLASH AND MENU", [
-        ("Logo pans down, settles, waves; stars stream right to left; it waits for a button.", "[ ]"),
-        ("Cart menu appears, text readable and not mirrored.", "[ ]"),
-        ("BOOT taps move the highlight; BOOT held 0.7 s starts the cart.", "[ ]"),
+    ("3. HOME SCREEN AND MENU", [
+        ("Launcher appears: black background, three portrait panels, center panel red, light info panel below.", "[ ]"),
+        ("LEFT/RIGHT moves the red selection and selector meter; START or A launches; Y or the gear opens Settings.", "[ ]"),
+        ("Text readable and not mirrored; BOOT taps move the selection; BOOT held 0.7 s starts the cart.", "[ ]"),
     ]),
     ("4. DIAG - six pages. X = next, Y = back, START held 3 s = leave", [
         ("1 SCREEN   TOP arrow at the top, amber square top-left, all four border edges visible.", "[ ]"),
@@ -61,7 +59,6 @@ STEPS = [
         ("slope  (most drawing work)", "fps ____  core ____ ms  present ____ ms"),
         ("storm  (12 sample voices - this is the voice-count measurement)", "fps ____  core ____ ms  present ____ ms"),
         ("Poor frame rate with nothing playing = the Lua heap in PSRAM. Say so; the fallback is decided.", "____"),
-        ("3D: MOON SLOPE with red/cyan glasses, 3D off then on in Settings.", "[ ]"),
     ]),
     ("6. LEAVING A CART", [
         ("START held 3 s closes the cart and returns to the home screen. BOOT held 1.5 s stands in.", "[ ]"),

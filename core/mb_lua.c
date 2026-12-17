@@ -113,15 +113,6 @@ static int f_palette(lua_State *L)     /* palette(p) selects the palette for eve
     mb->cur_pal = pal_arg(L, 1);
     return 0;
 }
-static int f_depth(lua_State *L)       /* depth(d): where drawing sits in 3D mode. 0 = on the screen, + = toward the player, - = behind */
-{
-    mb_t *mb = getmb(L);
-    int d = ai(L, 1);
-    if (d < -MB_DEPTH_MAX || d > MB_DEPTH_MAX) luaL_argerror(L, 1, "depth must be -8..8");
-    mb->depth = d; mb->depth_used = true;
-    return 0;
-}
-static int f_stereo(lua_State *L) { lua_pushboolean(L, getmb(L)->stereo); return 1; }   /* is the player's 3D setting on? */
 static int f_pset(lua_State *L)  { mb_pset(getmb(L), ai(L, 1), ai(L, 2), col(L, 3)); return 0; }
 static int f_pget(lua_State *L)        /* pget(x, y) -> the shade (1..5) of that screen pixel; 0 outside the screen */
 {
@@ -509,12 +500,12 @@ static int f_mem(lua_State *L) { lua_pushnumber(L, (lua_Number)getmb(L)->mem_use
  * Always there, because the console itself knows them:
  *     cart_bytes  the size of this cart, in bytes
  *     lua_used    Lua heap in use, bytes          lua_limit  the heap this cart is allowed
- *     screen_w    screen_h    fps                 stereo     the player's 3D setting
+ *     screen_w    screen_h    fps
  *     hardware    true only on a real board
  *
  * Only when hardware is true, from the firmware:
  *     sram_free   free internal SRAM, bytes
- *     sram_flat   internal SRAM a game is left with, flat     sram_3d  the same in 3D (may be negative)
+ *     sram_flat   internal SRAM a game is left with
  *     psram_total psram_free                                  touch    "CST328" / "CST3530" / ""
  *     board       the chip, e.g. "esp32s3"
  *
@@ -532,7 +523,6 @@ static int f_hwinfo(lua_State *L)
     HW_INT("screen_w",   mb->sw);
     HW_INT("screen_h",   mb->sh);
     HW_INT("fps",        mb_fps(mb));
-    lua_pushboolean(L, mb->stereo); lua_setfield(L, -2, "stereo");
 
     mb_hwinfo_t hw;
     memset(&hw, 0, sizeof hw);
@@ -545,7 +535,6 @@ static int f_hwinfo(lua_State *L)
         hw.board[sizeof hw.board - 1] = 0;
         HW_INT("sram_free",   hw.sram_free);
         HW_INT("sram_flat",   hw.sram_flat);
-        HW_INT("sram_3d",     hw.sram_3d);
         HW_INT("psram_total", hw.psram_total);
         HW_INT("psram_free",  hw.psram_free);
         lua_pushstring(L, hw.touch); lua_setfield(L, -2, "touch");
@@ -613,7 +602,7 @@ static int f_include(lua_State *L)
 
 /* ---------- sys: only in the system cart (home screen) ---------- */
 static mb_t *sysmb(lua_State *L) { mb_t *mb = getmb(L); return mb->is_system ? mb : NULL; }
-static const char *const k_set_names[] = {"volume", "brightness", "leds", "sd", "3d", "theme", "font", NULL};
+static const char *const k_set_names[] = {"volume", "brightness", "leds", "sd", "theme", "font", NULL};
 
 static int s_count(lua_State *L)
 {
@@ -672,7 +661,7 @@ static int s_set(lua_State *L)
 {
     mb_t *mb = sysmb(L); int k = luaL_checkoption(L, 1, NULL, k_set_names), v = ai(L, 2);
     if (k == MB_SET_SD_PRESENT) return luaL_error(L, "sys.set: 'sd' is read only");
-    if (k == MB_SET_LEDS || k == MB_SET_3D) v = v ? 1 : 0;
+    if (k == MB_SET_LEDS) v = v ? 1 : 0;
     else if (k == MB_SET_THEME) v = v < 0 ? 0 : (v >= MB_NUM_PALETTES ? MB_NUM_PALETTES - 1 : v);
     else if (k == MB_SET_FONT) v = v < 0 ? 0 : (v >= MB_NUM_FONTS ? MB_NUM_FONTS - 1 : v);
     else v = v < 0 ? 0 : (v > 100 ? 100 : v);
@@ -714,7 +703,7 @@ static const luaL_Reg api[] = {
     {"cls", f_cls}, {"color", f_color}, {"pset", f_pset}, {"pget", f_pget}, {"ppal", f_ppal}, {"line", f_line}, {"rect", f_rect},
     {"rectfill", f_rectfill}, {"circ", f_circ}, {"circfill", f_circfill}, {"text", f_text}, {"textw", f_textw}, {"font", f_font}, {"font_name", f_font_name}, {"fontline", f_fontline},
     {"spr", f_spr}, {"sprrow", f_sprrow}, {"map", f_map}, {"mget", f_mget}, {"mpal", f_mpal}, {"mset", f_mset}, {"sget", f_sget}, {"sset", f_sset},
-    {"fget", f_fget}, {"fset", f_fset}, {"camera", f_camera}, {"clip", f_clip}, {"palette", f_palette}, {"depth", f_depth}, {"stereo", f_stereo},
+    {"fget", f_fget}, {"fset", f_fset}, {"camera", f_camera}, {"clip", f_clip}, {"palette", f_palette},
     {"btn", f_btn}, {"btnp", f_btnp}, {"touch", f_touch}, {"touchp", f_touchp}, {"touchr", f_touchr}, {"silence", f_silence}, {"inote", f_inote}, {"instrument_name", f_instrument_name}, {"instrument_keys", f_instrument_keys}, {"sfx", f_sfx}, {"music", f_music}, {"music_playing", f_music_playing}, {"sfx_playing", f_sfx_playing},
     {"led", f_led}, {"ledall", f_ledall}, {"savedata", f_savedata}, {"loaddata", f_loaddata},
     {"time", f_time}, {"frames", f_frames}, {"setfps", f_setfps}, {"rnd", f_rnd}, {"irnd", f_irnd}, {"srand", f_srand},

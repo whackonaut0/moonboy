@@ -64,14 +64,14 @@ story += [P("Moonboy Developer Starter Guide", title),
 story.append(P("<b>Read this first: what is settled and what is not</b>", h2))
 story.append(T([
     ["Status", "Items"],
-    ["<b>Settled. Build on it.</b>", "Screen 320 x 240 pixels, <b>50 palettes of 5 shades</b> (plus transparency) with every game drawing from those 50 and nothing else, nine buttons plus touch, sprite sheet 512 x 512 (4096 sprites of 8 x 8, 64 columns), tile map 256 x 256, home-screen icon 24 x 24, sound effect and music text formats, cart folder layout, the red/cyan 3D setting, the Lua functions in this guide."],
+    ["<b>Settled. Build on it.</b>", "Screen 320 x 240 pixels, <b>50 palettes of 5 shades</b> (plus transparency) with every game drawing from those 50 and nothing else, nine buttons plus touch, sprite sheet 512 x 512 (4096 sprites of 8 x 8, 64 columns), tile map 256 x 256, home-screen icon 24 x 24, sound effect and music text formats, cart folder layout, the Lua functions in this guide."],
     ["<b>Changing next session</b>", "<b>The list of 50 palettes can still change.</b> The 50 on page 3 are the console's palettes as chosen on 2026-11-30 (from Lospec, with their authors credited in <font name='Courier'>docs/PALETTES.md</font>); the list may still change and may grow later. Draw your art in the five guide greys, keep palette numbers in named constants at the top of your code, and the swap costs you nothing."],
-    ["<b>Not tested on a real Moonboy</b>", "The hardware has not arrived. Everything in this guide was tested in the PC emulator only. Not yet known: whether the real hardware reaches the default 60 frames per second (3D draws everything twice; <font name='Courier'>setfps(30)</font> is available for heavy games), how loud and how bass-heavy the speaker is, touch accuracy, LED brightness, and how the 3D picture looks on the real panel through real glasses."],
+    ["<b>Not tested on a real Moonboy</b>", "The hardware has not arrived. Everything in this guide was tested in the PC emulator only. Not yet known: whether the real hardware reaches the default 60 frames per second (<font name='Courier'>setfps(30)</font> is available for heavy games), how loud and how bass-heavy the speaker is, touch accuracy and LED brightness."],
     ["<b>Does not exist yet</b>", "Moonside Editor, the drag-and-drop editor (including its music and effects editor). For now you work with plain files and a text editor, exactly as described here. The files you make now are the same files Moonside Editor will open."],
 ], [1.5, 5.6]))
-story.append(P("<b>What you need on your computer:</b> the emulator (<font name='Courier'>moonboy-emu.exe</font> for Windows, delivered with this guide), a pixel-art editor that can save PNG files with exact colours (anything that can work in indexed or limited-palette mode; the files are plain PNG), optionally red/cyan glasses for the 3D mode (red lens over the left eye), and a plain text editor. No audio software is needed: you write the music as text and the game plays it with the recorded instruments in its soundfont.", box))
+story.append(P("<b>What you need on your computer:</b> the emulator (<font name='Courier'>moonboy-emu.exe</font> for Windows, delivered with this guide), a pixel-art editor that can save PNG files with exact colours (anything that can work in indexed or limited-palette mode; the files are plain PNG), and a plain text editor. No audio software is needed: you write the music as text and the game plays it with the recorded instruments in its soundfont.", box))
 story.append(P("<b>Contents</b>", h2))
-story.append(P("1 Screen and tiles - 2 Controls and touch - 3 Palettes, shades and 3D - 4 Sprites, tiles, icons (home-screen thumbnails) - 5 Sound: what you need, music and effects - 6 Cart folder, limits, metadata and saves - 7 Running, testing and packing - 8 Lua cheat sheet - 9 Working with an AI model - 10 Before you call a game finished - Appendix: printable art templates"))
+story.append(P("1 Screen and tiles - 2 Controls and touch - 3 Palettes and shades - 4 Sprites, tiles, icons (home-screen thumbnails) - 5 Sound: what you need, music and effects - 6 Cart folder, limits, metadata and saves - 7 Running, testing and packing - 8 Lua cheat sheet - 9 Working with an AI model - 10 Before you call a game finished - Appendix: printable art templates"))
 story.append(PageBreak())
 
 # ------------------------------------------------------------------ 1 screen
@@ -84,7 +84,7 @@ story.append(T([
     ["Colours on screen", "Anything from the 50 palettes, five shades each, and different parts of the picture can use different palettes (section 3)."],
     ["Speed", "60 frames per second by default; <font name='Courier'>setfps(30)</font> selects 30. 60 is the goal and is unproven on the real hardware."],
     ["Constants in Lua", "<font name='Courier'>SCREEN_W</font> = 320 and <font name='Courier'>SCREEN_H</font> = 240."],
-    ["Emulator window", "Default 2x scale of the real panel. The window can be resized; pixels stay square. F2 hides the picture of the device and shows only the screen; F3 switches 3D on and off; F9 saves a screenshot (4x)."],
+    ["Emulator window", "Default 2x scale of the real panel. The window can be resized; pixels stay square. F2 hides the picture of the device and shows only the screen; F9 saves a screenshot (4x)."],
 ], [1.4, 5.7]))
 story.append(P("The console's own home screen (the launcher) is separate from your game. It is not drawn over your game: your cart owns all 320 x 240 pixels. Holding START for 3 seconds always closes the game and returns the player to the home screen, and a game cannot disable that. A short tap on START is still yours (pause, menus); only the long hold is reserved. Do not put important things in the very corners without testing: the panel's edges and bezel on the finished shell have not been measured, so leave a small margin of a few pixels for things the player must read.", base))
 story.append(P("<b>Coordinates for design work:</b> sprite sizes: 8 x 8 = 1 tile, 16 x 16 = 2 x 2 tiles, 24 x 24 = 3 x 3, 32 x 32 = 4 x 4 (draw a 32 x 32 character as one 4 x 4 block of sprites with <font name='Courier'>spr(n, x, y, 4, 4)</font>). A full-screen background is 40 x 30 tiles; the map is 256 x 256 tiles (2048 x 2048 pixels) so levels can scroll.", base))
@@ -96,13 +96,13 @@ story.append(T([
     ["X / Y", "X (6), Y (7)", "A / S"],
     ["START", "START (8)", "Enter"],
     ["Touch screen", "touch(), touchp(), touchr()", "Mouse (left button)"],
-    ["Reserved", "START held for 3 s closes your game and returns to the home screen, which starts over from its splash. There is no SELECT button.", "Esc also returns to the home screen"],
+    ["Reserved", "START held for 3 s closes your game and returns to the home screen. There is no SELECT button.", "Esc also returns to the home screen"],
 ], [1.3, 3.6, 2.2]))
 story.append(P("<b>Buttons:</b> <font name='Courier'>btn(b)</font> is true while held, <font name='Courier'>btnp(b)</font> is true on the frame it was pressed. <b>Touch:</b> one finger only; <font name='Courier'>local x, y = touch()</font> gives the finger position in game pixels (x 0 to 319, y 0 to 239) while it is down, otherwise nil; <font name='Courier'>touchp()</font> only on the frame the finger lands (use it for taps and on-screen buttons); <font name='Courier'>touchr()</font> only on the frame the finger lifts. Every game should work with the buttons alone. Touch is an extra, so a game that needs it must say so. The touch mapping on the real screen is not verified yet.", base))
 story.append(PageBreak())
 
 # ------------------------------------------------------------------ 3 palette
-story.append(P("3  Palettes, shades and 3D", h1))
+story.append(P("3  Palettes and shades", h1))
 story.append(P("<b>The rule.</b> Moonboy has exactly <b>50 palettes</b>, and every palette has exactly <b>five colours</b> plus <b>transparency</b>. Every tile, sprite, shape and letter on screen is drawn with one of the 50. Different things on screen can use different palettes in the same picture. <b>A game cannot use any other colour in any other way</b>: it cannot define a colour, mix one or change one. This is what makes every Moonboy game look like it belongs on the same console.", base))
 story.append(P("The five colours of a palette are its <b>shades</b>, always sorted from dark to light: <b>shade 1 is the darkest, shade 5 the lightest</b>. <b>Shade 0 is transparent</b> (only in sprite art). Your drawing code and your art talk about shades; the palette decides what they look like.", base))
 rows = [["#", "Palette", "Shade 1", "Shade 2", "Shade 3", "Shade 4", "Shade 5"]]
@@ -141,14 +141,6 @@ story.append(C("""function _draw()
   spr(1, 100, 50, 1, 1, false, false, 5)   -- the same sprite in palette 5
 end"""))
 story.append(P("<b>How your PNG is read.</b> <font name='Courier'>sheet.png</font> and <font name='Courier'>icon.png</font> are read pixel by pixel into shades. Draw them in the <b>five guide greys</b>: <font name='Courier'>000000</font> = shade 1, <font name='Courier'>404040</font> = shade 2, <font name='Courier'>808080</font> = shade 3, <font name='Courier'>BFBFBF</font> = shade 4, <font name='Courier'>FFFFFF</font> = shade 5; a transparent pixel (alpha below half) is shade 0, see-through. You may instead paint with the exact five colours of one palette from the table; the packer recognises them. Any other colour is matched to the nearest grey by brightness and the packer prints a warning with the first such pixel. Because art is only shades, the same sheet can be shown in any palette: keep strong contrast between shade 1 and shade 5 and do not rely on shade 2 and 3 being very different.", base))
-story.append(P("3D mode (red/cyan glasses)", h2))
-story.append(P("The player switches <b>3D</b> on in the home screen's Settings (START or Y on the home screen, or the cog; then LEFT = off, RIGHT = on, or A or a tap to flip the 3D row). In the emulator F3 toggles it, and <font name='Courier'>--3d</font> starts with it on. It is <b>off by default</b>. With the setting on, everything is drawn twice, once for each eye, shifted in opposite directions, and the console mixes the two pictures for <b>red/cyan glasses with the red lens over the left eye</b>.", base))
-story.append(T([
-    ["Call", "Meaning"],
-    ["depth(d)", "Where everything drawn from now on sits. d is a whole number from -8 to 8 (anything else is an error). <b>0 is the screen itself, positive comes toward the player, negative goes behind the screen.</b> It resets to 0 before every <font name='Courier'>_update</font> and <font name='Courier'>_draw</font>, so call it again each frame."],
-    ["stereo()", "true when the player's 3D setting is on, otherwise false. Use it to hint that 3D is available, or to skip extra work."],
-], [1.2, 5.9]))
-story.append(P("Rules worth knowing: a game that never calls <font name='Courier'>depth()</font> looks exactly the same with 3D on and off; <font name='Courier'>clip()</font> and <font name='Courier'>camera()</font> work as usual (the clip applies to each eye after the shift); <font name='Courier'>pget</font> reads back what <font name='Courier'>pset</font> wrote at the current depth; the error screen is always flat. <b>Colours look different in 3D:</b> the red lens shows the left picture as brightness only and the cyan lens shows the right picture in colour, so expect a tint and rely on contrast between shades. <b>A game must be fully playable and readable flat</b>; keep text and anything essential at depth 0. A cart needs no special code for 3D: look at <b>MOON SLOPE</b> (<font name='Courier'>sdk/carts/slope</font>) with 3D switched on. Not known yet: how the 3D picture looks on the real panel, and what it does to the frame rate.", base))
 story.append(P("<b>Version note:</b> an older preview of this guide described a 16-colour model with <font name='Courier'>palette.txt</font>. That model is gone. Carts packed with that SDK are refused with a message asking you to repack them.", small))
 
 # ------------------------------------------------------------------ 4 sprites
@@ -281,9 +273,8 @@ story.append(T([
     ["Render a screenshot without a window", "<font name='Courier'>moonboy-emu.exe --headless --frames 120 --png shot.png --png-scale 4 mygame</font>"],
     ["Press buttons in a test", "<font name='Courier'>--input \"10-20:A+RIGHT;30:START\"</font> and touch: <font name='Courier'>--touch \"10-20:80,60\"</font>"],
     ["Hide the device picture", "<font name='Courier'>--screen-only</font>, or F2 while running"],
-    ["Try 3D", "<font name='Courier'>moonboy-emu.exe --3d C:\\path\\to\\mygame</font>, or press F3 while running (the setting is remembered)"],
 ], [2.6, 4.5]))
-story.append(P("Keys: arrows, Z (A), X (B), A (X), S (Y), Enter (START), mouse = touch, F5 restart, F2 screen only, F3 3D on/off, F9 screenshot, F11 fullscreen, Tab fast-forward (hold), Esc back to the home screen (and quit from the home screen). Your game's <font name='Courier'>print()</font> output appears in the console window. Saves made in the emulator go to a per-user folder and survive restarts.", base))
+story.append(P("Keys: arrows, Z (A), X (B), A (X), S (Y), Enter (START), mouse = touch, F5 restart, F2 screen only, F9 screenshot, F11 fullscreen, Tab fast-forward (hold), Esc back to the home screen (and quit from the home screen). Your game's <font name='Courier'>print()</font> output appears in the console window. Saves made in the emulator go to a per-user folder and survive restarts.", base))
 story.append(P("<b>A good first hour:</b> (1) copy <font name='Courier'>sdk/template</font> to a new folder; (2) choose a palette with <font name='Courier'>palette(n)</font> and draw with shades 1 to 5; (3) draw eight sprites in <font name='Courier'>sheet.png</font> in the five guide greys and show them with <font name='Courier'>spr()</font>; (4) write one sound effect in <font name='Courier'>sfx.txt</font> and play it on a button press with <font name='Courier'>sfx(0)</font>; (5) add <font name='Courier'>meta.txt</font> (with a <font name='Courier'>palette:</font> line) and a 24 x 24 <font name='Courier'>icon.png</font>; (6) run it from the home screen with <font name='Courier'>--carts-dir</font> and look at your icon.", box))
 story.append(PageBreak())
 
@@ -299,7 +290,6 @@ story.append(T([
     ["Sprites", "<font name='Courier'>spr(n,x,y[,w,h[,flipx,flipy[,pal]]])</font> <font name='Courier'>map(cx,cy,sx,sy[,cw,ch])</font> <font name='Courier'>sget(x,y)</font> <font name='Courier'>sset(x,y,shade)</font> (0 = see-through) <font name='Courier'>mget(x,y)</font> (tile) <font name='Courier'>mpal(x,y)</font> <font name='Courier'>mset(x,y,n[,pal])</font> <font name='Courier'>fget(n[,bit])</font> <font name='Courier'>fset(n,[bit,]v)</font>"],
     ["View", "<font name='Courier'>camera([x,y])</font> shifts drawing; <font name='Courier'>clip([x,y,w,h])</font> limits drawing; both reset when called with nothing."],
     ["Palette", "<font name='Courier'>palette(p)</font> chooses palette 0 to 49 for what is drawn next; <font name='Courier'>palette()</font> returns it. There is nothing else: games cannot define colours."],
-    ["3D", "<font name='Courier'>depth(d)</font> (-8 to 8, resets every frame) <font name='Courier'>stereo()</font> (is the player's 3D setting on?)"],
     ["Input", "<font name='Courier'>btn(b)</font> <font name='Courier'>btnp(b)</font> (or no argument for a bit set of all buttons) <font name='Courier'>touch()</font> <font name='Courier'>touchp()</font> <font name='Courier'>touchr()</font>. Constants LEFT RIGHT UP DOWN A B X Y START."],
     ["Sound", "<font name='Courier'>sfx</font> <font name='Courier'>music</font> <font name='Courier'>music_playing</font> <font name='Courier'>sfx_playing</font> <font name='Courier'>inote</font> <font name='Courier'>instrument_name</font> <font name='Courier'>instrument_keys</font> <font name='Courier'>silence</font> (section 5)"],
     ["LEDs", "<font name='Courier'>led(i,r,g,b)</font> for LED 0 to 3, values 0 to 255; <font name='Courier'>ledall(r,g,b)</font>. Four RGB LEDs under the screen on the finished Moonboy; the firmware limits their brightness and turns them off on a low battery."],
@@ -338,7 +328,7 @@ story.append(T([
     ["5", "For sound, ask for <font name='Courier'>sfx.txt</font> and <font name='Courier'>music.txt</font> in the format of section 5, and give the mood, tempo (use the speed numbers above) and which lanes are free. Say which instruments you want (the LLM guide ends with the instrument list)."],
     ["6", "Keep your own art. Give the AI the sprite numbers (a list like &quot;sprite 1 to 4 = hero walking, 16 = key&quot;) and which palette each belongs in, so it can draw them with <font name='Courier'>spr()</font>."],
 ], [0.6, 6.5]))
-story.append(P("The guide for the AI model (<font name='Courier'>docs/LLM_GUIDE.md</font>) is generated from the same API reference as this page and carries four tested examples (including a 3D one). Its notes about the text font describe the Moonboy Round font.", small))
+story.append(P("The guide for the AI model (<font name='Courier'>docs/LLM_GUIDE.md</font>) is generated from the same API reference as this page and carries three tested examples. Its notes about the text font describe the Moonboy Round font.", small))
 
 # ------------------------------------------------------------------ 10 checklist
 story.append(P("10  Before you call a game finished", h1))
@@ -348,7 +338,6 @@ story.append(T([
     ["[  ]", "<font name='Courier'>meta.txt</font> has an <font name='Courier'>id:</font> and it will never change."],
     ["[  ]", "Art is drawn in the five guide greys and the packer prints no colour warning; palette numbers are named constants, and the game still reads well in a different palette."],
     ["[  ]", "<font name='Courier'>meta.txt</font> has a <font name='Courier'>palette:</font> line for the icon."],
-    ["[  ]", "Playable and readable with 3D off. If it uses <font name='Courier'>depth()</font>, also tried with 3D on (F3), with text and essentials at depth 0."],
     ["[  ]", "Every button used has a purpose; the game is fully playable without touch."],
     ["[  ]", "Text is measured with <font name='Courier'>textw()</font> and spaced with <font name='Courier'>fontline()</font>, not placed by counting characters."],
     ["[  ]", "Runs at the speed you chose; try <font name='Courier'>setfps(30)</font> if it is heavy."],

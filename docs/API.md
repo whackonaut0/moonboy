@@ -125,27 +125,6 @@ on every console.
 
 Changes made with `sset`, `mset`, `fset` live only while the cart runs; they are not saved (use `savedata` for that).
 
-### 3D (red/cyan anaglyph)
-
-The player can switch **3D** on in the console's Settings (and with **F3** in the emulator, or `--3d` on its command line). It is off by default. Your game does not have to do anything: with 3D off, or on a cart that never uses it, the picture is exactly the normal flat one.
-
-A cart that wants depth calls `depth(d)`. While the setting is on, every pixel is drawn twice, once for each eye, shifted in opposite directions; the console mixes the two pictures for red/cyan glasses (**red lens over the left eye**). 
-
-| Call | What it does |
-|---|---|
-| `depth(d)` | Where everything drawn from now on sits in depth. `d` is a whole number of pixels, -8..8 (anything else is a Lua error). 0 is on the screen's own plane. A positive value comes **toward** the player, a negative one goes **behind** the screen. The left-eye picture is drawn `d` pixels to the right and the right-eye picture `d` pixels to the left. |
-| `stereo()` | true if the player's 3D setting is on, otherwise false. You can use it to skip extra work, or to show a hint. It does not tell you whether the player has glasses. |
-
-Rules worth knowing:
-
-* `depth` is reset to 0 at the start of every `_update` and every `_draw`. Set it again each frame.
-* The 3D picture is only produced when the setting is on **and** the cart has called `depth()` at least once. A cart that never calls it looks identical with 3D on and off.
-* `clip()` and `camera()` work as usual; the clip rectangle applies to each eye's picture separately, after the depth shift.
-* `pget(x, y)` reads the pixel `pset(x, y)` would write at the current depth, so what you draw can be read back at the same depth.
-* Colours still come from your palettes, but in 3D the console shows the left image only as its *brightness* (in red) and the right image in its green and blue. Colours therefore look different in 3D, not only shifted. Use strong contrast between the shades you draw next to each other and expect a tint. A cart needs no code for this - 3D is a setting the player turns on and the console applies - so look at **MOON SLOPE** (`sdk/carts/slope`) with 3D switched on rather than at any special example.
-* The error screen is always flat.
-* Both pictures use the same 320 x 240 screen and the same frame budget, but drawing happens twice, so heavy drawing costs more with 3D on (not yet measured on the device).
-
 ## 5. Buttons
 
 | Constant | Value | Constant | Value |
