@@ -237,6 +237,44 @@ int sheet_import(const char *path, SDL_Renderer *r)
     return slot;
 }
 
+int art_classify_rgba(const unsigned char *px, int w, int h, unsigned char *shade,
+                      long *bad_px, unsigned bad_rgb[4], int *nbad, int *matched_pal)
+{
+    long hits[NPAL]; memset(hits, 0, sizeof hits);
+    for (long i = 0; i < (long)w * h; i++) {
+        if (px[i * 4 + 3] < 128) continue;
+        int R = px[i * 4], G = px[i * 4 + 1], B = px[i * 4 + 2];
+        if (grey_shade(R, G, B)) continue;
+        for (int p = 0; p < NPAL; p++) if (palette_shade(R, G, B, p)) hits[p]++;
+    }
+    int best = -1; long bestn = 0;
+    for (int p = 0; p < NPAL; p++) if (hits[p] > bestn) { bestn = hits[p]; best = p; }
+    long bad = 0; int nb = 0;
+    if (bad_rgb && nbad) memset(bad_rgb, 0, 4 * sizeof *bad_rgb);
+    for (long i = 0; i < (long)w * h; i++) {
+        int A = px[i * 4 + 3];
+        if (A < 128) { shade[i] = 0; continue; }
+        int R = px[i * 4], G = px[i * 4 + 1], B = px[i * 4 + 2];
+        int sh = grey_shade(R, G, B);
+        if (!sh && best >= 0) sh = palette_shade(R, G, B, best);
+        if (!sh) {
+            bad++;
+            if (bad_rgb && nbad) {
+                unsigned rgb = ((unsigned)R << 16) | ((unsigned)G << 8) | (unsigned)B;
+                int seen = 0;
+                for (int k = 0; k < nb; k++) if (bad_rgb[k] == rgb) seen = 1;
+                if (!seen && nb < 4) bad_rgb[nb++] = rgb;
+            }
+            sh = nearest_grey(R, G, B);
+        }
+        shade[i] = (unsigned char)sh;
+    }
+    if (bad_px) *bad_px = bad;
+    if (nbad) *nbad = nb;
+    if (matched_pal) *matched_pal = bad ? -1 : (bestn > 0 ? best : -1);
+    return bad ? IMP_DIRTY : (bestn > 0 ? IMP_PALETTE : IMP_GREYS);
+}
+
 void sheet_report(int i, char *out, int n)
 {
     if (i < 0 || i >= NSHEET) { if (n > 0) out[0] = 0; return; }

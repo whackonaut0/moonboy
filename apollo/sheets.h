@@ -71,6 +71,10 @@ void sheet_set_cell(int i, int cell);
 void sheet_remove(int i);
 int  sheet_cells(int i);
 void sheet_report(int i, char *out, int n);    /* one line a person can act on */
+/* Classify raw RGBA pixels against the guide greys / one palette, filling shades 0..5.
+   Returns IMP_*; used by the ART import and by the project cover check. */
+int  art_classify_rgba(const unsigned char *px, int w, int h, unsigned char *shade,
+                       long *bad_px, unsigned bad_rgb[4], int *nbad, int *matched_pal);
 
 const unsigned char *pal_rgb(int pal, int shade);   /* shade 1..5 */
 const char *pal_name(int pal);

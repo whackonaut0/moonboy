@@ -335,6 +335,14 @@ picker.
 **Drag a PNG onto the window. That is the whole import.** Drop the same file again after editing it
 and it refreshes in place — no re-importing, no re-assigning.
 
+**Project cover.** The ART tab also holds the project's cover, the picture the launcher carousel
+shows. Drag a PNG onto the **PROJECT COVER** box on the right; drop it on the box for the cover, or
+anywhere else on the window for a sheet. The maximum is 64 × 96: a bigger image is refused with a
+plain message and the cover you already had stays. As with art, colours outside the five guide greys
+bring the same warning box and are snapped to the nearest grey, but the cover is still allowed. The
+cover shows in the box as soon as it is imported, re-dropping it refreshes it in place, and the file
+is kept as `cover.png` beside the project for export to copy into the cart.
+
 Down the left:
 
 * **Cut into squares of** — `8`, `16`, `32`, `64`. Moon of the Dead's sheet is cut at 16, giving

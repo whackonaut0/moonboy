@@ -20,6 +20,8 @@
 #include <math.h>          /* the check that makes its own picture to import */
 #include "world.h"
 #include "sheets.h"
+#include "cover.h"
+#include "stb_image_write.h"
 #include "brand.h"
 #include "undo.h"
 #include "sound.h"
@@ -130,6 +132,8 @@ int  mapedit_take_goto(void);   /* a tab the map panel asked to jump to, or -1 *
 int  mapedit_take_play(void);   /* the map panel asking for a test run from its marker */
 static char proj[512] = "moon-of-the-dead.moon";
 static char status[800] = "";
+static cover_t COVER;
+static ui_rect cover_drop_rect;
 
 static void tables_init(void)
 {
@@ -950,7 +954,11 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
     }
     ui_panel_end();
 
-    ui_panel(ui_r(area.x + 338, area.y, area.w - 338, area.h), "WHAT IS IN IT");
+    int cover_w = 330;
+    int right_w = area.w - 338 - cover_w - 8;
+    if (right_w < 160) { cover_w = 250; right_w = area.w - 338 - cover_w - 8; }
+    if (right_w < 120) { right_w = area.w > 338 + 120 ? area.w - 338 : 120; cover_w = area.w - 338 - right_w - 8; }
+    ui_panel(ui_r(area.x + 338, area.y, right_w, area.h), "WHAT IS IN IT");
     {
         ui_rect in = ui_panel_rect();
         if (!NSHEET) {
@@ -989,6 +997,52 @@ static void tab_art(ui_rect area, SDL_Renderer *r)
         }
     }
     ui_panel_end();
+
+    if (cover_w >= 120) {
+        ui_panel(ui_r(area.x + area.w - cover_w, area.y, cover_w, area.h), "PROJECT COVER");
+        ui_rect in = ui_panel_rect();
+        ui_row1(20); ui_label("Launcher cover");
+        ui_row1(18); ui_label_dim("PNG, 64 x 96 max");
+        int bw = 128, bh = 192;
+        if (bw > in.w - 8) { bw = in.w - 8; bh = bw * 3 / 2; }
+        if (bw < 32) bw = 32;
+        if (bh < 48) bh = 48;
+        ui_space(4);
+        ui_row1(bh + 8);
+        ui_rect cell = ui_next();
+        cover_drop_rect = ui_r(cell.x + (cell.w - bw) / 2, cell.y, bw, bh);
+        if (ui_hover(cover_drop_rect)) ui_tip_at(cover_drop_rect.x, cover_drop_rect.y + cover_drop_rect.h + 4,
+            "Drop a PNG on this box to set cover.png beside the project. Drop it again to refresh it.");
+        cover_draw(&COVER, cover_drop_rect);
+        ui_line_rect(cover_drop_rect, ui_hover(cover_drop_rect) ? UI_MINT : UI_EDGE);
+        ui_space(4);
+        int mh = COVER.warn ? 84 : 46;
+        ui_row1(mh);
+        ui_rect mb = ui_next();
+        ui_fill(mb, UI_SUNK);
+        ui_line_rect(mb, COVER.warn == 2 ? UI_WARN : (COVER.warn == 1 ? UI_WARN : UI_MINT_DIM));
+        ui_clip(mb);
+        const char *t = COVER.msg; int y = mb.y + 3;
+        while (*t && y < mb.y + mb.h - 2) {
+            char line[64]; int n = 0;
+            while (t[n] && n < 62) {
+                char probe[64]; snprintf(probe, sizeof probe, "%.*s", n + 1, t);
+                if (ui_text_w(probe) > mb.w - 8) break;
+                n++;
+            }
+            if (n == 0) n = 1;
+            if (t[n]) { int k = n; while (k > 0 && t[k] != ' ') k--; if (k > 6) n = k; }
+            snprintf(line, sizeof line, "%.*s", n, t);
+            ui_draw_text(mb.x + 4, y, line, COVER.warn ? UI_WARN : UI_MINT_DIM);
+            t += n; while (*t == ' ') t++;
+            y += ui_line_h() - 2;
+        }
+        ui_clip_off();
+        if (COVER.loaded) {
+            ui_row1(18); ui_label_dim("%d x %d, re-drop to refresh", COVER.w, COVER.h);
+        }
+        ui_row1(18); ui_label_dim("Exports as cover.png");
+    }
 }
 
 /* ------------------------------------------------------------------ self test */
@@ -1228,10 +1282,74 @@ static int selftest(void)
                     printf("FAIL: %s key '%s' used twice\n", all[s]->kind, f->key); bad = 1;
                 }
         }
+    /* Cover import: valid 64 x 96 PNG, re-drop in place, reject > 64 x 96, warn on non-guide greys,
+       and the cover survives as cover.png beside the project. */
+    {
+        const char *cdir = "_cover_test";
+        MKDIR(cdir);
+        char cp[64]; snprintf(cp, sizeof cp, "%s/test.moon", cdir);
+        char good[64], big[64], dirty[64], cpath[64];
+        snprintf(good, sizeof good, "%s/good.png", cdir);
+        snprintf(big, sizeof big, "%s/big.png", cdir);
+        snprintf(dirty, sizeof dirty, "%s/dirty.png", cdir);
+        cover_path_for(cp, cpath, sizeof cpath);
+        static const unsigned char G[5] = { 0, 64, 128, 191, 255 };
+        unsigned char px[65 * 96 * 4];
+        for (int y = 0; y < 96; y++) for (int x = 0; x < 64; x++) {
+            unsigned char v = G[(x + y) % 5];
+            unsigned char *p = px + (y * 64 + x) * 4;
+            p[0] = p[1] = p[2] = v; p[3] = 255;
+        }
+        if (!stbi_write_png(good, 64, 96, 4, px, 64 * 4)) { puts("FAIL: cover test PNG"); bad = 1; }
+        cover_init(&COVER);
+        if (!cover_import(&COVER, good, cp, NULL) || !COVER.loaded || COVER.w != 64 || COVER.h != 96 ||
+            COVER.warn != 0) { puts("FAIL: cover import of a clean 64x96 PNG"); bad = 1; }
+        FILE *cf = fopen(cpath, "rb");
+        if (!cf) { puts("FAIL: cover.png was not written beside the project"); bad = 1; }
+        else fclose(cf);
+
+        /* re-drop the edited image: refresh in place, no duplicate state */
+        for (int i = 0; i < 64 * 96; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255; }
+        if (!stbi_write_png(good, 64, 96, 4, px, 64 * 4)) { puts("FAIL: cover re-drop PNG"); bad = 1; }
+        if (!cover_import(&COVER, good, cp, NULL) || !COVER.loaded || COVER.shade[0] != 5)
+        { puts("FAIL: cover re-drop did not refresh in place"); bad = 1; }
+
+        /* bigger than 64 x 96: refused, old cover kept, message names both sizes */
+        for (int y = 0; y < 96; y++) for (int x = 0; x < 65; x++) {
+            unsigned char *p = px + (y * 65 + x) * 4;
+            p[0] = p[1] = p[2] = 128; p[3] = 255;
+        }
+        if (!stbi_write_png(big, 65, 96, 4, px, 65 * 4)) { puts("FAIL: cover big PNG"); bad = 1; }
+        if (cover_import(&COVER, big, cp, NULL) || COVER.warn != 2 ||
+            !strstr(COVER.msg, "65x96") || !strstr(COVER.msg, "64x96") || COVER.w != 64)
+        { printf("FAIL: oversized cover acceptance or message [%s]\n", COVER.msg); bad = 1; }
+
+        /* off-palette colour: allowed, with the ART-style warning naming the colour */
+        for (int y = 0; y < 96; y++) for (int x = 0; x < 64; x++) {
+            unsigned char *p = px + (y * 64 + x) * 4;
+            p[0] = 10; p[1] = 20; p[2] = 30; p[3] = 255;
+        }
+        if (!stbi_write_png(dirty, 64, 96, 4, px, 64 * 4)) { puts("FAIL: cover dirty PNG"); bad = 1; }
+        if (!cover_import(&COVER, dirty, cp, NULL) || COVER.warn != 1 ||
+            !strstr(COVER.msg, "not console colours"))
+        { printf("FAIL: non-guide cover warning [%s]\n", COVER.msg); bad = 1; }
+
+        /* reopening the project finds cover.png beside it */
+        cover_free(&COVER); cover_init(&COVER);
+        if (!cover_load_project(&COVER, cp, NULL) || !COVER.loaded || COVER.w != 64 || COVER.h != 96)
+        { puts("FAIL: cover.png did not come back with the project"); bad = 1; }
+        cover_free(&COVER);
+        remove(good); remove(big); remove(dirty); remove(cpath); remove(cp);
+#ifndef _WIN32
+        rmdir(cdir);
+#else
+        _rmdir(cdir);
+#endif
+    }
     if (!bad) {
         int tot = 0;
         for (int i = 0; i < NDATA; i++) tot += counts[i];
-        printf("ok: %d tables, %d records, round trip clean\n", NDATA, tot);
+        printf("ok: %d tables, %d records, round trip clean, cover import clean\n", NDATA, tot);
     }
     remove(rt);                      /* do not leave it in the build directory */
     return bad;
@@ -2106,6 +2224,8 @@ int main(int argc, char **argv)
     char wpath[600];
     snprintf(wpath, sizeof wpath, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
     world_load(wpath);
+    cover_init(&COVER);
+    cover_load_project(&COVER, proj, r);
 
     int quit = 0, n = 0;
     while (!quit) {
@@ -2114,16 +2234,27 @@ int main(int argc, char **argv)
             if (e.type == SDL_QUIT) quit = 1;
             if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN) brand_splash_skip();
             if (e.type == SDL_DROPFILE && e.drop.file) {
-                int sh = sheet_import(e.drop.file, r);
-                if (sh >= 0) {
-                    spr_sheet_sel = sh;
-                    if (W.tileset < 0) W.tileset = sh;
-                    char rep[256];
-                    sheet_report(sh, rep, sizeof rep);
-                    snprintf(status, sizeof status, "Imported %s (%d pictures of %dx%d).  %s",
-                             SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell, rep);
-                    if (SHEET[sh].verdict == IMP_DIRTY) cur = 0;   /* show them the problem */
-                } else snprintf(status, sizeof status, "Could not read that file as a PNG");
+                int mx = 0, my = 0; SDL_GetMouseState(&mx, &my);
+                int on_cover = cur == 0 && cover_drop_rect.w > 0 &&
+                    mx >= cover_drop_rect.x && mx < cover_drop_rect.x + cover_drop_rect.w &&
+                    my >= cover_drop_rect.y && my < cover_drop_rect.y + cover_drop_rect.h;
+                if (on_cover) {
+                    int okc = cover_import(&COVER, e.drop.file, proj, r);
+                    snprintf(status, sizeof status, "%s %.200s",
+                             okc ? (COVER.warn ? "Cover set with warning:" : "Cover set:") :
+                                   "Cover not changed:", COVER.msg);
+                } else {
+                    int sh = sheet_import(e.drop.file, r);
+                    if (sh >= 0) {
+                        spr_sheet_sel = sh;
+                        if (W.tileset < 0) W.tileset = sh;
+                        char rep[256];
+                        sheet_report(sh, rep, sizeof rep);
+                        snprintf(status, sizeof status, "Imported %s (%d pictures of %dx%d).  %s",
+                                 SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell, rep);
+                        if (SHEET[sh].verdict == IMP_DIRTY) cur = 0;   /* show them the problem */
+                    } else snprintf(status, sizeof status, "Could not read that file as a PNG");
+                }
                 SDL_free(e.drop.file);
             }
             ui_event(&e);

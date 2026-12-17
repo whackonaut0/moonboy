@@ -525,6 +525,8 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 
 A cart's `cover.png` is optional and is only for the launcher carousel; a cart without one works unchanged and shows the clean placeholder panel.
 
+Moonside Editor chooses that cover for a project on its ART tab: drop a PNG onto the **PROJECT COVER** box (64 x 96 maximum; bigger images are refused with a plain message, non-guide colours warn but are allowed). The editor keeps it as `cover.png` beside the project, shows it in the project, refreshes it in place on a re-drop, and its existing export pass-through copies it into the cart folder as `cover.png`.
+
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 
 Limits: at most 80 files and **5 MB** per game cart (`MB_CART_MAX_FILES`, `MB_CART_MAX_BYTES`). A cart is held whole in memory and the engine points straight into it, so a cart competes with the Lua heap for PSRAM rather than with other carts for flash: 5 MB of cart and a 2 MB Lua heap are one decision made together, and neither moves without the other. **Games are never built into the firmware; they load from the SD card only.** The carts built into the firmware are system software only (the launcher and the diagnostics cart), are `const` in flash and cost no RAM; the 5 MB game-cart ceiling does not apply to them. **PROPOSED, to be measured on hardware.**
