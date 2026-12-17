@@ -611,7 +611,8 @@ local function update_player()
     -- what X does depends on what you are standing on and holding: a plant to pull up, a seed to put
     -- in the ground, a workbench to make something at, otherwise use what is in the quick slot
     local p = plant_at_player()
-    local e = inv[player.slot or 1]
+    local slot = player.slot or 0; if slot < 1 then slot = 1 end
+    local e = inv[slot]
     local seed_of = e and seed_crop(e.item)
     if p and plant_harvest(p) then
     elseif seed_of and plant_here(seed_of) then
@@ -619,12 +620,15 @@ local function update_player()
     elseif kind_at(player.x // TILE, player.y // TILE) == T_DOOR and #craft_list() > 0 then
       U.craft_open, U.craft_sel = true, 1
     else
-      inv_use(player.slot or 1)
+      inv_use(slot)
     end
   end
   if btnp(Y) then
     local n = D.game.hotbar or 0
-    if n > 0 then player.slot = ((player.slot or 1) % n) + 1 end
+    if n > 0 then
+      local slot = player.slot or 0; if slot < 1 then slot = 1 end
+      player.slot = (slot % n) + 1
+    end
   end
 
   player.t = player.t + 1
@@ -1293,7 +1297,8 @@ end
 -- Poison does not care about armour or invulnerability frames: it is already inside you.
 local function st_hurt_player(h, n)
   player.hp = player.hp - n
-  local most = D.game.max_hp or 6
+  local most = D.game.max_hp or 0
+  if most < 1 then most = 6 end
   if player.hp > most then player.hp = most end
   if player.hp <= 0 and not player.dead then
     player.hp, player.dead, player.dead_t = 0, true, 0
@@ -1414,7 +1419,8 @@ function _init()
   -- two read it as two, so a game could not begin at the top-left corner of its first map: 0 went
   -- in and the player came out at 2,2. It also made "start a test run here" impossible at 0,0.
   player.x, player.y = (D.game.start_x or 0) * TILE, (D.game.start_y or 0) * TILE
-  player.max_hp = D.game.max_hp or 6
+  player.max_hp = D.game.max_hp or 0
+  if player.max_hp < 1 then player.max_hp = 6 end
   player.hp     = player.max_hp
   player.inv_t, player.atk_t, player.swing = 0, 0, 0
   player.kx, player.ky, player.xp = 0, 0, 0
@@ -1649,13 +1655,14 @@ end
 local function check_level()
   local g = D.game
   if (g.xp_on or 0) == 0 then return end
-  local most = g.max_level or 1
+  local most = g.max_level or 0
   if most < 1 then most = 1 end
-  local lv = player.level or 1
+  local lv = player.level or 0; if lv < 1 then lv = 1 end
   while lv < most and (player.xp or 0) >= xp_for(lv + 1) do
     lv = lv + 1
     -- a level is worth something: two more health, filled up
-    player.max_hp = (player.max_hp or 6) + 2
+    local mh = player.max_hp or 0; if mh < 1 then mh = 6 end
+    player.max_hp = mh + 2
     player.hp = player.max_hp
     U.msg, U.msg_t = "LEVEL " .. lv, 120
   end
@@ -1703,7 +1710,10 @@ local function quest_finish(id)
   if r.faction and (r.standing or 0) ~= 0 then
     U.standing[r.faction] = (U.standing[r.faction] or 0) + r.standing
   end
-  if r.reward_item then inv_add(r.reward_item, r.reward_count or 1) end
+  if r.reward_item then
+    local rc = r.reward_count or 0; if rc < 1 then rc = 1 end
+    inv_add(r.reward_item, rc)
+  end
   if (r.reward_xp or 0) > 0 then player.xp = (player.xp or 0) + r.reward_xp end
   if r.target_item and (r.count or 0) > 0 then inv_remove(r.target_item, r.count) end
   U.msg, U.msg_t = (r.name or "Done") .. " - done", 120
@@ -1718,7 +1728,8 @@ function on_kill(a)
       local r = quest_rec(id)
       if r and r.target_enemy == a.w.id then
         kills[id] = (kills[id] or 0) + 1
-        if kills[id] >= (r.count or 1) then quest_finish(id) end
+        local need = r.count or 0; if need < 1 then need = 1 end
+        if kills[id] >= need then quest_finish(id) end
       end
     end
   end
@@ -1735,7 +1746,8 @@ local function quests_check(ev, arg)
       if r then
         local k = r.kind or 0
         if k == 0 and ev == "item" then
-          if r.target_item and inv_count(r.target_item) >= (r.count or 1) then quest_finish(id) end
+          local need = r.count or 0; if need < 1 then need = 1 end
+          if r.target_item and inv_count(r.target_item) >= need then quest_finish(id) end
         elseif k == 2 and ev == "move" then
           if (r.target_map or 0) == map_i - 1 then
             local dx = player.x // TILE - (r.target_x or 0)
@@ -1990,8 +2002,8 @@ local function do_action(a, t)
   local w = a.what or 0
   if w == 1 then
     say_open(a.text, a.npc)
-  elseif w == 2 then if a.item then inv_add(a.item, a.count or 1) end
-  elseif w == 3 then if a.item then inv_remove(a.item, a.count or 1) end
+  elseif w == 2 then if a.item then local c = a.count or 0; if c < 1 then c = 1 end; inv_add(a.item, c) end
+  elseif w == 3 then if a.item then local c = a.count or 0; if c < 1 then c = 1 end; inv_remove(a.item, c) end
   elseif w == 4 then if a.meter then meter_add(a.meter + 1, a.amount or 0) end
   elseif w == 5 then if a.status then st_add(player, a.status) end
   elseif w == 6 then if a.status then st_clear(player, a.status) end
@@ -2008,9 +2020,10 @@ local function do_action(a, t)
   elseif w == 13 or w == 14 then
     local tx, ty = player.x // TILE, player.y // TILE
     if t then tx, ty = t.x + t.w // 2, t.y + t.h // 2 end
+    local many = a.amount2 or 0; if many < 1 then many = 1 end
     if w == 13 then
-      if a.enemy then spawn_at(0, a.enemy, tx, ty, a.amount2 or 1) end
-    elseif a.spawn_npc then spawn_at(1, a.spawn_npc, tx, ty, a.amount2 or 1) end
+      if a.enemy then spawn_at(0, a.enemy, tx, ty, many) end
+    elseif a.spawn_npc then spawn_at(1, a.spawn_npc, tx, ty, many) end
   elseif w == 15 then remove_here(t)
   elseif w == 16 then
     map_i = (a.target_map or 0) + 1
@@ -2126,8 +2139,9 @@ local function update_triggers()
       elseif when == 1 then go = inside and btnp(A)
       elseif when == 2 then go = true                   -- the map starts: true until it has fired once
       elseif when == 3 then
-        local every = (t.every_sec or 1) * 60
-        go = every > 0 and (frame_t % every) == 0
+        local ev = t.every_sec or 0; if ev < 1 then ev = 1 end
+        local every = ev * 60
+        go = (frame_t % every) == 0
       end
       if go and not trigger_allowed(t) then go = false end
       -- How often it may go off. These four used to come out as two: "every time" and "while inside"
@@ -2186,7 +2200,8 @@ end
 -- Everything you could make right now, at the station you are standing at.
 local function recipe_can(r)
   for k = 1, 4 do
-    local it, n = r["in" .. k], r["n" .. k] or 1
+    local it, n = r["in" .. k], r["n" .. k] or 0
+    if n < 1 then n = 1 end
     if it and inv_count(it) < n then return false end
   end
   return true
@@ -2196,10 +2211,14 @@ local function recipe_make(i)
   local r = recipe_rec(i)
   if not r or not recipe_can(r) then return false end
   for k = 1, 4 do
-    local it, n = r["in" .. k], r["n" .. k] or 1
+    local it, n = r["in" .. k], r["n" .. k] or 0
+    if n < 1 then n = 1 end
     if it then inv_remove(it, n) end
   end
-  if r.out_item then inv_add(r.out_item, r.out_count or 1) end
+  if r.out_item then
+    local oc = r.out_count or 0; if oc < 1 then oc = 1 end
+    inv_add(r.out_item, oc)
+  end
   -- a recipe has no sound field of its own; the item it makes can carry one
   return true
 end
@@ -2259,12 +2278,13 @@ local function plants_tick()
   for _, p in pairs(U.plants) do
     local c = D.crops[p.crop + 1]
     if c then
-      local stages = c.stages or 1
+      local stages = c.stages or 0; if stages < 1 then stages = 1 end
       if p.stage < stages then
         -- a crop that needs watering only grows on a day it has been watered
         if (c.water or 0) == 0 or p.watered > 0 then
           p.t = p.t + 1
-          if p.t >= (c.days or 1) * day then
+          local days = c.days or 0; if days < 1 then days = 1 end
+          if p.t >= days * day then
             p.t, p.stage = 0, p.stage + 1
             p.watered = 0
           end
@@ -2281,9 +2301,14 @@ end
 
 function plant_harvest(p)
   local c = D.crops[p.crop + 1]
-  if not c or p.stage < (c.stages or 1) then return false end
-  if c.yield then inv_add(c.yield, c.yield_n or 1) end
-  if (c.regrows or 0) ~= 0 then p.stage, p.t = math.max(0, (c.stages or 1) - 1), 0
+  if not c then return false end
+  local stages = c.stages or 0; if stages < 1 then stages = 1 end
+  if p.stage < stages then return false end
+  if c.yield then
+    local yn = c.yield_n or 0; if yn < 1 then yn = 1 end
+    inv_add(c.yield, yn)
+  end
+  if (c.regrows or 0) ~= 0 then p.stage, p.t = math.max(0, stages - 1), 0
   else U.plants[plant_key(p.x, p.y)] = nil end
   return true
 end
@@ -2436,7 +2461,8 @@ local function draw_log()
   draw_frame(2, 2, SW - 3, SH - 3)
   text("QUESTS", 8, 6, 5)
   if (D.game.xp_on or 0) ~= 0 then
-    text("LV " .. (player.level or 1), SW - 40, 6, 4)
+    local lv = player.level or 0; if lv < 1 then lv = 1 end
+    text("LV " .. lv, SW - 40, 6, 4)
   end
   local y = 6 + fontline() + 4
   local n = 0
@@ -2483,7 +2509,7 @@ end
 local function shop_price(r, id)
   local it = D.items and D.items[id + 1]
   local v = it and (it.value or 0) or 0
-  local mk = r.markup or 100
+  local mk = r.markup or 0
   if mk < 1 then mk = 100 end
   local p = (v * mk) // 100
   if p < 1 then p = 1 end
@@ -2561,7 +2587,8 @@ function resume_save()
   local part = split(s, "|")
   local head = split(part[1] or "", ",")
   if head[1] ~= "MB1" then return false end
-  map_i = tonumber(head[2]) or 1
+  map_i = tonumber(head[2]) or 0
+  if map_i < 1 then map_i = 1 end
   if not D.maps[map_i] then map_i = 1 end
   load_map()
   player.x, player.y = tonumber(head[3]) or 0, tonumber(head[4]) or 0
@@ -2740,7 +2767,7 @@ function _draw()
     else
       -- Nobody has chosen a player sprite yet. Draw a plain box rather than nothing, so a first
       -- export is something you can walk around instead of an empty map with invisible controls.
-      local s = D.psize or 8
+      local s = D.psize or 0; if s < 1 then s = 8 end
       rectfill(player.x // 1, player.y // 1, player.x // 1 + s - 1, player.y // 1 + s - 1, 3)
       rect(player.x // 1, player.y // 1, player.x // 1 + s - 1, player.y // 1 + s - 1, 1)
     end
@@ -2764,7 +2791,8 @@ function _draw()
       local by = 3 + (i - 1) * 9 + ((player.max_hp or 0) > 0 and 10 or 0)
       if slot >= 2 and slot <= 3 then by = SH - 10 - (i - 1) * 9 end
       if slot == 4 then bx, by = player.x // 1 - cam.x + 1, player.y // 1 - cam.y - 6 end
-      local shade = m.colour_shade or 4
+      local shade = m.colour_shade or 0
+      if shade < 1 then shade = 4 elseif shade > 5 then shade = 5 end
       palette(m.pal or 0)
       if units == 1 then                                   -- hearts, two points each
         local hv, hn = s.v // 2, (s.max + 1) // 2
