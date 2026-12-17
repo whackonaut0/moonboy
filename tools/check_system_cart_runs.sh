@@ -2,7 +2,7 @@
 # Runs the home screen the way a player does and fails if it ever reports an error.
 #
 # The home screen is a cart like any other, and packing it proves only that it parses. This walks it through
-# every scene with real carts present: splash, the cart list, each Settings row, the credits app and a launch.
+# every scene with real carts present: the gallery, each Settings row, the credits app and a launch.
 # A missing function inside draw_home (the kind of thing a careless edit leaves behind) shows up here and
 # nowhere else.
 # No set -e: a cart error makes the emulator exit non-zero, and every case should still be reported.
@@ -37,32 +37,29 @@ run() {                                   # run <name> <frames> <input> [touch s
         out=$(printf '%s' "$out" | tr -d '\015')   # a Windows binary ends its lines with CRLF
     fi
     rm -rf "$sv"
-    # 3D mode adds a line of its own after the status line, so look through the whole output, not just the last line.
     case "$out" in
         *"state=running"*) echo "ok   $name" ;;
         *) echo "FAIL $name: $(echo "$out" | tr '\n' ' ')"; fails=$((fails + 1)) ;;
     esac
 }
 
-# The splash holds until a button, so every case below presses one first.
-run "splash, held"                 200 ""
-run "splash to home"               260 "20:A"
-run "home, cart list scrolling"    320 "20:A;80:DOWN;100:DOWN;140:UP"
-run "settings, every row"          520 "20:A;60:START;100:DOWN;130:DOWN;160:DOWN;190:DOWN;220:DOWN;250:DOWN;280:DOWN;310:DOWN;340:UP"
-run "settings, changing values"    460 "20:A;60:START;100:RIGHT;120:RIGHT;150:DOWN;180:RIGHT;210:DOWN;240:A;270:DOWN;300:A"
-run "theme row, palettes"          560 "20:A;60:START;100:DOWN;130:DOWN;160:DOWN;190:DOWN;230:RIGHT;260:RIGHT;290:RIGHT;320:LEFT"
-run "font row, every font"         620 "20:A;60:START;100:DOWN;130:DOWN;160:DOWN;190:DOWN;220:DOWN;260:RIGHT;290:RIGHT;320:RIGHT;350:RIGHT;380:RIGHT;410:RIGHT;440:RIGHT;470:RIGHT;500:RIGHT;530:RIGHT"
-run "credits app"                  700 "20:A;60:START;100:DOWN;130:DOWN;160:DOWN;190:DOWN;220:DOWN;250:DOWN;290:A;340:RIGHT;380:RIGHT;420:LEFT;460:B"
-run "about row"                    460 "20:A;60:START;100:DOWN;130:DOWN;160:DOWN;190:DOWN;220:DOWN;250:DOWN;280:DOWN;310:A"
-run "launching a cart"             340 "20:A;80:A"
-run "touch: tapping the list"      300 "20:A" "60-70:80,60;120-130:80,40"
-run "touch: settings and back"     420 "20:A;60:START;300:B" "120-130:120,40;200-210:80,70"
+run "home, held"                   120 ""
+run "home, gallery navigation"     320 "20:RIGHT;60:RIGHT;100:LEFT"
+run "settings, every row"          520 "10:Y;60:DOWN;90:DOWN;120:DOWN;150:DOWN;180:DOWN;210:DOWN;240:DOWN;270:UP"
+run "settings, changing values"    460 "10:Y;60:RIGHT;90:RIGHT;120:DOWN;150:RIGHT;180:DOWN;210:A;240:DOWN;270:A"
+run "theme row, palettes"          560 "10:Y;60:DOWN;90:DOWN;120:DOWN;150:RIGHT;180:RIGHT;210:RIGHT;240:LEFT"
+run "font row, every font"         600 "10:Y;60:DOWN;90:DOWN;120:DOWN;150:DOWN;180:RIGHT;210:RIGHT;240:RIGHT;270:RIGHT;300:RIGHT;330:RIGHT;360:RIGHT;390:RIGHT"
+run "credits app"                  700 "10:Y;60:DOWN;90:DOWN;120:DOWN;150:DOWN;180:DOWN;210:A;260:RIGHT;300:RIGHT;340:LEFT;380:B"
+run "about row"                    460 "10:Y;60:DOWN;90:DOWN;120:DOWN;150:DOWN;180:DOWN;210:DOWN;240:A"
+run "launching a cart"             160 "20:A"
+run "touch: side panel then launch" 160 "" "20-25:240,80;50-55:160,80"
+run "touch: settings and back"     300 "" "20-25:305,10;80-85:80,70;160-165:305,10"
 
-# START held for 3 s has to close a running cart and bring the home screen back, splash and all. Checked by
+# START held for 3 s has to close a running cart and bring the home screen back. Checked by
 # cart id: the home screen is one cart and the game is another, so the id says which one is running.
 home_id=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 60 --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
-in_cart=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 200 --input "20:A;80:A" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
-after=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 520 --input "20:A;80:A;150-450:START" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
+in_cart=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 200 --input "20:A" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
+after=$("$EMU" --home --carts-dir "$CARTS" --headless --frames 520 --input "20:A;150-450:START" --save-dir "$(mktemp -d "${TMPDIR:-/tmp}/mbsysXXXXXX")" 2>&1 | sed -n 's/.*cart_id=\([0-9a-f]*\).*/\1/p')
 if [ "$in_cart" = "$home_id" ]; then
     echo "FAIL launching a cart did not leave the home screen (id stayed $home_id)"; fails=$((fails + 1))
 elif [ "$after" != "$home_id" ]; then
