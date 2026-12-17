@@ -139,7 +139,7 @@ static const ui_field WEAPON_F[] = {
  { "ammo", "Ammo type", F_ENUM, N(weapon_t, ammo), 0,5,1, AMMO,6, NULL, "Melee weapons use None.", 0 },
  { "mag", "Magazine", F_INT, N(weapon_t, mag), 0,200,1, NULL,0, NULL, "0 means it never reloads.", 0 },
  { "reload", "Reload frames", F_INT, N(weapon_t, reload), 0,600,1, NULL,0, NULL, NULL, 0 },
- { "noise", "Noise", F_ENUM, N(weapon_t, noise), 0,4,1, NOISE,5, NULL, "Loud weapons wake anything that listens for sound.", 0 },
+ { "noise", "Noise", F_ENUM, N(weapon_t, noise), 0,4,1, NOISE,5, NULL, "Loud weapons wake anything that listens for sound. 0 is not silent: noise = Noise shot * (noise + 1) / 3, so 0 still makes a third of the shot noise.", 0 },
 
  { "", "Wear", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "durability", "Durability", F_INT, N(weapon_t, durability), 0,9999,1, NULL,0, NULL, "Uses before it breaks. 0 never breaks.", 0 },
@@ -253,7 +253,7 @@ static const ui_field QUEST_F[] = {
  { "target_map", "Which map", F_INT, N(quest_t, target_map), 0,63,1, NULL,0, NULL, NULL, 0, "kind", 0x04u },
  { "target_x", "Reach x", F_INT, N(quest_t, target_x), 0,255,1, NULL,0, NULL, "In tiles. Standing within two tiles of it counts.", 0, "kind", 0x04u },
  { "target_y", "Reach y", F_INT, N(quest_t, target_y), 0,255,1, NULL,0, NULL, NULL, 0, "kind", 0x04u },
- { "time_limit", "Time limit (seconds)", F_INT, N(quest_t, time_limit), 0,36000,1, NULL,0, NULL, "0 means no limit.", 0 },
+ { "time_limit", "Time limit (seconds)", F_INT, N(quest_t, time_limit), 0,36000,1, NULL,0, NULL, "Blank defaults to 60 seconds. 0 is not unlimited: a Survive quest with 0 finishes at once.", 0 },
 
  { "", "Reward", F_TITLE, 0,0, 0,0,0, NULL,0, NULL, NULL, 0 },
  { "reward_item", "Gives item", F_REF, N(quest_t, reward_item), 0,0,0, NULL,0, "item", NULL, 0 },
@@ -408,7 +408,7 @@ static const ui_field GAMEPLAY_F[] = {
  { "slots", "Inventory slots", F_INT, N(gameplay_t, slots), 0,64,1, NULL,0, NULL, "0 turns the inventory off entirely.", 0 },
  { "hotbar", "Quick slots", F_INT, N(gameplay_t, hotbar), 0,8,1, NULL,0, NULL, "Reachable without opening the menu.", 0 },
  { "weight_on", "Weight limit", F_BOOL, N(gameplay_t, weight_on), 0,1,1, NULL,0, NULL, NULL, 0 },
- { "weight_max", "Can carry", F_INT, N(gameplay_t, weight_max), 1,999,1, NULL,0, NULL, NULL, 0, "weight_on", 0x02u },
+ { "weight_max", "Can carry", F_INT, N(gameplay_t, weight_max), 1,999,1, NULL,0, NULL, "Blank defaults to 999. A written 0 is read as 999 too, not as carry nothing; use 1 for the smallest limit.", 0, "weight_on", 0x02u },
  { "money_item", "What people trade in", F_REF, N(gameplay_t, money_item), 0,0,0, NULL,0, "item", "Caps, scrap, coins. Shops charge in this. Leave it blank and nothing can be bought.", 0 },
  { "drop_on_death", "Drop everything on death", F_BOOL, N(gameplay_t, drop_on_death), 0,1,1, NULL,0, NULL, NULL, 0 },
 
@@ -619,7 +619,7 @@ static const ui_field STATUS_F[] = {
  { "snd_start", "Sound when it starts", F_REF, N(status_t, snd_start), 0,0,0, NULL,0, "sound", NULL, 0 },
  { "snd_end", "Sound when it ends", F_REF, N(status_t, snd_end), 0,0,0, NULL,0, "sound", NULL, 0 },
  { "cured_by", "Cured by", F_REF, N(status_t, cured_by), 0,0,0, NULL,0, "item", NULL, 0 },
- { "cure_chance", "Cure works (per cent)", F_INT, N(status_t, cure_chance), 1,100,1, NULL,0, NULL, NULL, 0 },
+ { "cure_chance", "Cure works (per cent)", F_INT, N(status_t, cure_chance), 1,100,1, NULL,0, NULL, "Blank defaults to 100 per cent. The editor's minimum is 1; a hand-written 0 never cures.", 0 },
  { "on_end", "When the time runs out", F_ENUM, N(status_t, on_end), 0,2,1, ONEND,3, NULL, "This is how you build an infection that turns you.", 0 },
  { "becomes", "Turns into", F_REF, N(status_t, becomes), 0,0,0, NULL,0, "enemy", NULL, 0, "on_end", 0x04u },
  { "notes", "Designer notes", F_NOTE, F(status_t, notes), 0,0,0, NULL,0, NULL, NULL, 3 },

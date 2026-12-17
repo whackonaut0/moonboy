@@ -1,8 +1,30 @@
-# Task #79 — fallback inventory (Phase A)
+# Task #79 — fallback inventory (Phase A) and Phase B record
 
-**Status:** Phase A inventory only. No engine code is changed by this file.
+**Status:** Phase A inventory complete; **Phase B complete** (Order 3): the 60 SAFE sites are fixed in two batches, `fps` and faction `start` are fixed, the 35 KEEP sites are documented below as intended behaviour, the 4 FOOTGUN sites are documented in the editor's field help and below, and `tools/check_fallbacks.py` is registered as ctest `apollo_engine2_fallbacks` so no unsafe non-zero fallback returns to a swept site.
 
-**Source:** `apollo/engine2.lua` (2,803 lines at the time of the inventory). **Line numbers refer to that file as it stands in this round.**
+**Source:** `apollo/engine2.lua` (2,803 lines at the time of the Phase A inventory). **Line numbers in the table are Phase A baseline line numbers.** The 60 SAFE fixes and `f.mood` -> `f.start` have moved lines since; `tools/check_fallbacks.py` keys the remaining 38 sites by field name and fallback, not by line number.
+
+## Phase B outcome
+
+| Work | Commit | Result |
+|---|---|---|
+| Batch 1 — sprites, statuses, items, weapons, projectiles, effects, enemies, spawn | `d5fed6f` | 31 SAFE sites clamped/defaulted; red cart `/c/tmp/r13_b1_red.log`, green `/c/tmp/r13_b1_green.log` |
+| Batch 2 — game rules, quests, actions, triggers, recipes, crops, HUD, save, slots | `bab976c` | 29 SAFE sites clamped/defaulted; red `/c/tmp/r13_b2_red.log`, green `/c/tmp/r13_b2_green.log` |
+| `fps` and centurion `f.mood` | `2c3c442` | exporter writes explicit `fps=0` (30 fps) and faction `start=0` (Hostile); engine reads faction `start` (missing = Neutral 2); red `/c/tmp/r13_fps_red.log`, `/c/tmp/r13_mood_red.log`, green `/c/tmp/r13_fps_green.log`, `/c/tmp/r13_mood_green.log`, `/c/tmp/r13_fps_none_green.log` |
+| Regression check | this commit | `tools/check_fallbacks.py` (ctest `apollo_engine2_fallbacks`) expects exactly the 33 KEEP + 4 FOOTGUN + fps engine-read sites (38 occurrences) and checks the exporter's two explicit-zero pass-throughs |
+
+### KEEP sites: intended behaviour (no code change)
+
+The 35 KEEP sites stay as written because zero is a real author choice. Their intended behaviour is the "Proposed treatment" column in the table below: a written 0 is kept by the engine (`x or N` keeps 0 because 0 is truthy in Lua) and means the thing described there. `f.mood` (row 3) and `fps` (row 58) were the two KEEP rows the Director ordered fixed; `f.mood` is now `f.start` honouring 0..4, and `fps` is fixed in the exporter so explicit 0 reaches the engine as 30 while a missing key still defaults to 60. The other 33 KEEP sites have no code change.
+
+### FOOTGUN sites: documented, not changed
+
+| Field | What happens with a written 0 | Where it is documented |
+|---|---|---|
+| `g.weight_max` | Blank and written 0 both read as 999 (unlimited); 1 is the smallest limit | editor "Can carry" help (`gamedata.c`) and row 12 below |
+| `w.noise` | 0 is not silent: noise is `Noise shot * (noise + 1) / 3`, so 0 still makes a third of the shot noise | editor weapon "Noise" help and row 27 below |
+| `r.time_limit` (Survive) | 0 finishes a Survive quest at once; blank defaults to 60 seconds | editor "Time limit" help and rows 69, 94 below |
+| `sr.cure_chance` | Blank defaults to 100%; a hand-written 0 never cures (the editor's minimum is 1) | editor "Cure works" help and row 13 below |
 
 ## What this is
 
