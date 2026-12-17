@@ -21,20 +21,18 @@ $RUN_XVFB wkhtmltopdf --page-size A4 \
             --enable-local-file-access -q \
             .manual.tmp.html MANUAL.pdf
 
-# Cover: the image laid edge to edge on A4, then merged in front of the body.
+# Cover: the image laid edge to edge on A4. The body is rendered to a temporary file, then the
+# cover page is merged in front with a standard-library merger, so make_manual.sh does not need
+# the pypdf package.
 python3 -I - <<'PY'
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
-from pypdf import PdfReader, PdfWriter
 W, H = A4
 c = canvas.Canvas(".cover.tmp.pdf", pagesize=A4)
 c.drawImage("manual/cover.png", 0, 0, width=W, height=H)   # full bleed, no margin
 c.showPage(); c.save()
-w = PdfWriter()
-w.append(PdfReader(".cover.tmp.pdf"))
-w.append(PdfReader("MANUAL.pdf"))
-with open("MANUAL.pdf", "wb") as f:
-    w.write(f)
 PY
-rm -f .manual.tmp.html .body.tmp.md .cover.tmp.pdf
+mv MANUAL.pdf .body.tmp.pdf
+python3 -I "$ROOT/tools/pdf_cover_merge.py" .cover.tmp.pdf .body.tmp.pdf MANUAL.pdf
+rm -f .manual.tmp.html .body.tmp.md .cover.tmp.pdf .body.tmp.pdf
 echo "wrote docs/MANUAL.pdf ($(du -h MANUAL.pdf | cut -f1))"
