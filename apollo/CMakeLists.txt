@@ -128,7 +128,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(apollo_widgets_respond apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(apollo_widgets_respond apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs apollo_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.
