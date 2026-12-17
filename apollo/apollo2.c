@@ -2493,7 +2493,7 @@ static int check_platformer_e2e(const char *png, const char *work)
         E2E(mp && strstr(mp, "kf=") != NULL, "map0.lua does not carry map kinds");
         free(mp);
     }
-    E2E(e2e_read(mb) != NULL, "export button wrote no %s", mb);
+    { char *mbytes = e2e_read(mb); E2E(mbytes != NULL, "export button wrote no %s", mb); free(mbytes); }
 
     e2e_click(r, win, pwpath, ww - 196 + 68 / 2, 4 + 13);
     E2E(!strncmp(status, "Saved ", 6), "save button failed: %s", status);
@@ -2544,7 +2544,7 @@ static int check_platformer_e2e(const char *png, const char *work)
     char oldmb[760];
     snprintf(oldmb, sizeof oldmb, "%s", opath);
     { size_t l = strlen(oldmb); if (l > 5 && !strcmp(oldmb + l - 5, ".moon")) oldmb[l - 5] = 0; strcat(oldmb, ".mbc"); }
-    E2E(e2e_read(oldmb) != NULL, "old project export wrote no cart %s", oldmb);
+    { char *obytes = e2e_read(oldmb); E2E(obytes != NULL, "old project export wrote no cart %s", oldmb); free(obytes); }
 
     brand_shutdown();
     ui_shutdown();
