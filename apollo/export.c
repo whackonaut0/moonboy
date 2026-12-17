@@ -358,7 +358,13 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                 case F_INT: case F_BOOL: case F_ENUM: case F_PALETTE: {
                     int iv = *(const int *)v;
                     if (tilekey(tilekeys, fl->key)) iv *= g_sub;
-                    if (iv) fprintf(f, "%s=%d,", fl->key, iv);
+                    /* Two enum settings use zero as a real choice, not blank: 30 fps and a
+                       Hostile faction. The engine reads a missing field as the blank default
+                       (60 fps, Neutral), so those zeros have to be written out. */
+                    int keepzero = sc->kind && fl->key &&
+                        ((!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "fps")) ||
+                         (!strcmp(sc->kind, "faction") && !strcmp(fl->key, "start")));
+                    if (iv || keepzero) fprintf(f, "%s=%d,", fl->key, iv);
                     break;
                 }
                 /* A reference is -1 when the author left it blank and 0 when they picked the very first

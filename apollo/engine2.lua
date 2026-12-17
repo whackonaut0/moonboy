@@ -137,7 +137,9 @@ local inv    = {}       -- what the player is carrying: { item = which record, n
 local function fac_mood(id)
   local f = D.factions and D.factions[id + 1]
   if not f then return 2 end                    -- Neutral when there is no faction at all
-  return (f.mood or 2) + ((U.standing[id] or 0) // 25)
+  local start = f.start                     -- the editor's field is "start"; missing means Neutral
+  if start == nil then start = 2 end
+  return start + ((U.standing[id] or 0) // 25)
 end
 
 -- Which record a placed actor came from. Kind 0 is an enemy, 1 an NPC, 2 a mount; the editor keeps
