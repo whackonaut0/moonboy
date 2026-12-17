@@ -59,16 +59,16 @@ Backlight comes on after the first frame is drawn.
 
 | Check | OK | Notes |
 |---|---|---|
-| The launcher appears directly: black background, slim top strip with five placeholder glyphs, three portrait panels, light bottom info panel | [ ] | |
-| The center panel is bright red; the side panels are near-black; empty slots are dark | [ ] | |
+| The launcher appears directly: black background, slim top strip with five placeholder glyphs, three grey-framed portrait panels, light bottom info panel | [ ] | |
+| The selected cart's cover fills the center panel, or a dashed placeholder if it has no cover; neighbour covers sit in the side panels; empty slots stay dark | [ ] | |
 | Text is readable and not mirrored | [ ] | |
-| LEFT/RIGHT moves the red selection and updates the segmented selector meter and the bottom title/author | [ ] | |
+| LEFT/RIGHT moves the selection and updates the segmented selector meter and the bottom title/author | [ ] | |
 | START or A launches the selected cart; Y or a tap on the gear opens Settings | [ ] | |
 | BOOT tap moves the selection; BOOT hold 0.7 s starts the highlighted cart | [ ] | |
 
 Choose the cart **diag** (diagnostics). It is six pages; **X** moves to the next page, **Y** back, and START held 3 s leaves. Page 1 SCREEN (TOP arrow, amber top-left marker, four colour bars, a one-pixel border), 2 BUTTONS, 3 TOUCH, 4 PALETTES, 5 SOUND, 6 FACTS.
 
-**Page 6 FACTS is the one to photograph.** It shows what the firmware measured at boot - PSRAM, free internal SRAM, what a game is left with, which touch controller answered, the cart size and the Lua heap - the same numbers as the serial lines in section B. If you are at a bench with no laptop, that page is the boot report.
+**Page 6 FACTS is the one to photograph.** It shows PSRAM free/total, live internal SRAM, what a game is left with at boot (`A GAME GETS`, the boot-derived `sram_flat`), which touch controller answered, the cart size, the Lua heap and the screen. The boot-derived/static values match section B; the live free-memory lines on this page can differ from the serial lines because time has passed and the diag cart is running. If you are at a bench with no laptop, that page is the boot report. It does not show SD card presence, save-slot IO or the audio output path yet; see `docs/HARDWARE_DAY_DIAG_READINESS.md`.
 
 | Check | If wrong, change in `idf.py menuconfig` -> Moonboy | OK |
 |---|---|---|
@@ -113,7 +113,7 @@ After changing a setting: `idf.py build flash monitor` again. Final settings tha
 
 ## E. Speed and memory
 
-Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most drawing work of the samples), **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. Pack slope and storm onto the SD card first (they are SDK samples, not embedded). After about 4 seconds of running, the monitor prints a line every 240 frames:
+Start each cart in turn: **slope** (MOON SLOPE: a scrolling course, the most drawing work of the samples), **storm** (thunder: drum-kit crash and wind; its LED flashes need the LED strip, which is not connected yet) and **diag**. Insert the day-one SD card first (`docs/DAY_ONE_CARD.md`): slope and storm are SDK samples distributed on the SD card only, not embedded in the firmware; the launcher and DIAGNOSTICS are the embedded system carts. After about 4 seconds of running, the monitor prints a line every 240 frames:
 `240 frames in ... ms (... fps); core ... ms, present ... ms per frame; lua ... B (peak); free heap ... (min ...)`
 
 | Cart | fps | core ms | present ms | Lua bytes | free heap min |
@@ -133,10 +133,12 @@ If a cart does not start and the monitor says "out of memory", write down the me
 | Holding BOOT for 1.5 s does the same (BOOT stands in for START until the buttons are wired) | [ ] |
 | After returning, another cart can be started | [ ] |
 
-## G. Optional: SD card
+## G. SD card and the day-one sample card
 
-1. Format a card FAT32, create a folder `carts`, copy `.mbc` files into it (packed on the PC with `moonboy-emu --pack out.mbc path/to/cartfolder`).
-2. Insert, reset the board. The carts should be listed in the menu after the system carts (the launcher and DIAGNOSTICS; games load from the SD card only and are never built in). Carts above the documented 5 MB game-cart ceiling (`MB_CART_MAX_BYTES`) are refused with a message (`cart is X KB, this firmware allows 5120 KB`). Embedded system carts have a separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard (default 128 KB); it is not a game limit.
+1. Format a card FAT32, create a folder `carts` at the card root, and copy the day-one sample card's `carts/` folder into it (`docs/DAY_ONE_CARD.md`; build it with `tools/make_day_one_card.sh`): `slope.mbc`, `storm.mbc`, `hello.mbc`, `cover.mbc` and the small examples. Pack single folders on the PC with `moonboy-emu --pack out.mbc path/to/cartfolder` if you change them.
+2. Insert the card before resetting the board. The boot log prints `SD card mounted: <name>` (or `no usable SD card (...)`), and the launcher lists embedded DIAGNOSTICS first and then the SD `.mbc` carts. Games load from the SD card only and are never built in; the launcher and DIAGNOSTICS are system software.
+3. `COVER SAMPLE` carries a 64 x 96 `cover.png` and should show it in the carousel; carts without a cover show the dashed placeholder. Carts with an `id:` in `meta.txt` keep their save slot; without one the slot is tied to the cart file.
+4. SD game carts are accepted up to the documented **5 MB** ceiling (`MB_CART_MAX_BYTES`, 5120 KB). A larger cart is refused with `cart is X KB, this firmware allows 5120 KB`. Embedded system carts use the separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard (default 128 KB); it is not a game limit.
 
 Result: ______________
 

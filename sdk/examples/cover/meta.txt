@@ -1,0 +1,6 @@
+title: COVER SAMPLE
+author: Moonboy SDK
+version: 0.1
+description: A tiny sample carrying launcher cover art.
+id: moonboy.sample.cover
+palette: 0
