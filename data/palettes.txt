@@ -16,7 +16,7 @@
 # Palette 50 would need colour number 255 and the live palette would run off the end of a byte. Sixty palettes needs
 # a two-byte framebuffer, which doubles the framebuffer and would take the room the 4096-tile sheet is using.
 #
-# Palettes 45-49 were drafted by Claude on 2026-12-08, when the owner asked for more under the same rules, to fill
+# Palettes 45-49 were drafted on 2026-12-08, when the owner asked for more under the same rules, to fill
 # five monster types the first forty-five cover badly: ice, volcanic rock, the deep sea, lightning and poison. Ten
 # more are written and waiting in data/palettes-extra.txt for the day the framebuffer widens, or to swap in for any
 # of these five. The owner is a professional artist and these are drafts standing in until he says otherwise -
