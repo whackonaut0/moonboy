@@ -587,6 +587,11 @@ local function update_player_side()
     local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
     if heard > 0 then make_noise(heard) end
   end
+  -- Shallow water splashes, the same trigger, cadence and value as top-down.
+  if in_water and player.moving and frame_t % 20 == 0 then
+    local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
+    if heard > 0 then make_noise(heard) end
+  end
 
   local acc, fric = g.accel or 0, g.friction or 0
   if acc > 0 then
@@ -845,6 +850,13 @@ local function update_player()
   if k == T_WATER or k == T_SLOW then sp = sp * 0.5 end
 
   if (g.stealth or 0) ~= 0 and (ax ~= 0 or ay ~= 0) and frame_t % 20 == 0 then
+    local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
+    if player.crouching then heard = heard // 2 end
+    if heard > 0 then make_noise(heard) end
+  end
+  -- Shallow water splashes: its tile description promised that walking through it makes noise.
+  -- Same cadence and value as the movement noise, and it works even when Stealth is off.
+  if k == T_WATER and (ax ~= 0 or ay ~= 0) and frame_t % 20 == 0 then
     local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
     if player.crouching then heard = heard // 2 end
     if heard > 0 then make_noise(heard) end

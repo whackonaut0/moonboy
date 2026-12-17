@@ -2,9 +2,8 @@
 
 **Status:** design approved by the Director on 2026-12-17 (UTC). Phases 1 (movement) and 2
 (collisions and ground behavior) have landed. After the Phase 2 audit the Director ruled on two
-findings: Ruling 1 (action-block parity, wired through authored button settings) is landed; Ruling 2
-(water splash noise in both views) and Phase 3 follow. The design was written before any engine
-change.
+findings: Ruling 1 (action-block parity, wired through authored button settings) and Ruling 2 (water splash
+noise in both views) are landed; Phase 3 follows. The design was written before any engine change.
 
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.

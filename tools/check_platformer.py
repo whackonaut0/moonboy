@@ -604,6 +604,40 @@ def run_ruling1(s: Suite, tmp: Path):
     s.check("r1_remap_menu", c_remap_menu)
 
 
+# ---- Ruling 2: shallow-water splash noise in both views ----
+
+def run_ruling2(s: Suite, tmp: Path):
+    floor = [(x, 6) for x in range(20)]
+    water = {(x, 5): 2 for x in range(3, 12)}
+
+    def splash_case(name, base, wet, buttons, want):
+        frames = 30
+        checks = 'need(_splash == ' + str(want) + ', "splash noise=" .. tostring(_splash) .. " expected ' + str(want) + '");'
+        extra = ("if _pf == 1 then _splash = 0 end\n"
+                 "  if U.noise_t > 0 and U.noise_now > _splash then _splash = U.noise_now end")
+        probe = probe_wrap(frames, checks, "ok", extra=extra)
+        cart = make_cart(tmp, name, dict(base, start_x=1, start_y=5, stealth=0,
+                                         noise_walk=5, noise_run=8, max_hp=100),
+                         20, 10, floor, kinds=water if wet else None, probe=probe)
+        run_emu(s.emu, cart, frames, spans(span(1, 30, buttons)))
+
+    def c_topdown():
+        base = {"walk": 1}
+        splash_case("r2_td_wet_walk", base, True, "RIGHT", 5)
+        splash_case("r2_td_dry_walk", base, False, "RIGHT", 0)
+        splash_case("r2_td_wet_run", dict(base, run=2), True, "B+RIGHT", 8)
+        return "top-down: wet=5, dry=0, run=8"
+    s.check("r2_splash_topdown", c_topdown)
+
+    def c_side():
+        base = {"view": 1, "walk": 1}
+        splash_case("r2_side_wet_walk", base, True, "RIGHT", 5)
+        splash_case("r2_side_dry_walk", base, False, "RIGHT", 0)
+        splash_case("r2_side_wet_run", dict(base, run=2), True, "B+RIGHT", 8)
+        return "side-on: wet=5, dry=0, run=8"
+    s.check("r2_splash_side", c_side)
+
+
 def run_phase2(s: Suite, tmp: Path):
     # One-way Ledge: jump from below, pass through, land on top.
     def c_ledge_below():
@@ -1081,6 +1115,7 @@ def main() -> int:
         run_phase1(s, tmp)
         run_phase2(s, tmp)
         run_ruling1(s, tmp)
+        run_ruling2(s, tmp)
         if apollo is not None:
             try:
                 run_exports(s, tmp)
