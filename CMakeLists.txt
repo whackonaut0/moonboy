@@ -129,7 +129,12 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   # The beginner's example must export AND run - exporting alone hid a frame-one crash.
   if(TARGET apollo2)
     add_test(NAME example_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_example_cart.sh $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
+    # The day-one sample suite - slope, storm, hello, dots, tiles, coroutine, cover - run headless so
+    # they cannot silently rot. hello is exported by the editor first, then the cart is run.
+    add_test(NAME sample_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_examples.sh $<TARGET_FILE:moonboy-emu> $<TARGET_FILE:apollo2>)
   endif()
+  # The launcher with zero, one, two and many games, a corrupt cart, and a cart that fails to start.
+  add_test(NAME launcher_edges COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_launcher_edges.sh $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/system)
   if(Python3_Interpreter_FOUND)
     add_test(NAME topdown_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_topdown_trace.py
              --emu $<TARGET_FILE:moonboy-emu>)

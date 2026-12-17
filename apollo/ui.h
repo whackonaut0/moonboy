@@ -107,5 +107,6 @@ void ui_modal_set(ui_rect r);
 void ui_modal_clear(void);
 SDL_Renderer *ui_renderer(void);
 
-/* For the interaction test: is a dropdown list showing right now? */
+/* For the interaction test: is a dropdown list showing right now, and what does row i say? */
 int ui_popup_open(void);
+const char *ui_popup_label(int i);

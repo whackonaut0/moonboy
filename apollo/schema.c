@@ -301,16 +301,20 @@ int ui_form(const ui_schema *s, void *rec)
         case F_PALETTE: changed |= ui_palette_field(f->label, (int *)p); break;
         case F_ANIM: break;      /* handled above */
         case F_REF: {
-            /* the choices are whatever that other table holds right now, plus "none" */
-            static const char *names[257];
+            /* The choices are whatever that other table holds right now, plus "none". Each field
+               slot keeps its own list: one shared array was overwritten by the next reference field
+               in the same frame, so an open list showed another table's names and picking one wrote
+               an index from the wrong table. */
+            static const char *names[128][257];
+            int slot = i < 128 ? i : 127;
             ui_table *o = tbl_find(f->ref);
             int n = 0;
-            names[n++] = "(none)";
-            if (o) for (int k = 0; k < o->n && n < 256; k++) names[n++] = tbl_name(o, k);
+            names[slot][n++] = "(none)";
+            if (o) for (int k = 0; k < o->n && n < 256; k++) names[slot][n++] = tbl_name(o, k);
             int idx = *(int *)p + 1;
             if (idx < 0) idx = 0;
             if (idx >= n) idx = 0;
-            if (ui_dropdown(f->label, &idx, names, n)) { *(int *)p = idx - 1; changed = 1; }
+            if (ui_dropdown(f->label, &idx, names[slot], n)) { *(int *)p = idx - 1; changed = 1; }
             if (!strcmp(f->ref, "sound")) {
                 ui_rect row = ui_last_rect();
                 sound_buttons(row, *(int *)p);

@@ -6,6 +6,7 @@
  * came out. Run by ctest. */
 #include "ui.h"
 #include "sheets.h"
+#include "schema.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -153,6 +154,107 @@ int main(void)
         CHECK(!pal_pick_active(), "palette picker stayed open after a pick");
         CHECK(target != 3, "the pick did not change the palette (still %d)", target);
         CHECK(target >= 0 && target < NPAL, "the pick wrote %d, which is not a palette", target);
+    }
+
+    /* ---- two reference fields in one form must each keep their own list ----
+       The list behind an F_REF dropdown was one static array shared by every reference field in the
+       form. The next field overwrote it in the same frame, so an open list showed another table's
+       names and picking one wrote an index from the wrong table. */
+    {
+        typedef struct { char name[32]; int a, b; } refrec_t;
+        typedef struct { char name[32]; } refitem_t;
+        static const ui_field RF[] = {
+            { "a", "First", F_REF, offsetof(refrec_t, a), 0, 0.0f, 0.0f, 0.0f, NULL, 0, "thing", NULL, 0, NULL, 0 },
+            { "b", "Second", F_REF, offsetof(refrec_t, b), 0, 0.0f, 0.0f, 0.0f, NULL, 0, "other", NULL, 0, NULL, 0 },
+        };
+        static const ui_schema RS = { "refrec", "REFS", "refrec", sizeof(refrec_t),
+                                      offsetof(refrec_t, name), sizeof(((refrec_t *)0)->name), RF, 2, 8, NULL, 0 };
+        static const ui_schema IS = { "thing", "THINGS", "thing", sizeof(refitem_t),
+                                      offsetof(refitem_t, name), sizeof(((refitem_t *)0)->name), NULL, 0, 8, NULL, 0 };
+        static const ui_schema OS = { "other", "OTHERS", "other", sizeof(refitem_t),
+                                      offsetof(refitem_t, name), sizeof(((refitem_t *)0)->name), NULL, 0, 8, NULL, 0 };
+        ui_table tt, ot;
+        tbl_registry_clear();
+        tbl_init(&tt, &IS); tbl_register(&tt);
+        tbl_init(&ot, &OS); tbl_register(&ot);
+        tbl_add(&tt); tbl_add(&tt); tbl_add(&tt);
+        tbl_add(&ot);
+        refrec_t rec; memset(&rec, 0, sizeof rec); rec.a = -1; rec.b = -1;
+        for (int f = 0; f < 4; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        int ry = row_y(0), rx = ctl_x();
+        ev_move(rx, ry); ev_down(rx, ry);
+        for (int f = 0; f < 3; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        ev_up(rx, ry);
+        for (int f = 0; f < 3; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        CHECK(ui_popup_open(), "reference dropdown did not open");
+        CHECK(ui_popup_label(1) && !strcmp(ui_popup_label(1), "New thing 1"),
+              "the open reference list shows [%s], not the first field's own table",
+              ui_popup_label(1) ? ui_popup_label(1) : "(null)");
+        int row = ui_line_h() + 4;
+        int oy = ry + 13 + 2 + row * 1 + row / 2;
+        ev_move(rx + 20, oy);
+        for (int f = 0; f < 2; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        ev_down(rx + 20, oy);
+        for (int f = 0; f < 2; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        ev_up(rx + 20, oy);
+        for (int f = 0; f < 2; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_form(&RS, &rec);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        CHECK(rec.a == 0 && rec.b == -1, "picking row 2 of the first reference set a=%d b=%d, wanted 0,-1", rec.a, rec.b);
+        CHECK(!ui_popup_open(), "reference dropdown stayed open after picking");
+        tbl_free(&tt); tbl_free(&ot);
+        tbl_registry_clear();
+    }
+
+    /* ---- an open dropdown whose owner disappears closes itself ----
+       Switching tabs with the keyboard while a dropdown was open left the list painted over the new
+       tab forever: its owner was never drawn again, so no click could reach the list and nothing
+       closed it. */
+    {
+        int v = 0;
+        for (int f = 0; f < 2; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_dropdown("Owned", &v, OPTS, 4);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        int ry = row_y(0), rx = ctl_x();
+        ev_move(rx, ry); ev_down(rx, ry); screen(); ev_up(rx, ry); screen();
+        CHECK(ui_popup_open(), "dropdown did not open before the tab-switch check");
+        /* the owner is simply not drawn this frame, as on a tab switch */
+        ui_begin(800, 600);
+        ui_panel(ui_r(0, 0, 800, 600), NULL);
+        ui_row1(26); ui_label("another tab");
+        ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        CHECK(!ui_popup_open(), "a dropdown stayed open after its owner stopped being drawn");
     }
 
     ui_shutdown();

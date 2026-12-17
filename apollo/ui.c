@@ -63,7 +63,7 @@ static struct {
 
     ui_rect modal; int modal_on;
     /* one open dropdown at a time */
-    struct { uint32_t id; ui_rect r; int n; const char *const *opts; int open, open_val; unsigned opened, ate; } pop;
+    struct { uint32_t id; ui_rect r; int n; const char *const *opts; int open, open_val; unsigned opened, ate, seen; } pop;
     /* one tooltip at a time */
     struct { int on, x, y; char txt[256]; } tip;
     /* drag payload */
@@ -334,7 +334,8 @@ void ui_end(void)
         }
         /* A choice is taken in ui_dropdown on the release frame, while the caller is still on the
          * stack. This only draws the list and closes it if its owner was not drawn that frame. */
-        if (S.pop.opened == S.frame_no) { /* just opened; let it be seen before it can be dismissed */ }
+        if (S.pop.seen != S.frame_no) S.pop.open = 0;      /* owner gone (tab switch, scrolled away) */
+        else if (S.pop.opened == S.frame_no) { /* just opened; let it be seen before it can be dismissed */ }
         else if (!S.down && S.pdown && !blocked(S.press_x, S.press_y)) S.pop.open = 0;   /* click away */
         else if (S.keys[SDL_SCANCODE_ESCAPE]) S.pop.open = 0;
     }
@@ -945,6 +946,7 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
     if (*v >= n) *v = n ? n - 1 : 0;
 
     int open_here = (S.pop.open && S.pop.id == id);
+    if (open_here) S.pop.seen = S.frame_no;          /* the owner is on screen this frame */
     int hit_ctl = ui_click(ctl);
     /* Take the choice here rather than in ui_end: callers that pass a local and copy it back only
      * on a true return (and the record pointer must not be left dangling after a tab returns) need
@@ -978,7 +980,7 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
             if (y + h > S.win_h - 4) y = ctl.y - h;            /* flip up near the bottom */
             if (y < 2) { y = 2; if (h > S.win_h - 4) h = S.win_h - 4; }
             S.pop.open = 1; S.pop.id = id; S.pop.n = n; S.pop.opts = opts; S.pop.open_val = *v;
-            S.pop.opened = S.frame_no; S.pop.ate = S.frame_no;
+            S.pop.opened = S.frame_no; S.pop.ate = S.frame_no; S.pop.seen = S.frame_no;
             S.pop.r = ui_r(ctl.x, y, ctl.w, h);
         }
     }
@@ -1097,6 +1099,11 @@ int ui_drop(ui_rect r, const char *kind, int *value)
 }
 
 int ui_popup_open(void) { return S.pop.open; }
+const char *ui_popup_label(int i)
+{
+    if (!S.pop.open || i < 0 || i >= S.pop.n || !S.pop.opts || !S.pop.opts[i]) return NULL;
+    return S.pop.opts[i];
+}
 
 void ui_modal_set(ui_rect r) { S.modal = r; S.modal_on = 1; }
 void ui_modal_clear(void)    { S.modal_on = 0; }

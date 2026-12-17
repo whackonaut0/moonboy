@@ -2498,6 +2498,38 @@ static int check_platformer_e2e(const char *png, const char *work)
     e2e_click(r, win, pwpath, ww - 196 + 68 / 2, 4 + 13);
     E2E(!strncmp(status, "Saved ", 6), "save button failed: %s", status);
 
+    /* 4b. Reload reads the map file too, not only the project file. Change a cell on disk, press
+       reload, and the map in memory must match what is on disk - it used to keep the old map and
+       still say "Reloaded". */
+    {
+        char wfile[760];
+        snprintf(wfile, sizeof wfile, "%s.world", ppath);
+        char *wt = e2e_read(wfile);
+        E2E(wt != NULL, "the saved world file is missing");
+        if (wt) {
+            char *p = strstr(wt, "layer 0\n");
+            E2E(p != NULL, "the saved world has no ground layer");
+            char *comma = p ? strchr(p + 8, ',') : NULL;
+            E2E(comma != NULL, "the saved ground layer is malformed");
+            if (comma) {
+                FILE *of = fopen(wfile, "wb");
+                E2E(of != NULL, "cannot rewrite the world file");
+                if (of) {
+                    fwrite(wt, 1, (size_t)(p + 8 - wt), of);
+                    fputs("8:0", of);                       /* tile 7, palette 0: not what the map held */
+                    fwrite(comma, 1, strlen(comma), of);
+                    fclose(of);
+                }
+            }
+            free(wt);
+        }
+        e2e_click(r, win, pwpath, ww - 122 + 68 / 2, 4 + 13);
+        E2E(!strncmp(status, "Reloaded ", 9), "reload button failed: %s", status);
+        map_t *m0 = world_map();
+        E2E(m0 && *world_cell(m0, 0, 0, 0) == 8, "reload kept the old map cell (%d, expected 8)",
+            m0 ? (int)*world_cell(m0, 0, 0, 0) : -1);
+    }
+
     /* 5. An old project with no gravity_on line must preview as it exports: falling. */
     char *ptext = e2e_read(ppath);
     E2E(ptext != NULL, "saved project missing");
@@ -2565,6 +2597,7 @@ static int show_roll = 1;         /* the roll is what most people came to the SO
 static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
 {
         int ww, wh; SDL_GetWindowSize(win, &ww, &wh);
+        if (cur < 0 || cur >= NTAB) cur = 0;
         ui_begin(ww, wh);
 
         if (!ui_want_text()) {
@@ -2658,7 +2691,19 @@ static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
             ui_line_rect(sv, UI_MINT); ui_draw_text_c(sv, "save", ui_hover(sv) ? UI_PALE : UI_MINT);
             ui_line_rect(ld, UI_MINT); ui_draw_text_c(ld, "reload", ui_hover(ld) ? UI_PALE : UI_MINT);
             if (ui_click(sv)) { int okw = world_save(wpath); snprintf(status, sizeof status, save_all(proj) && okw ? "Saved %s" : "COULD NOT SAVE %s", proj); }
-            if (ui_click(ld)) snprintf(status, sizeof status, load_all(proj) ? "Reloaded %s" : "No file %s", proj);
+            if (ui_click(ld)) {
+                /* Reload means every file the project is made of, not only the project file. It used
+                   to leave the old map, its actors and the old cover on screen while saying
+                   "Reloaded", so the map you saw was not the map on disk. */
+                int okp = load_all(proj);
+                if (okp) {
+                    world_load(wpath);
+                    cover_free(&COVER); cover_init(&COVER);
+                    cover_load_project(&COVER, proj, r);
+                    if (spr_sheet_sel >= NSHEET) spr_sheet_sel = NSHEET ? NSHEET - 1 : 0;
+                }
+                snprintf(status, sizeof status, okp ? "Reloaded %s" : "No file %s", proj);
+            }
         }
 
         /* the skin picker sits at the right of the tab row */
@@ -2931,13 +2976,23 @@ int main(int argc, char **argv)
             return check_import(i + 1 < argc ? argv[i + 1] : NULL);
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--skin") && i + 1 < argc) { theme_sel = atoi(argv[++i]); want_skin = 1; }
+        /* clamped, because a tab or skin number outside the real range indexed past the arrays
+           behind them and took the editor down before its first frame (--tab 999 / --tab -3) */
+        else if (!strcmp(argv[i], "--tab") && i + 1 < argc) {
+            cur = atoi(argv[++i]);
+            if (cur < 0 || cur >= NTAB) cur = 0;
+        }
+        else if (!strcmp(argv[i], "--skin") && i + 1 < argc) {
+            theme_sel = atoi(argv[++i]);
+            if (theme_sel < THEME_OWN || theme_sel >= NPAL) theme_sel = THEME_OWN;
+            want_skin = 1;
+        }
         else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
             if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
         }
         else snprintf(proj, sizeof proj, "%s", argv[i]);
     }
+    if (frames < 0) frames = 0;          /* a negative frame count never reached the quit test */
     if (shot && !frames) frames = 3;
 
     sheets_init();

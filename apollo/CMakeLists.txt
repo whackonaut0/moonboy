@@ -76,6 +76,8 @@ endif()
 
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME apollo_widgets_respond COMMAND ui_test)
+  # Out-of-range test flags (--tab 999, --skin 9999, negative --frames) must not crash the editor.
+  add_test(NAME apollo_cli_args COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_cli_args.sh $<TARGET_FILE:apollo2>)
   add_test(NAME apollo_sfx_shapes COMMAND apollo2 --check-shapes)
   add_test(NAME apollo_engine2_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_engine2_current.sh)
   add_test(NAME apollo_project_compat COMMAND apollo2 --check-compat ${CMAKE_SOURCE_DIR}/tests/project_v1.moon)
@@ -128,7 +130,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(apollo_widgets_respond apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs apollo_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(apollo_widgets_respond apollo_cli_args apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs apollo_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.
