@@ -157,6 +157,27 @@ static void tables_init(void)
     tbl_add(&GAME);                      /* the one and only */
 }
 
+/* The platformer settings an older project may not have in its file at all. The engine treats a
+ * missing setting as its playable default, so the editor shows that same value before exporting:
+ * a project with no gravity_on line previews falling, exactly as it exports. */
+static void gameplay_defaults(gameplay_t *g)
+{
+    if (!g) return;
+    if (!(g->seen & GP_SEEN_FPS)) g->fps = 1;
+    if (!(g->seen & GP_SEEN_GRAVITY_ON)) g->gravity_on = 1;
+    if (!(g->seen & GP_SEEN_JUMP)) g->jump = 3.0f;
+    if (!(g->seen & GP_SEEN_COYOTE)) g->coyote = 6;
+    if (!(g->seen & GP_SEEN_VAR_JUMP)) g->var_jump = 1;
+    if (g->gravity <= 0.0f) g->gravity = 0.35f;
+    if (g->fall_max <= 0.0f) g->fall_max = 8.0f;
+    if (g->jumps < 1) g->jumps = 1;
+    if (!(g->seen & GP_SEEN_BTN_JUMP)) g->btn_jump = 4;
+    if (!(g->seen & GP_SEEN_BTN_RUN)) g->btn_run = 5;
+    if (!(g->seen & GP_SEEN_BTN_ACTION)) g->btn_action = g->view == 1 ? 2 : 4;
+    if (!(g->seen & GP_SEEN_BTN_USE)) g->btn_use = 6;
+    if (!(g->seen & GP_SEEN_BTN_SLOTS)) g->btn_slots = 7;
+}
+
 /* The rules a zombie action-RPG wants, so the tab is useful before it is touched. */
 static void seed_gameplay(void)
 {
@@ -434,6 +455,7 @@ static int load_all(const char *path)
     art_apply();
     for (int i = 0; i < NDATA; i++) T[i].t.sel = 0;
     if (!GAME.n) { tbl_add(&GAME); seed_gameplay(); }
+    else gameplay_defaults(tbl_sel(&GAME));
     if (g_proj_format > MB_PROJECT_FORMAT)
         printf("note: this project was saved by a newer Moonside Editor (format %d, this one knows %d). "
                "It opened, but anything that build added is not here.\n", g_proj_format, MB_PROJECT_FORMAT);
@@ -1260,6 +1282,9 @@ static int check_compat(const char *path)
     return bad ? 1 : 0;
 }
 
+static int engine_mentions_name(const char *key);
+static const char *name_unread_reason(const char *k);
+
 static int selftest(void)
 {
     tables_init();
@@ -1367,6 +1392,23 @@ static int selftest(void)
         _rmdir(cdir);
 #endif
     }
+    /* The unread-name guard matches whole identifiers and the platformer settings are genuinely read;
+       gravity_on is named explicitly so a zero seed cannot hide it again. */
+    {
+        const char *must[] = { "gravity_on", "gravity", "jump", "jumps", "fall_max", "coyote", "var_jump" };
+        for (unsigned i = 0; i < sizeof must / sizeof *must; i++)
+            if (!engine_mentions_name(must[i])) {
+                printf("FAIL: the engine does not read %s\n", must[i]); bad = 1;
+            }
+        if (engine_mentions_name("gravity_o") || engine_mentions_name("jum")) {
+            puts("FAIL: the name guard matches substrings, not whole names"); bad = 1;
+        }
+        if (name_unread_reason("jump") || name_unread_reason("jumps") || name_unread_reason("fall_max") ||
+            name_unread_reason("coyote") || name_unread_reason("var_jump")) {
+            puts("FAIL: a platformer setting the engine reads is still on the unread list"); bad = 1;
+        }
+    }
+
     if (!bad) {
         int tot = 0;
         for (int i = 0; i < NDATA; i++) tot += counts[i];
@@ -1569,21 +1611,89 @@ static void field_put(const ui_field *f, void *rec, double old)
 extern const unsigned char apollo_engine2_lua[];
 extern const unsigned int  apollo_engine2_lua_len;
 
+/* The platformer settings the engine must read. Listed explicitly so a guard regression cannot hide
+ * one of them behind a missing seed or a substring of another name. */
+static const char *const ENGINE_MUST_READ[] = {
+    "gravity_on", "gravity", "jump", "jumps", "fall_max", "coyote", "var_jump", NULL
+};
+
+/* A quoted key inside a lookup call like st_mul(player, "damage_pct") is a real field read, but an
+ * ordinary string such as the quest event "move" is not. Only the two dynamic-lookup helpers get
+ * their string arguments counted. */
+static int quoted_arg_is(const char *s, const char *key)
+{
+    int depth = 0;
+    size_t kl = strlen(key);
+    for (; *s && *s != '\n'; s++) {
+        if (*s == '(') depth++;
+        else if (*s == ')') { if (depth <= 1) return 0; depth--; }
+        else if (*s == '"') {
+            const char *b = ++s;
+            while (*s && *s != '"' && *s != '\n') { if (*s == '\\' && s[1]) s++; s++; }
+            if (*s != '"') return 0;
+            if ((size_t)(s - b) == kl && !strncmp(b, key, kl)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whole-name match against the engine source, ignoring comments and ordinary strings. The old
+ * substring test let one field pass on the back of a longer identifier or a comment; a field is
+ * read only when its own name appears as a whole identifier in code, or as a key string passed
+ * to one of the engine's two dynamic lookup helpers. */
+static int engine_mentions(const char *s, const char *key)
+{
+    size_t kl = strlen(key);
+    while (*s) {
+        if (s[0] == '-' && s[1] == '-') {
+            if (s[2] == '[' && s[3] == '[') {
+                s += 4; while (*s && !(s[0] == ']' && s[1] == ']')) s++;
+                if (*s) s += 2;
+            } else while (*s && *s != '\n') s++;
+            continue;
+        }
+        if (*s == '"' || *s == '\'') {
+            char q = *s++;
+            while (*s && *s != q) { if (*s == '\\' && s[1]) s++; s++; }
+            if (*s) s++;
+            continue;
+        }
+        if (isalpha((unsigned char)*s) || *s == '_') {
+            const char *b = s;
+            while (isalnum((unsigned char)*s) || *s == '_') s++;
+            if ((size_t)(s - b) == kl && !strncmp(b, key, kl)) return 1;
+            int is_st = (s - b == 6 && !strncmp(b, "st_mul", 6));
+            int is_mb = (s - b == 12 && !strncmp(b, "meter_blocks", 12));
+            if ((is_st || is_mb) && quoted_arg_is(s, key)) return 1;
+        } else s++;
+    }
+    return 0;
+}
+
+extern const unsigned char apollo_engine2_lua[];
+extern const unsigned int  apollo_engine2_lua_len;
+static int engine_mentions_name(const char *key)
+{
+    char *eng = malloc(apollo_engine2_lua_len + 1);
+    if (!eng) return 0;
+    memcpy(eng, apollo_engine2_lua, apollo_engine2_lua_len);
+    eng[apollo_engine2_lua_len] = 0;
+    int ok = engine_mentions(eng, key);
+    free(eng);
+    return ok;
+}
+
 /* The authorable fields the engine does not read yet, each with the reason it is on this list. A
  * name that is not here and not in the engine fails the build, so the list can shrink and cannot
  * quietly grow: wiring one up means deleting its line. */
 static const char *name_unread_reason(const char *k)
 {
     struct { const char *k, *why; } L[] = {
-      /* Side-on games. Deliberately parked: the editor is being finished for top-down first. */
-      { "jump",        "side-on, parked until top-down is finished" },
-      { "jumps",       "side-on, parked until top-down is finished" },
-      { "fall_max",    "side-on, parked until top-down is finished" },
-      { "coyote",      "side-on, parked until top-down is finished" },
-      { "var_jump",    "side-on, parked until top-down is finished" },
       /* Written twice over, and read under the other name. */
       { "player_size", "the engine reads this as D.psize, written beside D.game" },
-      /* Still to wire. */
+      /* Still to wire, including two names the stricter whole-name guard has now exposed. */
+      { "title",       "the console menu shows the title from meta.txt, not the engine" },
+      { "move",        "enemies move by their actor's Does setting; this field is not wired yet" },
       { "boss",        "a boss is still just an enemy with more health" },
       { "n_hurt",      "no hurt animation yet" },
       { "n_talk",      "no talking animation yet" },
@@ -1644,7 +1754,7 @@ static int check_names_known(const char *dir)
         for (int i = 0; i < nseen; i++) if (!strcmp(seen[i], key)) { dup = 1; break; }
         if (dup || nseen >= 256) continue;
         snprintf(seen[nseen++], 48, "%s", key);
-        if (!strstr(eng, key)) {
+        if (!engine_mentions(eng, key)) {
             const char *why = name_unread_reason(key);
             if (why) { printf("     not read yet: %-13s %s\n", key, why); unread++; }
             else {
@@ -1653,6 +1763,11 @@ static int check_names_known(const char *dir)
             }
         }
     }
+    for (int i = 0; ENGINE_MUST_READ[i]; i++)
+        if (!engine_mentions(eng, ENGINE_MUST_READ[i])) {
+            printf("FAIL: the engine does not read \"%s\" (listed as required)\n", ENGINE_MUST_READ[i]);
+            bad = 1;
+        }
     free(eng); free(buf);
     if (!bad) printf("     %d names written, %d read by the engine, %d listed above\n",
                      nseen, nseen - unread, unread);
@@ -2085,201 +2200,370 @@ static int check_undo(void)
     return bad;
 }
 
+/* ---- editor-authored platformer acceptance test ----------------------------------------------------
+ * A stranger picks up the editor and makes a platformer without opening a script: clicks Genre =
+ * Platformer, Camera angle = Side-on, gives tile 0 Solid and tile 1 Ledge, paints a floor and a
+ * ledge, sets the start, presses export. Every click goes through editor_frame, the same widgets
+ * and layout the window uses. Then the exported cart is run headless by tools/check_platformer_e2e.py. */
+
+static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath);
+
+static void e2e_mouse(Uint32 type, int x, int y)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    if (type == SDL_MOUSEMOTION) { e.type = type; e.motion.x = x; e.motion.y = y; }
+    else { e.type = type; e.button.button = SDL_BUTTON_LEFT; e.button.x = x; e.button.y = y; }
+    ui_event(&e);
+}
+
+static void e2e_click(SDL_Renderer *r, SDL_Window *win, const char *wp, int x, int y)
+{
+    e2e_mouse(SDL_MOUSEMOTION, x, y);   editor_frame(r, win, wp);
+    e2e_mouse(SDL_MOUSEBUTTONDOWN, x, y); editor_frame(r, win, wp);
+    e2e_mouse(SDL_MOUSEBUTTONUP, x, y);   editor_frame(r, win, wp);
+    editor_frame(r, win, wp);
+}
+
+static void e2e_text(SDL_Renderer *r, SDL_Window *win, const char *wp, const char *text)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_TEXTINPUT; snprintf(e.text.text, sizeof e.text.text, "%s", text);
+    ui_event(&e); editor_frame(r, win, wp);
+    memset(&e, 0, sizeof e);
+    e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN;
+    e.key.keysym.scancode = SDL_SCANCODE_RETURN;
+    ui_event(&e); editor_frame(r, win, wp);
+}
+
+static int e2e_group_x(int want, int *out_w)
+{
+    int x = brand_corner_w() + 6;
+    int icon = theme_icons_ready() ? 22 : 0;
+    for (int g = 0; g < NGROUP; g++) {
+        int w = ui_text_w(GROUPNAME[g]) + 20 + icon;
+        if (g == want) { *out_w = w; return x; }
+        x += w + 4;
+    }
+    return -1;
+}
+
+static int e2e_tab_x(int group_want, int tab, int *out_w)
+{
+    int x = brand_corner_w() + 6;
+    for (int k = 0; GROUPTABS[group_want][k] >= 0; k++) {
+        int i = GROUPTABS[group_want][k];
+        int ic = (i == 16) ? IC_TRIGGERS : (i == 17) ? IC_ACTIONS : -1;
+        int iw = (ic >= 0 && theme_icons_ready()) ? 22 : 0;
+        int w = ui_text_w(TABNAME[i]) + 18 + iw;
+        if (i == tab) { *out_w = w; return x; }
+        x += w + 3;
+    }
+    return -1;
+}
+
+static int e2e_dropdown(SDL_Renderer *r, SDL_Window *win, const char *wp,
+                        int cx, int cy, int cw, int ch, int n, int pick)
+{
+    e2e_click(r, win, wp, cx + cw / 2, cy + ch / 2);
+    if (!ui_popup_open()) return 0;
+    int row = ui_line_h() + 4;
+    int py = cy + ch;
+    int ph = n * row + 4;
+    if (py + ph > 800 - 4) py = cy - ph;
+    e2e_click(r, win, wp, cx + 20, py + 2 + pick * row + row / 2);
+    return !ui_popup_open();
+}
+
+/* Mirrors the row arithmetic of ui_form so the test can aim a click at a named field. */
+static int e2e_form_row(const ui_schema *sc, void *rec, const char *key,
+                        int fx, int fy, int fw, int *out_x, int *out_w)
+{
+    int cy = fy;
+    for (int i = 0; i < sc->nf; i++) {
+        const ui_field *f = &sc->f[i];
+        if (f->when) {
+            int shown = 1;
+            for (int k = 0; k < sc->nf; k++)
+                if (sc->f[k].key && !strcmp(sc->f[k].key, f->when)) {
+                    int v = *(int *)((unsigned char *)rec + sc->f[k].off);
+                    shown = (v >= 0 && v < 32) ? ((f->when_mask >> v) & 1u) : 0;
+                    break;
+                }
+            if (!shown) continue;
+        }
+        if (f->key && !strcmp(f->key, key) && f->type != F_TITLE && f->type != F_ANIM && f->type != F_NOTE) {
+            int rw = fw - 25;                    /* ui_row(2, {-1, 20}) leaves a 20px gutter and 5px gap */
+            int lw = rw * 46 / 100;
+            if (lw > 300) lw = 300;
+            if (lw < 54) lw = 54;
+            if (lw > rw - 40) lw = rw - 40;
+            *out_x = fx + lw; *out_w = rw - lw;
+            return cy;
+        }
+        if (f->type == F_TITLE) cy += 3 + 24 + 4;
+        else if (f->type == F_ANIM) cy += 104 + 4;
+        else if (f->type == F_NOTE) cy += ui_line_h() + 2 + (f->lines ? f->lines : 3) * ui_line_h() + 8 + 5;
+        else if (f->type == F_SPRITE) cy += 42 + 4;
+        else cy += 26 + 4;
+    }
+    return -1;
+}
+
+static int e2e_copy(const char *from, const char *to)
+{
+    FILE *a = fopen(from, "rb"), *b = fopen(to, "wb");
+    if (!a || !b) { if (a) fclose(a); if (b) fclose(b); return 0; }
+    char buf[4096]; size_t n; int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, a)) > 0)
+        if (fwrite(buf, 1, n, b) != n) { ok = 0; break; }
+    fclose(a); if (fclose(b) != 0) ok = 0;
+    return ok;
+}
+
+static char *e2e_read(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    char *b = malloc((size_t)n + 1);
+    if (!b || fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); fclose(f); return NULL; }
+    b[n] = 0; fclose(f);
+    return b;
+}
+
+static int check_platformer_e2e(const char *png, const char *work)
+{
+    int bad = 0;
+    #define E2E(cond, ...) do { if (!(cond)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); bad = 1; } } while (0)
+
+    char ppath[700], pwpath[720], opath[700], owpath[720];
+    snprintf(ppath,  sizeof ppath,  "%s/project.moon", work);
+    snprintf(pwpath, sizeof pwpath, "%s.world", ppath);
+    snprintf(opath,  sizeof opath,  "%s/old.moon", work);
+    snprintf(owpath, sizeof owpath, "%s.world", opath);
+    snprintf(proj, sizeof proj, "%.*s", (int)(sizeof proj - 1), ppath);
+
+    sheets_init(); sound_init(); tables_init(); world_init();
+    if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("SKIP: no video (%s)\n", SDL_GetError()); return 0; }
+    SDL_Window *win = SDL_CreateWindow("e2e", 0, 0, 1280, 800, SDL_WINDOW_HIDDEN);
+    SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    if (!r || !ui_init(r)) { puts("SKIP: no renderer"); return 0; }
+    brand_init(r, win);
+    theme_set(THEME_OWN, r);
+    undo_init();
+    brand_splash_skip();
+
+    int sh = sheet_import(png, r);
+    E2E(sh >= 0, "could not import the test art %s", png);
+    if (sh >= 0) { spr_sheet_sel = sh; if (W.tileset < 0) W.tileset = sh; }
+    world_load(pwpath);
+    editor_frame(r, win, pwpath);
+
+    int ww = 1280, wh = 800, lh = ui_line_h();
+    int area_x = 10, area_y = 6 + 2 * 32 + 8, area_w = ww - 20, area_h = (wh - 30) - area_y;
+
+    /* 1. RULES group -> GAME tab. */
+    int gw = 0; int gx = e2e_group_x(1, &gw);
+    e2e_click(r, win, pwpath, gx + gw / 2, 3 + 13);
+    E2E(cur == 3, "clicking RULES did not open GAME (cur=%d)", cur);
+
+    /* panel padding 6, scroll box padding 6, title row 22, label row 22: the form origin */
+    int fx = area_x + 6 + 6;
+    int fy = area_y + lh + 5 + 6 + 26 + 6;
+    int fw = area_w - 32;
+    gameplay_t *gp = tbl_sel(&GAME);
+    E2E(gp != NULL, "no gameplay record");
+    if (gp) {
+        int x, w, y = e2e_form_row(&GAMEPLAY_S, gp, "genre", fx, fy, fw, &x, &w);
+        E2E(y >= 0 && e2e_dropdown(r, win, pwpath, x, y, w, 26, 6, 1), "Genre dropdown did not take Platformer");
+        E2E(gp->genre == 1, "Genre is %d, expected Platformer", gp->genre);
+        y = e2e_form_row(&GAMEPLAY_S, gp, "view", fx, fy, fw, &x, &w);
+        E2E(y >= 0 && e2e_dropdown(r, win, pwpath, x, y, w, 26, 2, 1), "Camera angle dropdown did not take Side-on");
+        E2E(gp->view == 1, "Camera angle is %d, expected Side-on", gp->view);
+        E2E(gp->gravity_on == 1 && gp->jump > 2.9f && gp->jump < 3.1f,
+            "seeded side-on defaults wrong: gravity_on=%d jump=%.2f", gp->gravity_on, (double)gp->jump);
+        E2E(gp->btn_action == 2 && gp->btn_jump == 4,
+            "seeded buttons wrong: action=%d jump=%d", gp->btn_action, gp->btn_jump);
+
+        /* Place the start through the GAME form: click the number box and type. */
+        y = e2e_form_row(&GAMEPLAY_S, gp, "start_x", fx, fy, fw, &x, &w);
+        if (y < 0) { puts("FAIL: no start_x row"); bad = 1; }
+        else { e2e_click(r, win, pwpath, x + w / 2, y + 13); e2e_text(r, win, pwpath, "3"); }
+        y = e2e_form_row(&GAMEPLAY_S, gp, "start_y", fx, fy, fw, &x, &w);
+        if (y < 0) { puts("FAIL: no start_y row"); bad = 1; }
+        else { e2e_click(r, win, pwpath, x + w / 2, y + 13); e2e_text(r, win, pwpath, "17"); }
+        E2E(gp->start_x == 3 && gp->start_y == 17, "start is %d,%d, expected 3,17", gp->start_x, gp->start_y);
+    }
+
+    /* 2. WORLD group -> TILES tab: tile 0 = Solid, tile 1 = Ledge. */
+    gx = e2e_group_x(0, &gw);
+    e2e_click(r, win, pwpath, gx + gw / 2, 3 + 13);
+    int tw = 0; int tx = e2e_tab_x(0, 1, &tw);
+    e2e_click(r, win, pwpath, tx + tw / 2, 34 + 14);
+    E2E(cur == 1, "TILES tab did not open (cur=%d)", cur);
+    E2E(world_has_sheet() && world_ts() > 0, "no tileset after import");
+    if (world_has_sheet() && world_ts() > 0) {
+        int sidew = 330;
+        int pin_x = area_x + 6, pin_y = area_y + lh + 5 + 6, pin_w = sidew - 12;
+        int cy = pin_y;
+        cy += 26;
+        cy += 28 * NSHEET;
+        cy += 26; cy += 30; cy += 24; cy += 30; cy += 4; cy += 88; cy += 9; cy += 28; cy += 56;
+        int blw = pin_w * 46 / 100;
+        if (blw > 300) blw = 300;
+        if (blw < 54) blw = 54;
+        if (blw > pin_w - 40) blw = pin_w - 40;
+        int bcx = pin_x + blw, bcw = pin_w - blw;
+
+        int sx = area_x + sidew + 8 + 6, sy = area_y + lh + 5 + 6;
+        int z = (int)(world_ts() * 3.0f); if (z < 1) z = 1;
+        E2E(world_tile_count() >= 2, "sheet has fewer than 2 tiles");
+
+        e2e_click(r, win, pwpath, sx + z / 2, sy + z / 2);
+        E2E(W.sel_tile == 0, "clicking sheet tile 0 selected %d", W.sel_tile);
+        E2E(e2e_dropdown(r, win, pwpath, bcx, cy, bcw, 26, TT_COUNT, TT_SOLID),
+            "tile 0 Behaviour dropdown did not take Solid");
+        E2E(W.flag[0].type == TT_SOLID, "tile 0 is %d, expected Solid", W.flag[0].type);
+
+        e2e_click(r, win, pwpath, sx + z + z / 2, sy + z / 2);
+        E2E(W.sel_tile == 1, "clicking sheet tile 1 selected %d", W.sel_tile);
+        E2E(e2e_dropdown(r, win, pwpath, bcx, cy, bcw, 26, TT_COUNT, TT_LEDGE),
+            "tile 1 Behaviour dropdown did not take Ledge");
+        E2E(W.flag[1].type == TT_LEDGE, "tile 1 is %d, expected Ledge", W.flag[1].type);
+    }
+
+    /* 3. MAP tab: paint the Ledge platform (tile 1), then floor (tile 0). */
+    tx = e2e_tab_x(0, 2, &tw);
+    e2e_click(r, win, pwpath, tx + tw / 2, 34 + 14);
+    E2E(cur == 2, "MAP tab did not open (cur=%d)", cur);
+    {
+        int mid_x = area_x + 300 + 8;
+        int in_x = mid_x + 6, in_y = area_y + lh + 5 + 6, in_h = area_h - (lh + 5) - 12;
+        int cv_x = in_x, cv_y = in_y + 34;
+        int z = (int)(world_ts() * 2.0f); if (z < 1) z = 1;
+        E2E(cv_y + 18 * z + z <= in_y + in_h, "floor row is off the visible map");
+        for (int x = 8; x <= 11; x++)
+            e2e_click(r, win, pwpath, cv_x + x * z + z / 2, cv_y + 14 * z + z / 2);
+        E2E(W.sel_tile == 1, "ledge painting tile is %d, expected 1", W.sel_tile);
+
+        tx = e2e_tab_x(0, 1, &tw);
+        e2e_click(r, win, pwpath, tx + tw / 2, 34 + 14);
+        int sidew = 330;
+        int sx = area_x + sidew + 8 + 6, sy = area_y + lh + 5 + 6;
+        int sz = (int)(world_ts() * 3.0f); if (sz < 1) sz = 1;
+        e2e_click(r, win, pwpath, sx + sz / 2, sy + sz / 2);
+        E2E(W.sel_tile == 0, "reselecting tile 0 selected %d", W.sel_tile);
+        tx = e2e_tab_x(0, 2, &tw);
+        e2e_click(r, win, pwpath, tx + tw / 2, 34 + 14);
+        for (int x = 0; x <= 19; x++)
+            e2e_click(r, win, pwpath, cv_x + x * z + z / 2, cv_y + 18 * z + z / 2);
+        E2E(W.sel_tile == 0, "floor painting tile is %d, expected 0", W.sel_tile);
+        map_t *m = world_map();
+        E2E(m && *world_cell(m, 0, 0, 18) == 1 && *world_cell(m, 0, 19, 18) == 1,
+            "solid floor was not painted across row 18");
+        E2E(m && *world_cell(m, 0, 8, 14) == 2 && *world_cell(m, 0, 11, 14) == 2,
+            "ledge platform was not painted on row 14");
+    }
+
+    /* 4. Export from the top bar, then save the project. */
+    e2e_click(r, win, pwpath, ww - 492 + 74 / 2, 4 + 13);
+    E2E(!strncmp(status, "Built ", 6), "export button did not build the cart: %s", status);
+    char datapath[760], mb[760];
+    snprintf(datapath, sizeof datapath, "%s-cart/data.lua", ppath);
+    snprintf(mb, sizeof mb, "%s", ppath);
+    { size_t l = strlen(mb); if (l > 5 && !strcmp(mb + l - 5, ".moon")) mb[l - 5] = 0; strcat(mb, ".mbc"); }
+    char *data = e2e_read(datapath);
+    E2E(data != NULL, "export wrote no %s", datapath);
+    if (data) {
+        E2E(strstr(data, "view=1,") != NULL, "data.lua does not show view=1");
+        E2E(strstr(data, "gravity_on=1,") != NULL, "data.lua does not show gravity_on=1");
+        E2E(strstr(data, "jump=3") != NULL, "data.lua does not show jump=3");
+        E2E(strstr(data, "btn_action=2,") != NULL, "data.lua does not show btn_action=2");
+        E2E(strstr(data, "btn_jump=4,") != NULL, "data.lua does not show btn_jump=4");
+        E2E(strstr(data, "start_x=6,") != NULL && strstr(data, "start_y=34,") != NULL,
+            "data.lua does not show the placed start");
+        free(data);
+    }
+    {
+        char mappath[760];
+        snprintf(mappath, sizeof mappath, "%s-cart/map0.lua", ppath);
+        char *mp = e2e_read(mappath);
+        E2E(mp && strstr(mp, "kf=") != NULL, "map0.lua does not carry map kinds");
+        free(mp);
+    }
+    E2E(e2e_read(mb) != NULL, "export button wrote no %s", mb);
+
+    e2e_click(r, win, pwpath, ww - 196 + 68 / 2, 4 + 13);
+    E2E(!strncmp(status, "Saved ", 6), "save button failed: %s", status);
+
+    /* 5. An old project with no gravity_on line must preview as it exports: falling. */
+    char *ptext = e2e_read(ppath);
+    E2E(ptext != NULL, "saved project missing");
+    if (ptext) {
+        FILE *of = fopen(opath, "wb");
+        E2E(of != NULL, "cannot write old project");
+        if (of) {
+            int removed = 0;
+            for (const char *line = ptext; *line; ) {
+                const char *nl = strchr(line, '\n');
+                size_t n = nl ? (size_t)(nl - line + 1) : strlen(line);
+                if (!strncmp(line, "gravity_on", 10)) removed++;
+                else fwrite(line, 1, n, of);
+                if (!nl) break;
+                line = nl + 1;
+            }
+            fclose(of);
+            E2E(removed >= 1, "project had no gravity_on line to remove");
+        }
+        free(ptext);
+    }
+    char world_src[760], world_dst[760];
+    snprintf(world_src, sizeof world_src, "%s.world", ppath);
+    snprintf(world_dst, sizeof world_dst, "%s.world", opath);
+    E2E(e2e_copy(world_src, world_dst), "could not copy the world beside the old project");
+    if (!load_all(opath)) { puts("FAIL: could not reopen the old project"); bad = 1; }
+    world_load(world_dst);
+    gp = tbl_sel(&GAME);
+    E2E(gp && gp->gravity_on == 1, "old project without gravity_on previews gravity_on=%d, expected 1", gp ? gp->gravity_on : -1);
+    E2E(gp && gp->view == 1 && gp->jump > 2.9f && gp->btn_action == 2,
+        "old project preview lost its side-on defaults");
+    snprintf(proj, sizeof proj, "%.*s", (int)(sizeof proj - 1), opath);
+    e2e_click(r, win, owpath, ww - 492 + 74 / 2, 4 + 13);
+    E2E(!strncmp(status, "Built ", 6), "exporting the old project failed: %s", status);
+    char olddata[760];
+    snprintf(olddata, sizeof olddata, "%s-cart/data.lua", opath);
+    char *od = e2e_read(olddata);
+    E2E(od != NULL, "old project export wrote no data.lua");
+    if (od) {
+        E2E(strstr(od, "gravity_on=1,") != NULL, "old project export did not carry the falling default");
+        E2E(strstr(od, "view=1,") != NULL, "old project export did not carry view=1");
+        free(od);
+    }
+    char oldmb[760];
+    snprintf(oldmb, sizeof oldmb, "%s", opath);
+    { size_t l = strlen(oldmb); if (l > 5 && !strcmp(oldmb + l - 5, ".moon")) oldmb[l - 5] = 0; strcat(oldmb, ".mbc"); }
+    E2E(e2e_read(oldmb) != NULL, "old project export wrote no cart %s", oldmb);
+
+    brand_shutdown();
+    ui_shutdown();
+    SDL_DestroyRenderer(r); SDL_DestroyWindow(win); SDL_Quit();
+    if (!bad) {
+        printf("ok   synthetic clicks authored a side-on platformer; export cart %s\n", mb);
+        printf("     old project without gravity_on previewed gravity_on=1 and exported %s\n", oldmb);
+    }
+    #undef E2E
+    return bad ? 1 : 0;
+}
+
 /* ------------------------------------------------------------------ main */
 
-int main(int argc, char **argv)
+/* One frame of the editor shell, shared by the real window loop and the synthetic-click
+ * acceptance test so the test drives exactly the widgets a creator uses. */
+static int show_roll = 1;         /* the roll is what most people came to the SOUNDS tab for */
+static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
 {
-    const char *shot = NULL; int frames = 0;
-    static char import_me[8][512]; int nimport = 0; int want_skin = 0;
-    static char export_to[512] = "";
-    int paint_demo = 0;
-    static int show_roll = 1;         /* the roll is what most people came to the SOUNDS tab for */
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--selftest")) return selftest();
-        if (!strcmp(argv[i], "--check-shapes")) return check_shapes();
-        if (!strcmp(argv[i], "--write-demo") && i + 1 < argc) return write_demo_project(argv[i + 1]);
-        if (!strcmp(argv[i], "--check-compat") && i + 1 < argc) return check_compat(argv[i + 1]);
-        if (!strcmp(argv[i], "--shape-sfx") && i + 1 < argc) {
-            /* every starting point as the console's own sfx.txt, so they can be packed and heard */
-            FILE *f = fopen(argv[i + 1], "wb");
-            if (!f) { fprintf(stderr, "cannot write %s\n", argv[i + 1]); return 1; }
-            fprintf(f, "; Moonside Editor's starting points, written by the shape sliders\n");
-            for (int k = SFAM_BLIP; k < SFAM_N; k++) {
-                sound_t sd; memset(&sd, 0, sizeof sd); sd.seed = 1;
-                sfx_shape_preset(&sd, k);
-                fprintf(f, "\nsfx %d inst=%d speed=%d", k - 1, sd.inst, sd.speed);
-                if (sd.loop_b > sd.loop_a) fprintf(f, " loop=%d-%d", sd.loop_a, sd.loop_b);
-                fprintf(f, "\n; %s\n%s\n", SFX_FAMILY[k], sd.steps);
-            }
-            fclose(f);
-            printf("wrote %s with %d sounds\n", argv[i + 1], SFAM_N - 1);
-            return 0;
-        }
-        else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
-        else if (!strcmp(argv[i], "--check-undo")) return check_undo();
-        else if (!strcmp(argv[i], "--check-sound")) return check_sound();
-        else if (!strcmp(argv[i], "--check-export-covers")) return check_export_covers();
-        else if (!strcmp(argv[i], "--check-art-saved") && i + 1 < argc) return check_art_saved(argv[i + 1]);
-        else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
-        else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
-        else if (!strcmp(argv[i], "--check-play")) return check_play();
-        else if (!strcmp(argv[i], "--check-import"))
-            return check_import(i + 1 < argc ? argv[i + 1] : NULL);
-        else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
-        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--skin") && i + 1 < argc) { theme_sel = atoi(argv[++i]); want_skin = 1; }
-        else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
-            if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
-        }
-        else snprintf(proj, sizeof proj, "%s", argv[i]);
-    }
-    if (shot && !frames) frames = 3;
-
-    sheets_init();
-    sound_init();
-    tables_init();
-    world_init();
-    if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
-    else snprintf(status, sizeof status, "Opened %s", proj);
-    printf("Moonside Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
-
-    if (paint_demo && !export_to[0]) paint_demo_room();   /* so --shot can show a map with things in it */
-
-    if (export_to[0]) {
-        sheets_init(); sound_init(); tables_init(); world_init();
-        if (!load_all(proj)) seed();
-        for (int i = 0; i < nimport; i++) {
-            int sh = sheet_import(import_me[i], NULL);
-            if (sh >= 0 && W.tileset < 0) W.tileset = sh;
-        }
-        if (paint_demo) paint_demo_room();
-        char wpath0[600];
-        snprintf(wpath0, sizeof wpath0, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
-        world_load(wpath0);
-        ui_table *tabs[NDATA];
-        for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
-        char rep[2048];
-        int ok = apollo_export(export_to, tabs, tbl_sel(&GAME), rep, sizeof rep);
-        if (ok && !apollo_export_cover(export_to, proj)) { ok = 0; snprintf(rep, sizeof rep, "Could not copy cover.png into the cart folder"); }
-        fputs(rep, ok ? stdout : stderr);
-        fputc('\n', ok ? stdout : stderr);
-        if (ok) {
-            /* and the cart itself, the same as the export button makes, so the command line and the
-               button cannot come to mean different things */
-            uint8_t *blob = NULL; size_t blen = 0; char msg[256] = "";
-            char mbc[700];
-            snprintf(mbc, sizeof mbc, "%.*s.mbc", (int)(strlen(export_to) > 600 ? 600 : strlen(export_to)), export_to);
-            if (mb_pack_dir(export_to, &blob, &blen, msg, sizeof msg) != 0) {
-                fprintf(stderr, "built the files but could not pack them: %s\n", msg);
-                return 1;
-            }
-            FILE *cf = fopen(mbc, "wb");
-            if (!cf) { fprintf(stderr, "cannot write %s\n", mbc); free(blob); return 1; }
-            fwrite(blob, 1, blen, cf); fclose(cf); free(blob);
-            printf("packed %s (%zu bytes)\n", mbc, blen);
-        }
-        /* Everything is written. Leave without running the C runtime's teardown.
-         *
-         * The Windows build segfaults on the way out of this function - after the cart is written,
-         * packed and reported, with nothing left to do. What is known:
-         *
-         *   - The export itself is sound. The files are correct, the cart plays, and the same code
-         *     on Linux is clean under both the address and undefined-behaviour sanitizers.
-         *   - The output is complete. Flushing and printing a marker on stderr before returning
-         *     showed the whole report and the marker, then the fault.
-         *   - It is not the inputs. Four runs differing only in what was imported and whether the
-         *     demo room was painted crashed in an alternating pattern, which no input explains.
-         *   - It is not the old msvcrt: moving the build from MINGW64 to UCRT64 did not stop it.
-         *
-         * What is left is the runtime's own shutdown, and the honest position is that the cause is
-         * not known. For a batch command that has flushed everything it wrote, _Exit is the right
-         * way to leave anyway: nothing after this point has work to do. This does not apply to the
-         * editor's own exit path below, which still returns normally.
-         *
-         * If this ever matters again, the next thing to try is writing sheet.png without stb's PNG
-         * encoder, which is already known to be unsafe on Windows in this project - art_write_copy
-         * stopped using it for exactly that reason. */
-        fflush(NULL);
-        _Exit(ok ? 0 : 1);
-    }
-
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    /* Audio was never started. Every sound the editor made went to a device that had been refused
-       at birth, and because nobody read the result of opening it, the editor said nothing: the
-       play buttons worked, the meters moved, and the room stayed quiet. */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
-        /* Sound is not worth refusing to start over - a machine with no sound card can still be
-           used to make a game - so fall back to video alone and say so, loudly, later. */
-        if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
-    }
-    char wtitle[96];
-    snprintf(wtitle, sizeof wtitle, "Moonside Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
-    SDL_Window *win = SDL_CreateWindow(wtitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                       1280, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-    SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
-    brand_init(r, win);
-    theme_set(want_skin ? theme_sel : THEME_OWN, r);
-    undo_init();
-    sound_audio_init();
-    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    for (int i = 0; i < nimport; i++) {
-        int sh = sheet_import(import_me[i], r);
-        if (sh >= 0 && W.tileset < 0) W.tileset = sh;
-        if (sh >= 0) spr_sheet_sel = sh;
-        /* --import is the testing path, so point the first actor at it to exercise the previews */
-        if (sh > 0 && T[2].t.n) {
-            enemy_t *z = tbl_at(&T[2].t, 0);
-            z->sprite = z->spr_move = spr_encode(sh, 0);
-            z->spr_attack = spr_encode(sh, 4);
-            z->spr_death  = spr_encode(sh, 8);
-            z->spr_hurt   = spr_encode(sh, 6);
-            z->n_move = 4; z->n_attack = 3; z->n_death = 5;
-        }
-    }
-
-    /* a .moon world beside the project */
-    char wpath[600];
-    snprintf(wpath, sizeof wpath, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
-    world_load(wpath);
-    cover_init(&COVER);
-    cover_load_project(&COVER, proj, r);
-
-    int quit = 0, n = 0;
-    while (!quit) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT) quit = 1;
-            if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN) brand_splash_skip();
-            if (e.type == SDL_DROPFILE && e.drop.file) {
-                int mx = 0, my = 0; SDL_GetMouseState(&mx, &my);
-                int on_cover = cur == 0 && cover_drop_rect.w > 0 &&
-                    mx >= cover_drop_rect.x && mx < cover_drop_rect.x + cover_drop_rect.w &&
-                    my >= cover_drop_rect.y && my < cover_drop_rect.y + cover_drop_rect.h;
-                if (on_cover) {
-                    int okc = cover_import(&COVER, e.drop.file, proj, r);
-                    snprintf(status, sizeof status, "%s %.200s",
-                             okc ? (COVER.warn ? "Cover set with warning:" : "Cover set:") :
-                                   "Cover not changed:", COVER.msg);
-                } else {
-                    int sh = sheet_import(e.drop.file, r);
-                    if (sh >= 0) {
-                        spr_sheet_sel = sh;
-                        if (W.tileset < 0) W.tileset = sh;
-                        char rep[256];
-                        sheet_report(sh, rep, sizeof rep);
-                        snprintf(status, sizeof status, "Imported %s (%d pictures of %dx%d).  %s",
-                                 SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell, rep);
-                        if (SHEET[sh].verdict == IMP_DIRTY) cur = 0;   /* show them the problem */
-                    } else snprintf(status, sizeof status, "Could not read that file as a PNG");
-                }
-                SDL_free(e.drop.file);
-            }
-            ui_event(&e);
-        }
         int ww, wh; SDL_GetWindowSize(win, &ww, &wh);
         ui_begin(ww, wh);
 
@@ -2456,33 +2740,39 @@ int main(int argc, char **argv)
                 ui_scroll_begin("gameform", in.h - 30);
                 {
                     gameplay_t *gp = tbl_sel(&GAME);
-                    int go = gp ? gp->gravity_on : 0;
-                    float jm = gp ? gp->jump : 0.0f;
-                    int co = gp ? gp->coyote : 0;
-                    int vj = gp ? gp->var_jump : 0;
-                    int fs = gp ? gp->fps : 0;
-                    int ov = gp ? gp->view : 0;
-                    int bj = gp ? gp->btn_jump : 4, br = gp ? gp->btn_run : 5;
-                    int ba = gp ? gp->btn_action : 4, bu = gp ? gp->btn_use : 6;
-                    int bs = gp ? gp->btn_slots : 7;
-                    if (ui_form(&GAMEPLAY_S, gp)) {
-                        if (gp->gravity_on != go) gp->seen |= GP_SEEN_GRAVITY_ON;
-                        if (gp->jump != jm) gp->seen |= GP_SEEN_JUMP;
-                        if (gp->coyote != co) gp->seen |= GP_SEEN_COYOTE;
-                        if (gp->var_jump != vj) gp->seen |= GP_SEEN_VAR_JUMP;
-                        if (gp->fps != fs) gp->seen |= GP_SEEN_FPS;
-                        if (gp->btn_jump != bj) gp->seen |= GP_SEEN_BTN_JUMP;
-                        if (gp->btn_run != br) gp->seen |= GP_SEEN_BTN_RUN;
-                        if (gp->btn_action != ba) gp->seen |= GP_SEEN_BTN_ACTION;
-                        if (gp->btn_use != bu) gp->seen |= GP_SEEN_BTN_USE;
-                        if (gp->btn_slots != bs) gp->seen |= GP_SEEN_BTN_SLOTS;
-                        /* A game's action button is chosen by its author. Switching to side-on
-                           must not leave talk/attack on the jump button: move the seeded action
-                           to Up unless the author has picked one. */
-                        if (gp->view != ov && !(gp->seen & GP_SEEN_BTN_ACTION)) {
-                            if (gp->view == 1 && gp->btn_action == gp->btn_jump) gp->btn_action = 2;
-                            else if (gp->view == 0 && gp->btn_action == 2) gp->btn_action = 4;
+                    ui_form(&GAMEPLAY_S, gp);
+                    if (gp) {
+                        /* Dropdown choices land in the record at ui_end, after the widget returns,
+                           so watch values across frames instead of one frame's return flag. */
+                        static int primed, prev_view, prev_action;
+                        if (!primed) { prev_view = gp->view; prev_action = gp->btn_action; primed = 1; }
+                        if (gp->btn_action != prev_action) {
+                            gp->seen |= GP_SEEN_BTN_ACTION;
+                            prev_action = gp->btn_action;
                         }
+                        if (gp->view != prev_view) {
+                            /* A game's action button is chosen by its author. Switching to side-on
+                               must not leave talk/attack on the jump button: move the seeded action
+                               to Up unless the author has picked one. */
+                            if (!(gp->seen & GP_SEEN_BTN_ACTION)) {
+                                if (gp->view == 1 && gp->btn_action == gp->btn_jump) gp->btn_action = 2;
+                                else if (gp->view == 0 && gp->btn_action == 2) gp->btn_action = 4;
+                                prev_action = gp->btn_action;
+                            }
+                            prev_view = gp->view;
+                        }
+                        /* After loading, an absent keep-zero key has been filled with its non-zero
+                           default, so a zero here can only be an author's explicit choice. */
+                        if (gp->fps == 0) gp->seen |= GP_SEEN_FPS;
+                        if (gp->gravity_on == 0) gp->seen |= GP_SEEN_GRAVITY_ON;
+                        if (gp->coyote == 0) gp->seen |= GP_SEEN_COYOTE;
+                        if (gp->var_jump == 0) gp->seen |= GP_SEEN_VAR_JUMP;
+                        if (gp->jump <= 0.0f) gp->seen |= GP_SEEN_JUMP;
+                        if (gp->btn_jump == 0) gp->seen |= GP_SEEN_BTN_JUMP;
+                        if (gp->btn_run == 0) gp->seen |= GP_SEEN_BTN_RUN;
+                        if (gp->btn_action == 0) gp->seen |= GP_SEEN_BTN_ACTION;
+                        if (gp->btn_use == 0) gp->seen |= GP_SEEN_BTN_USE;
+                        if (gp->btn_slots == 0) gp->seen |= GP_SEEN_BTN_SLOTS;
                     }
                 }
                 ui_scroll_end();
@@ -2595,9 +2885,211 @@ int main(int argc, char **argv)
 
         ui_end();
         SDL_RenderPresent(r);
+}
+
+int main(int argc, char **argv)
+{
+    const char *shot = NULL; int frames = 0;
+    static char import_me[8][512]; int nimport = 0; int want_skin = 0;
+    static char export_to[512] = "";
+    int paint_demo = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--selftest")) return selftest();
+        if (!strcmp(argv[i], "--check-shapes")) return check_shapes();
+        if (!strcmp(argv[i], "--write-demo") && i + 1 < argc) return write_demo_project(argv[i + 1]);
+        if (!strcmp(argv[i], "--check-compat") && i + 1 < argc) return check_compat(argv[i + 1]);
+        if (!strcmp(argv[i], "--shape-sfx") && i + 1 < argc) {
+            /* every starting point as the console's own sfx.txt, so they can be packed and heard */
+            FILE *f = fopen(argv[i + 1], "wb");
+            if (!f) { fprintf(stderr, "cannot write %s\n", argv[i + 1]); return 1; }
+            fprintf(f, "; Moonside Editor's starting points, written by the shape sliders\n");
+            for (int k = SFAM_BLIP; k < SFAM_N; k++) {
+                sound_t sd; memset(&sd, 0, sizeof sd); sd.seed = 1;
+                sfx_shape_preset(&sd, k);
+                fprintf(f, "\nsfx %d inst=%d speed=%d", k - 1, sd.inst, sd.speed);
+                if (sd.loop_b > sd.loop_a) fprintf(f, " loop=%d-%d", sd.loop_a, sd.loop_b);
+                fprintf(f, "\n; %s\n%s\n", SFX_FAMILY[k], sd.steps);
+            }
+            fclose(f);
+            printf("wrote %s with %d sounds\n", argv[i + 1], SFAM_N - 1);
+            return 0;
+        }
+        else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
+        else if (!strcmp(argv[i], "--check-undo")) return check_undo();
+        else if (!strcmp(argv[i], "--check-sound")) return check_sound();
+        else if (!strcmp(argv[i], "--check-export-covers")) return check_export_covers();
+        else if (!strcmp(argv[i], "--check-art-saved") && i + 1 < argc) return check_art_saved(argv[i + 1]);
+        else if (!strcmp(argv[i], "--export") && i + 1 < argc) { snprintf(export_to, sizeof export_to, "%s", argv[++i]); }
+        else if (!strcmp(argv[i], "--paint")) paint_demo = 1;
+        else if (!strcmp(argv[i], "--check-play")) return check_play();
+        else if (!strcmp(argv[i], "--check-platformer-e2e") && i + 2 < argc) {
+            const char *png = argv[++i];
+            const char *work = argv[++i];
+            return check_platformer_e2e(png, work);
+        }
+        else if (!strcmp(argv[i], "--check-import"))
+            return check_import(i + 1 < argc ? argv[i + 1] : NULL);
+        else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--tab") && i + 1 < argc) cur = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--skin") && i + 1 < argc) { theme_sel = atoi(argv[++i]); want_skin = 1; }
+        else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
+            if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
+        }
+        else snprintf(proj, sizeof proj, "%s", argv[i]);
+    }
+    if (shot && !frames) frames = 3;
+
+    sheets_init();
+    sound_init();
+    tables_init();
+    world_init();
+    if (!load_all(proj)) { seed(); snprintf(status, sizeof status, "New project. Save it when you like it."); }
+    else snprintf(status, sizeof status, "Opened %s", proj);
+    printf("Moonside Editor %s  (%s)\n", MB_VERSION, MB_BUILD_DATE);
+
+    if (paint_demo && !export_to[0]) paint_demo_room();   /* so --shot can show a map with things in it */
+
+    if (export_to[0]) {
+        sheets_init(); sound_init(); tables_init(); world_init();
+        if (!load_all(proj)) seed();
+        for (int i = 0; i < nimport; i++) {
+            int sh = sheet_import(import_me[i], NULL);
+            if (sh >= 0 && W.tileset < 0) W.tileset = sh;
+        }
+        if (paint_demo) paint_demo_room();
+        char wpath0[600];
+        snprintf(wpath0, sizeof wpath0, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+        world_load(wpath0);
+        ui_table *tabs[NDATA];
+        for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+        char rep[2048];
+        int ok = apollo_export(export_to, tabs, tbl_sel(&GAME), rep, sizeof rep);
+        if (ok && !apollo_export_cover(export_to, proj)) { ok = 0; snprintf(rep, sizeof rep, "Could not copy cover.png into the cart folder"); }
+        fputs(rep, ok ? stdout : stderr);
+        fputc('\n', ok ? stdout : stderr);
+        if (ok) {
+            /* and the cart itself, the same as the export button makes, so the command line and the
+               button cannot come to mean different things */
+            uint8_t *blob = NULL; size_t blen = 0; char msg[256] = "";
+            char mbc[700];
+            snprintf(mbc, sizeof mbc, "%.*s.mbc", (int)(strlen(export_to) > 600 ? 600 : strlen(export_to)), export_to);
+            if (mb_pack_dir(export_to, &blob, &blen, msg, sizeof msg) != 0) {
+                fprintf(stderr, "built the files but could not pack them: %s\n", msg);
+                return 1;
+            }
+            FILE *cf = fopen(mbc, "wb");
+            if (!cf) { fprintf(stderr, "cannot write %s\n", mbc); free(blob); return 1; }
+            fwrite(blob, 1, blen, cf); fclose(cf); free(blob);
+            printf("packed %s (%zu bytes)\n", mbc, blen);
+        }
+        /* Everything is written. Leave without running the C runtime's teardown.
+         *
+         * The Windows build segfaults on the way out of this function - after the cart is written,
+         * packed and reported, with nothing left to do. What is known:
+         *
+         *   - The export itself is sound. The files are correct, the cart plays, and the same code
+         *     on Linux is clean under both the address and undefined-behaviour sanitizers.
+         *   - The output is complete. Flushing and printing a marker on stderr before returning
+         *     showed the whole report and the marker, then the fault.
+         *   - It is not the inputs. Four runs differing only in what was imported and whether the
+         *     demo room was painted crashed in an alternating pattern, which no input explains.
+         *   - It is not the old msvcrt: moving the build from MINGW64 to UCRT64 did not stop it.
+         *
+         * What is left is the runtime's own shutdown, and the honest position is that the cause is
+         * not known. For a batch command that has flushed everything it wrote, _Exit is the right
+         * way to leave anyway: nothing after this point has work to do. This does not apply to the
+         * editor's own exit path below, which still returns normally.
+         *
+         * If this ever matters again, the next thing to try is writing sheet.png without stb's PNG
+         * encoder, which is already known to be unsafe on Windows in this project - art_write_copy
+         * stopped using it for exactly that reason. */
+        fflush(NULL);
+        _Exit(ok ? 0 : 1);
+    }
+
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    /* Audio was never started. Every sound the editor made went to a device that had been refused
+       at birth, and because nobody read the result of opening it, the editor said nothing: the
+       play buttons worked, the meters moved, and the room stayed quiet. */
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+        /* Sound is not worth refusing to start over - a machine with no sound card can still be
+           used to make a game - so fall back to video alone and say so, loudly, later. */
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    }
+    char wtitle[96];
+    snprintf(wtitle, sizeof wtitle, "Moonside Editor  %s   (%s)", MB_VERSION, MB_BUILD_DATE);
+    SDL_Window *win = SDL_CreateWindow(wtitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                       1280, 800, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+    SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    if (!ui_init(r)) { fprintf(stderr, "ui_init failed\n"); return 1; }
+    brand_init(r, win);
+    theme_set(want_skin ? theme_sel : THEME_OWN, r);
+    undo_init();
+    sound_audio_init();
+    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
+    for (int i = 0; i < nimport; i++) {
+        int sh = sheet_import(import_me[i], r);
+        if (sh >= 0 && W.tileset < 0) W.tileset = sh;
+        if (sh >= 0) spr_sheet_sel = sh;
+        /* --import is the testing path, so point the first actor at it to exercise the previews */
+        if (sh > 0 && T[2].t.n) {
+            enemy_t *z = tbl_at(&T[2].t, 0);
+            z->sprite = z->spr_move = spr_encode(sh, 0);
+            z->spr_attack = spr_encode(sh, 4);
+            z->spr_death  = spr_encode(sh, 8);
+            z->spr_hurt   = spr_encode(sh, 6);
+            z->n_move = 4; z->n_attack = 3; z->n_death = 5;
+        }
+    }
+
+    /* a .moon world beside the project */
+    char wpath[600];
+    snprintf(wpath, sizeof wpath, "%.*s.world", (int)(strlen(proj) > 500 ? 500 : strlen(proj)), proj);
+    world_load(wpath);
+    cover_init(&COVER);
+    cover_load_project(&COVER, proj, r);
+
+    int quit = 0, n = 0;
+    while (!quit) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) quit = 1;
+            if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN) brand_splash_skip();
+            if (e.type == SDL_DROPFILE && e.drop.file) {
+                int mx = 0, my = 0; SDL_GetMouseState(&mx, &my);
+                int on_cover = cur == 0 && cover_drop_rect.w > 0 &&
+                    mx >= cover_drop_rect.x && mx < cover_drop_rect.x + cover_drop_rect.w &&
+                    my >= cover_drop_rect.y && my < cover_drop_rect.y + cover_drop_rect.h;
+                if (on_cover) {
+                    int okc = cover_import(&COVER, e.drop.file, proj, r);
+                    snprintf(status, sizeof status, "%s %.200s",
+                             okc ? (COVER.warn ? "Cover set with warning:" : "Cover set:") :
+                                   "Cover not changed:", COVER.msg);
+                } else {
+                    int sh = sheet_import(e.drop.file, r);
+                    if (sh >= 0) {
+                        spr_sheet_sel = sh;
+                        if (W.tileset < 0) W.tileset = sh;
+                        char rep[256];
+                        sheet_report(sh, rep, sizeof rep);
+                        snprintf(status, sizeof status, "Imported %s (%d pictures of %dx%d).  %s",
+                                 SHEET[sh].name, sheet_cells(sh), SHEET[sh].cell, SHEET[sh].cell, rep);
+                        if (SHEET[sh].verdict == IMP_DIRTY) cur = 0;   /* show them the problem */
+                    } else snprintf(status, sizeof status, "Could not read that file as a PNG");
+                }
+                SDL_free(e.drop.file);
+            }
+            ui_event(&e);
+        }
+        editor_frame(r, win, wpath);
 
         if (frames && ++n >= frames) {
             if (shot) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(win, &ww, &wh);
                 SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, ww, wh, 32, SDL_PIXELFORMAT_ARGB8888);
                 SDL_RenderReadPixels(r, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
                 SDL_SaveBMP(s, shot); SDL_FreeSurface(s);

@@ -1,6 +1,6 @@
-# State of play — 2026-12-15, v0.22.0
+# State of play — 2026-12-17, v0.22.0
 
-**37 tests green. Working tree clean. Nothing has run on real hardware.**
+**35 tests green on Windows (42 on Linux). Working tree clean. Nothing has run on real hardware.**
 
 ---
 
@@ -11,8 +11,8 @@
 | **Core console** | works. Drawing, sprites, maps, input, sound, save |
 | **Emulator** | works, bit-identical to the console by design |
 | **Firmware** | builds; **never flashed to a board** |
-| **Apollo** | 23 tabs, authoring works end to end for top-down games |
-| **Engine (`engine2.lua`)** | top-down games work. **Platformers do not** — see below |
+| **Apollo** | 23 tabs, authoring works end to end for top-down games and side-on platformers |
+| **Engine (`engine2.lua`)** | top-down games and side-on platformers work end to end (player physics; actors stay top-down in side-on — see below) |
 | **Launcher** | works, 320 × 240 |
 | **Sound** | works. 3 console instruments, carts bring their own |
 | **Docs** | manual, build guide, one-page bring-up, API, LLM guide, ledger |
@@ -24,14 +24,19 @@ one-page checklist (`docs/BRINGUP_ONE_PAGE.pdf`) is written and the diagnostics 
 
 ## The honest gaps
 
-**The platformer half is built in the editor and not in the engine.** Apollo asks every question a
-side-on game needs — gravity, jump height, ground behaviour — and `engine2.lua` reads none of them.
-A creator can author a platformer today and get a game that does not work. This is known, it is
-deliberate (top-down first, by the director's decision), and it is the largest single gap.
+**The platformer half now works end to end, with scoped limits.** All three phases are complete,
+plus Ruling 1 (side-on runs the top-down action block; authored button bindings and the optional
+START-menu remap list) and Ruling 2 (shallow-water movement noise in both views). The synthetic-click
+editor acceptance test authors a platformer, exports it, and runs it headless. Known limits kept
+deliberately: enemies and mounts stay top-down in side-on (Director Ruling 3), pits and the top-left
+cover cell are reported-only (Phase 2 findings #3 and #4), and no slopes, ladders, moving platforms
+or new cart API were added.
 
-**24 authorable fields are not read by the engine.** Each is listed with a reason in
-`name_unread_reason()` in `apollo/apollo2.c`, and **the build fails if anyone adds a new unread
-field without giving a reason.** Five of those are the parked platformer fields.
+**20 authorable fields are not read by the engine.** Each is listed with a reason in
+`name_unread_reason()` in `apollo/apollo2.c`, the guard matches whole field names (it no longer
+lets `gravity` hide behind `gravity_on` or comments, and `gravity_on` is explicitly required), and
+**the build fails if anyone adds a new unread field without giving a reason.** The five parked
+platformer entries are gone; `title` and `move` were exposed as genuinely unread by the fixed guard.
 
 **There is no LED action in Apollo.** The console drives its four LEDs from Lua, but the editor has
 no event for them, so a game made entirely in the editor cannot light them. In the ledger as

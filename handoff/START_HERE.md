@@ -42,7 +42,7 @@ git clone <the repo>
 cd moonboy
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
 cmake --build build-linux
-ctest --test-dir build-linux          # 37 tests must pass
+ctest --test-dir build-linux          # 42 tests must pass
 ```
 
 Needs CMake, a C compiler, SDL2, Python 3 with Pillow.

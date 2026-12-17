@@ -96,6 +96,15 @@ add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   if(TARGET moonboy-emu)
     add_test(NAME apollo_export_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_export.sh
              $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME apollo_platformer_e2e COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_platformer_e2e.py
+               --apollo $<TARGET_FILE:apollo2> --emu $<TARGET_FILE:moonboy-emu>
+               --art ${CMAKE_SOURCE_DIR}/tests/art/clean_greys.png)
+    else()
+      add_test(NAME apollo_platformer_e2e COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_platformer_e2e.py
+               --apollo $<TARGET_FILE:apollo2> --emu $<TARGET_FILE:moonboy-emu>
+               --art ${CMAKE_SOURCE_DIR}/tests/art/clean_greys.png)
+    endif()
   endif()
   add_test(NAME apollo_import_rules COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:apollo2>)
   add_test(NAME apollo_schema_roundtrip COMMAND apollo2 --selftest)

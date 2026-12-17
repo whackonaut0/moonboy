@@ -70,9 +70,9 @@ machine that has those tools. docs/BUILD.md has the steps.
 A NOTE ON WHAT IS FINISHED
 
 Nothing here has run on real hardware yet. Everything works in the emulator and the
-firmware builds, but the first board has not been assembled. Top-down games work end
-to end; side-on platformers can be authored in the editor but the engine does not
-read those settings yet. docs/DECISIONS_LEDGER.md is the honest list.
+firmware builds, but the first board has not been assembled. Top-down games and side-on
+platformers work end to end; enemy actors keep their top-down movement in side-on.
+docs/DECISIONS_LEDGER.md is the honest list.
 
 
 Wild Nature Games

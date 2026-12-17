@@ -63,7 +63,7 @@ static struct {
 
     ui_rect modal; int modal_on;
     /* one open dropdown at a time */
-    struct { uint32_t id; ui_rect r; int n, *val; const char *const *opts; int open; unsigned opened; } pop;
+    struct { uint32_t id; ui_rect r; int n; const char *const *opts; int open, open_val; unsigned opened, ate; } pop;
     /* one tooltip at a time */
     struct { int on, x, y; char txt[256]; } tip;
     /* drag payload */
@@ -288,6 +288,7 @@ int ui_want_text(void) { return S.edit.id != 0; }
 int ui_click(ui_rect r)
 {
     if (S.down || !S.pdown) return 0;                 /* only on release */
+    if (S.pop.ate == S.frame_no) return 0;            /* a dropdown already took this release */
     if (blocked(S.press_x, S.press_y)) return 0;
     int in_now = S.mx >= r.x && S.mx < r.x + r.w && S.my >= r.y && S.my < r.y + r.h;
     int in_press = S.press_x >= r.x && S.press_x < r.x + r.w && S.press_y >= r.y && S.press_y < r.y + r.h;
@@ -322,20 +323,18 @@ void ui_end(void)
         ui_clip_off();
         ui_fill(ui_r(r.x + 2, r.y + 3, r.w, r.h), (ui_col){ 0, 0, 0, 120 });
         frame(r, UI_PANEL, UI_MINT);
-        int row = S.line_h + 4, chosen = -1;
+        int row = S.line_h + 4;
         for (int i = 0; i < S.pop.n; i++) {
             ui_rect q = ui_r(r.x + 2, r.y + 2 + i * row, r.w - 4, row);
             int hov = S.mx >= q.x && S.mx < q.x + q.w && S.my >= q.y && S.my < q.y + q.h;
             if (hov) ui_fill(q, UI_MINT_DIM);
-            int sel = S.pop.val && *S.pop.val == i;
+            int sel = (S.pop.open_val == i);
             ui_draw_text(q.x + 6, q.y + 2, S.pop.opts[i], hov ? UI_PALE : (sel ? UI_MINT : UI_PALE));
             if (sel) ui_draw_text(q.x + q.w - 14, q.y + 2, "<", UI_MINT);
-            if (hov && !S.down && S.pdown) chosen = i;
         }
-        /* The release that opened this list must not also close it: it is still showing in S.pdown
-         * when ui_end runs, later in the very same frame. Ignore input until the next frame. */
+        /* A choice is taken in ui_dropdown on the release frame, while the caller is still on the
+         * stack. This only draws the list and closes it if its owner was not drawn that frame. */
         if (S.pop.opened == S.frame_no) { /* just opened; let it be seen before it can be dismissed */ }
-        else if (chosen >= 0) { if (S.pop.val) *S.pop.val = chosen; S.pop.open = 0; }
         else if (!S.down && S.pdown && !blocked(S.press_x, S.press_y)) S.pop.open = 0;   /* click away */
         else if (S.keys[SDL_SCANCODE_ESCAPE]) S.pop.open = 0;
     }
@@ -945,8 +944,24 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
     if (*v < 0) *v = 0;
     if (*v >= n) *v = n ? n - 1 : 0;
 
-    int hov = ui_hover(ctl);
     int open_here = (S.pop.open && S.pop.id == id);
+    int hit_ctl = ui_click(ctl);
+    /* Take the choice here rather than in ui_end: callers that pass a local and copy it back only
+     * on a true return (and the record pointer must not be left dangling after a tab returns) need
+     * the new value and the true return in the same frame. */
+    int chosen = -1;
+    if (open_here && S.pop.opened != S.frame_no && !S.down && S.pdown) {
+        int row = S.line_h + 4;
+        ui_rect pr = S.pop.r;
+        for (int i = 0; i < n; i++) {
+            ui_rect q = ui_r(pr.x + 2, pr.y + 2 + i * row, pr.w - 4, row);
+            if (S.mx >= q.x && S.mx < q.x + q.w && S.my >= q.y && S.my < q.y + q.h) { chosen = i; break; }
+        }
+        if (chosen >= 0) { *v = chosen; S.pop.open = 0; open_here = 0; S.pop.ate = S.frame_no; }
+        else if (!hit_ctl) { S.pop.open = 0; open_here = 0; S.pop.ate = S.frame_no; }   /* clicked away */
+    }
+
+    int hov = ui_hover(ctl);
     frame(ctl, UI_SUNK, open_here || hov ? UI_MINT : UI_EDGE);
     ui_clip(ui_r(ctl.x + 1, ctl.y + 1, ctl.w - 22, ctl.h - 2));
     ui_draw_text(ctl.x + 6, ctl.y + (ctl.h - (S.line_h - 4)) / 2, n ? opts[*v] : "-", UI_PALE);
@@ -955,15 +970,15 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
     ui_fill(arrow, open_here || hov ? UI_MINT_DIM : UI_PANEL);
     ui_draw_text_c(arrow, "v", UI_MINT);
 
-    if (ui_click(ctl)) {
+    if (hit_ctl) {
         if (open_here) S.pop.open = 0;
         else {
             int row = S.line_h + 4, h = n * row + 4;
             int y = ctl.y + ctl.h;
             if (y + h > S.win_h - 4) y = ctl.y - h;            /* flip up near the bottom */
             if (y < 2) { y = 2; if (h > S.win_h - 4) h = S.win_h - 4; }
-            S.pop.open = 1; S.pop.id = id; S.pop.n = n; S.pop.val = v; S.pop.opts = opts;
-            S.pop.opened = S.frame_no;
+            S.pop.open = 1; S.pop.id = id; S.pop.n = n; S.pop.opts = opts; S.pop.open_val = *v;
+            S.pop.opened = S.frame_no; S.pop.ate = S.frame_no;
             S.pop.r = ui_r(ctl.x, y, ctl.w, h);
         }
     }
@@ -973,7 +988,7 @@ int ui_dropdown(const char *label, int *v, const char *const *opts, int n)
         if (*v < 0) *v = 0;
         if (*v >= n) *v = n ? n - 1 : 0;
     }
-    return *v != before;
+    return chosen >= 0 || *v != before;
 }
 
 /* ---------------------------------------------------------------- list */

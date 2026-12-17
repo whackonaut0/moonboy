@@ -432,6 +432,15 @@ One screen, and it decides more than any other.
 * **Movement** — free in 8 directions, 4 directions, grid.
 * **Walk speed** and **Run speed**, in tiles per frame.
 
+**Side-on platformers work end to end.** Pick Genre *Platformer* and Camera angle *Side-on*: a new
+project seeds gravity on, jump 3 tiles, coyote time and variable jump so it plays without fixing
+fields first. Paint the floor with a **Solid** tile and platforms with **Ledge** (one-way: stand on
+top, pass through from below and the sides, DOWN+A drops through). Side-on controls: **A** jumps,
+**B** runs, **Up** talks/attacks/gets on mounts, **X** uses items/crafts/plants, **Y** changes quick
+slots. Authors can change those buttons in the GAME tab (Jump, Run, Talk/attack, Use, Quick slots).
+Turn on **Players can change the buttons** and the START menu gets a **CONTROLS** list so players can
+rebind them. Enemies and mounts keep their top-down movement in side-on (a known limitation).
+
 > **Set the walk speed.** A game whose walk speed is left at zero has a player who does not move,
 > and nothing warns you. See [the zero rule](#the-rule-that-catches-everyone-once).
 
@@ -493,11 +502,14 @@ trigger at a glance without opening anything.
 | **TALK** | dialogue |
 | **QUESTS / CRAFTING / FARMING / FACTIONS** | the long game |
 
-> **Honest note:** the editor asks every question for side-on platformers, but the engine does not
-> yet read those answers — the platformer half is built in Moonside Editor and not in the engine. Top-down
-> games work end to end today. There are 24 other fields the editor can author that the engine does
-> not read yet; each is listed with its reason in the source, and the build fails if anyone adds a
-> new one without saying why.
+> **Honest note:** top-down games and side-on platformers both work end to end today, including
+> items, NPCs, combat, crafting, mounts and quick slots in both views, and shallow water makes noise
+> when you move through it in both views. A new Side-on project is seeded with gravity on and jump
+> 3 tiles. A project saved before the side-on fields existed previews the same as it exports (falls).
+> Enemy and mount movement stays top-down in side-on; pits and the top-left cover cell stay
+> reported-only for now. There are 20 fields the editor can author that the engine does not read
+> yet; each is listed with its reason in the source, the guard matches whole field names, and the
+> build fails if anyone adds a new one without saying why.
 
 ---
 

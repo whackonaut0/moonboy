@@ -1,9 +1,11 @@
 # Platformer engine: design for the Director's decision
 
-**Status:** design approved by the Director on 2026-12-17 (UTC). Phases 1 (movement) and 2
-(collisions and ground behavior) have landed. After the Phase 2 audit the Director ruled on two
-findings: Ruling 1 (action-block parity, wired through authored button settings) and Ruling 2 (water splash
-noise in both views) are landed; Phase 3 follows. The design was written before any engine change.
+**Status:** design approved by the Director on 2026-12-17 (UTC). All three phases have landed:
+Phase 1 (movement), Phase 2 (collisions and ground behavior), and Phase 3 (editor-facing honesty
+and the synthetic-click platformer acceptance test). The two post-Phase-2 Director rulings are
+also landed: Ruling 1 (action-block parity, wired through authored button settings and an optional
+START-menu remap list) and Ruling 2 (water splash noise in both views). The design was written
+before any engine change; see section 8 for the Phase 3 outcome.
 
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.
@@ -399,3 +401,32 @@ logs and a green tree, so the Director can stop after any phase and still have a
    and `docs/NEWCOMER.md`. Fix: update them in the same commit as each guard or test change.
    `tools/check_fallbacks.py` must keep passing; write new defaults as `or 0` then clamp so no
    non-zero fallback sneaks past the guard.
+
+---
+
+## 8. Phase 3 outcome — 2026-12-17 (UTC)
+
+* **Guard fixed:** `engine_mentions` matches whole identifiers and skips comments and strings;
+  `gravity` no longer collides with `gravity_on`; `gravity_on` is in `ENGINE_MUST_READ` and the
+  selftest covers the whole-name rule. The five parked platformer entries left
+  `name_unread_reason()`; the fixed guard exposed `title` and `move` as genuinely unread, so the
+  honest list is **20 unread fields** (197 names written, 177 read, 20 listed).
+* **Preview matches export:** `gameplay_defaults()` fills absent keep-zero and platformer fields to
+  engine defaults when a project loads, so an old project with no `gravity_on` previews with
+  gravity on, same as its exported cart.
+* **Seeded defaults:** a brand-new project switched to Side-on gets gravity on and jump 3 tiles
+  (plus coyote, variable jump, fall cap, gravity and button defaults), playable without per-field
+  fixing.
+* **Editor acceptance test:** `apollo_platformer_e2e` (C synthetic clicks plus
+  `tools/check_platformer_e2e.py`) selects Genre=Platformer, Camera angle=Side-on, paints Solid
+  floor and a Ledge platform, places start, exports, and runs headless: state=running, idle vs RIGHT
+  vs A `fb_crc` all differ, loose `data.lua` shows `view=1` and the exported fields, and the old
+  project without `gravity_on` falls exactly like the authored cart.
+* **Editor dropdown bug fixed while proving the test:** `ui_dropdown` chose on the release frame
+  synchronously and wrote its value then (previously callers that passed locals or needed the
+  changed return lost the pick); the popup no longer keeps a caller pointer and swallows its
+  release frame.
+* **Docs regenerated/updated:** MANUAL (controls, side-on notes, honest count 20), LLM_GUIDE via
+  `tools/make_llm_guide.py`, STATE_OF_PLAY, NEWCOMER counts (35 of 42 on Windows), ledger rows.
+* **Unchanged by scope firewall:** pits (finding #3), top-left cover cell (finding #4), enemy
+  physics (Ruling 3), no slopes/ladders/moving platforms/new cart API, sfx 8 and the boot chime.
