@@ -1,7 +1,8 @@
 # Platformer engine: design for the Director's decision
 
-**Status:** design approved by the Director on 2026-12-17 (UTC). Phase 1 (movement) has landed;
-Phases 2 and 3 follow the approved order. The design was written before any engine change.
+**Status:** design approved by the Director on 2026-12-17 (UTC). Phases 1 (movement) and 2
+(collisions and ground behavior) have landed; Phase 3 follows the approved order. The design was
+written before any engine change.
 
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.

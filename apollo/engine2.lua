@@ -511,6 +511,32 @@ local function update_player_side()
   local w = D.psize or 0
   if w < 1 then w = 8 end
   local h = w
+  local function side_solid(k) return k == T_SOLID or k == T_DEEP end
+
+  -- Tile kinds side-on: water and Slow halve horizontal speed on overlap, Hurt and Heal use
+  -- the same per-second kv values as top-down, and everything else is resolved by collision.
+  local in_water, in_slow = false, false
+  local hurt_v, heal_v = 0, 0
+  do
+    local bx0 = math.floor(player.x / TILE)
+    local bx1 = math.floor((player.x + w - 0.0001) / TILE)
+    local by0 = math.floor(player.y / TILE)
+    local by1 = math.floor((player.y + h - 0.0001) / TILE)
+    for ty = by0, by1 do
+      for tx = bx0, bx1 do
+        local k = kind_at(tx, ty)
+        if k == T_WATER then in_water = true
+        elseif k == T_SLOW then in_slow = true
+        elseif k == T_HURT and hurt_v == 0 then
+          hurt_v = flag_value(tx, ty)
+          if hurt_v == 0 then hurt_v = 1 end
+        elseif k == T_HEAL and heal_v == 0 then
+          heal_v = flag_value(tx, ty)
+          if heal_v == 0 then heal_v = 1 end
+        end
+      end
+    end
+  end
 
   local lr = 0
   if btn(LEFT) then lr = -1 elseif btn(RIGHT) then lr = 1 end
@@ -522,6 +548,7 @@ local function update_player_side()
   local mult = st_mul(player, "speed_pct")
   local sp = ((player.running and g.run or g.walk) or 0) * mult
   local wsp = (g.walk or 0) * mult
+  if in_water or in_slow then sp = sp * 0.5 end
 
   player.moving = (lr ~= 0) or (grav_on == 0 and ud ~= 0)
   if lr ~= 0 then
@@ -595,7 +622,7 @@ local function update_player_side()
       local hit = false
       for ty = ty0, ty1 do
         for tx = tx0, tx1 do
-          if kind_at(tx, ty) == T_SOLID then hit = true break end
+          if side_solid(kind_at(tx, ty)) then hit = true break end
         end
         if hit then break end
       end
@@ -615,6 +642,7 @@ local function update_player_side()
     end
     if sy ~= 0 then
       local ny = player.y + sy
+      local old_feet = player.y + h
       local tx0 = math.floor(player.x / TILE)
       local tx1 = math.floor((player.x + w - 0.0001) / TILE)
       local ty0 = math.floor(ny / TILE)
@@ -622,7 +650,12 @@ local function update_player_side()
       local hit = false
       for ty = ty0, ty1 do
         for tx = tx0, tx1 do
-          if kind_at(tx, ty) == T_SOLID then hit = true break end
+          local k = kind_at(tx, ty)
+          local hitcell = side_solid(k)
+          if not hitcell and sy > 0 and k == T_LEDGE and old_feet <= ty * TILE + 0.0001 then
+            hitcell = true
+          end
+          if hitcell then hit = true break end
         end
         if hit then break end
       end
@@ -642,14 +675,30 @@ local function update_player_side()
     end
   end
 
-  local grounded = false
+  if hurt_v > 0 then
+    player.hp = player.hp - hurt_v / 60
+    if player.hp <= 0 and not player.dead then
+      player.hp, player.dead, player.dead_t = 0, true, 0
+      player.deaths = (player.deaths or 0) + 1
+    end
+  elseif heal_v > 0 then
+    player.hp = player.hp + heal_v / 60
+    if player.hp > player.max_hp then player.hp = player.max_hp end
+  end
+
+  local grounded, ground_ledge = false, false
   if player.vy >= 0 then
-    local gy = math.floor((player.y + h) / TILE)
+    local feet = player.y + h
+    local gy = math.floor(feet / TILE)
     local tx0 = math.floor(player.x / TILE)
     local tx1 = math.floor((player.x + w - 0.0001) / TILE)
+    local ledge_hit = false
     for tx = tx0, tx1 do
-      if kind_at(tx, gy) == T_SOLID then grounded = true break end
+      local k = kind_at(tx, gy)
+      if side_solid(k) then grounded = true break end
+      if k == T_LEDGE and math.abs(feet - gy * TILE) < 0.001 then ledge_hit = true end
     end
+    if not grounded and ledge_hit then grounded, ground_ledge = true, true end
   end
   if grounded then
     player.on_ground = true
@@ -660,15 +709,25 @@ local function update_player_side()
     player.on_ground = false
   end
 
-  if grav_on ~= 0 and btnp(A) and jump_h > 0 then
-    local ground_jump = player.on_ground or player.coyote_t > 0
-    if ground_jump or player.air_jumps > 0 then
-      if not ground_jump then player.air_jumps = player.air_jumps - 1 end
+  if grav_on ~= 0 and btnp(A) then
+    if btn(DOWN) and player.on_ground and ground_ledge then
+      -- DOWN + A drops through a one-way Ledge: nudge the feet below its top edge so the
+      -- same tile no longer counts as ground; gravity takes over from the next frame.
+      player.y = player.y + 1
+      player.vy = 0
       player.on_ground = false
       player.coyote_t = 0
-      local jv = math.sqrt(2 * grav * jump_h * 8)
-      player.vy = -jv
-      player.jump_v = jv
+      player.jump_v = 0
+    elseif jump_h > 0 then
+      local ground_jump = player.on_ground or player.coyote_t > 0
+      if ground_jump or player.air_jumps > 0 then
+        if not ground_jump then player.air_jumps = player.air_jumps - 1 end
+        player.on_ground = false
+        player.coyote_t = 0
+        local jv = math.sqrt(2 * grav * jump_h * 8)
+        player.vy = -jv
+        player.jump_v = jv
+      end
     end
   end
   if not player.on_ground and player.coyote_t > 0 then

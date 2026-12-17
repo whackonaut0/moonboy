@@ -37,11 +37,15 @@ def spans(*items: str) -> str:
     return ";".join(items)
 
 
-def make_map(path: Path, w: int, h: int, solid=(), kv=None):
+def make_map(path: Path, w: int, h: int, solid=(), kv=None, kinds=None):
     kf = bytearray(w * h)
     for x, y in solid:
         if 0 <= x < w and 0 <= y < h:
             kf[y * w + x] = 1
+    if kinds:
+        for (x, y), v in kinds.items():
+            if 0 <= x < w and 0 <= y < h:
+                kf[y * w + x] = v
     kv_s = ""
     if kv:
         kv_s = "{" + ",".join(f"[{y * w + x}]={v}" for (x, y), v in kv.items()) + "}"
@@ -57,19 +61,19 @@ def make_map(path: Path, w: int, h: int, solid=(), kv=None):
 
 def make_cart(tmp: Path, name: str, game: dict, w: int, h: int, solid=(),
               kv=None, probe: str = "", frames: int = 60, data_text: str | None = None,
-              map_written: bool = True) -> Path:
+              map_written: bool = True, kinds=None, psize: int = 8) -> Path:
     d = tmp / name
     d.mkdir(parents=True, exist_ok=True)
     if data_text is None:
         fields = " ".join(f"{k}={v}," for k, v in game.items())
         data_text = (
-            "return {\n game = { %s },\n psize=8, player_pal=0, ui_pal=0,\n"
+            "return {\n game = { %s },\n psize=%d, player_pal=0, ui_pal=0,\n"
             " maps = { {w=%d,h=%d,name=\"Test\"} },\n%s}\n"
-            % (fields, w, h, EMPTY_TABLES)
+            % (fields, psize, w, h, EMPTY_TABLES)
         )
     (d / "data.lua").write_text(data_text, encoding="utf-8")
     if map_written:
-        make_map(d, w, h, solid, kv)
+        make_map(d, w, h, solid, kv, kinds)
     engine = ENGINE.read_text(encoding="utf-8")
     (d / "main.lua").write_text(engine + probe, encoding="utf-8")
     return d
@@ -113,10 +117,13 @@ local _max_dy = 0
 local _prev_y = nil
 local _saw_up = false
 local _y0 = 0
+local _cam_min, _cam_max = 1e9, -1e9
 function _update()
   _probe_base_update()
   _pf = _pf + 1
   if _pf == 1 then _y0 = player.y end
+  if cam.y < _cam_min then _cam_min = cam.y end
+  if cam.y > _cam_max then _cam_max = cam.y end
   if player.y < _min_y then _min_y = player.y end
   if _prev_y then
     local d = player.y - _prev_y
@@ -399,6 +406,300 @@ def run_phase1(s: Suite, tmp: Path):
     s.check("walls_ceiling", c_walls_ceiling)
 
 
+# ---- Phase 2: ground behavior, tile kinds, box edges, camera ----
+
+def run_phase2(s: Suite, tmp: Path):
+    # One-way Ledge: jump from below, pass through, land on top.
+    def c_ledge_below():
+        frames = 100
+        checks = (
+            'need(math.abs(player.y - 16) < 0.01, "did not land on ledge: y=" .. player.y);\n'
+            '    need(player.on_ground == true, "not on ground on ledge");\n'
+            '    need(_min_y < 12, "never cleared ledge top: min_y=" .. _min_y);'
+        )
+        cart = make_cart(tmp, "ledge_below", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 5,
+            "jump": 4, "gravity": 0.35, "var_jump": 0,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(x, 3): 8 for x in range(20)},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(2, 2, "A")))
+        return "passed up, landed on ledge at y=16"
+    s.check("ledge_from_below", c_ledge_below)
+
+    # Ledge never blocks sideways.
+    def c_ledge_sideways():
+        frames = 40
+        checks = (
+            'need(math.abs(player.x - 38) < 0.01, "blocked by ledge: x=" .. player.x);\n'
+            '    need(player.on_ground == true, "not on ground");'
+        )
+        cart = make_cart(tmp, "ledge_sideways", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(x, 5): 8 for x in range(2, 6)},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(1, 30, "RIGHT")))
+        return "walked through at y=40 to x=38"
+    s.check("ledge_sideways", c_ledge_sideways)
+
+    # DOWN+A drops through a Ledge instead of jumping.
+    def c_ledge_drop():
+        frames = 90
+        checks = (
+            'need(math.abs(_pre_y - 16) < 0.01, "was not standing on ledge: y=" .. _pre_y);\n'
+            '    need(_pre_og == true, "not grounded on ledge before drop");\n'
+            '    need(math.abs(player.y - 72) < 0.01, "did not drop to floor: y=" .. player.y);\n'
+            '    need(player.on_ground == true, "not on ground after drop");\n'
+            '    need(_min_y >= 15.99, "jumped instead of dropping: min_y=" .. _min_y);'
+        )
+        probe = probe_wrap(frames, checks, "ok",
+                           extra="if _pf == 5 then _pre_y = player.y; _pre_og = player.on_ground end")
+        cart = make_cart(tmp, "ledge_drop", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 2,
+        }, 20, 12, [(x, 10) for x in range(20)], kinds={(x, 3): 8 for x in range(20)},
+            probe=probe)
+        run_emu(s.emu, cart, frames, spans(span(6, 6, "DOWN+A")))
+        return "dropped from ledge y=16 to floor y=72"
+    s.check("ledge_drop", c_ledge_drop)
+
+    # Top-down still ignores Ledge exactly as it does today.
+    def c_ledge_topdown():
+        frames = 30
+        checks = (
+            'need(math.abs(player.x - 28) < 0.01, "top-down blocked by ledge: x=" .. player.x);\n'
+            '    need(math.abs(player.y - 40) < 0.01, "top-down y=" .. player.y);'
+        )
+        cart = make_cart(tmp, "ledge_topdown", {
+            "walk": 1, "start_x": 1, "start_y": 5,
+        }, 20, 10, kinds={(x, 5): 8 for x in range(2, 6)},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(1, 20, "RIGHT")))
+        return "ignored, x=28"
+    s.check("ledge_topdown_ignored", c_ledge_topdown)
+
+    # Floor is air, not ground.
+    def c_tile_floor():
+        frames = 60
+        checks = (
+            'need(math.abs(player.y - 72) < 0.01, "floor blocked or held: y=" .. player.y);\n'
+            '    need(player.on_ground == true, "not on bottom boundary");'
+        )
+        cart = make_cart(tmp, "tile_floor", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+        }, 12, 10, probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+        return "fell through Floor cells to boundary y=72"
+    s.check("tile_floor", c_tile_floor)
+
+    # Shallow water: non-solid, horizontal speed halved.
+    def c_tile_water():
+        def run_x(water):
+            frames = 35
+            checks = 'need(player.on_ground == true, "not on ground");'
+            probe = probe_wrap(frames, checks, "x=%.4f", "")
+            probe = probe.replace('print(string.format("PROBE x=%.4f"))',
+                                  'print(string.format("PROBE x=%.4f", player.x))')
+            kinds = {(x, 5): 2 for x in range(2, 7)} if water else None
+            cart = make_cart(tmp, "tile_water" if water else "tile_water_dry", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+            }, 20, 10, [(x, 6) for x in range(20)], kinds=kinds, probe=probe)
+            pr = run_emu(s.emu, cart, frames, spans(span(1, 30, "RIGHT")))
+            return float(pr[-1]["x"])
+        dry = run_x(False)
+        wet = run_x(True)
+        if abs(dry - 38) > 0.01:
+            raise AssertionError(f"dry x={dry}, expected 38")
+        if not (wet < dry - 8 and wet > 15):
+            raise AssertionError(f"water x={wet}, dry={dry} (not both moving and slowed)")
+        return f"dry x={dry:.2f} water x={wet:.2f}"
+    s.check("tile_water", c_tile_water)
+
+    # Slow tile halves speed and ignores the authored percent (same as top-down).
+    def c_tile_slow():
+        def run_x(percent):
+            frames = 35
+            checks = 'need(player.on_ground == true, "not on ground");'
+            probe = probe_wrap(frames, checks, "x=%.4f", "")
+            probe = probe.replace('print(string.format("PROBE x=%.4f"))',
+                                  'print(string.format("PROBE x=%.4f", player.x))')
+            kinds = {(x, 5): 6 for x in range(2, 7)}
+            kv = {(x, 5): percent for x in range(2, 7)}
+            cart = make_cart(tmp, f"tile_slow_{percent}", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+            }, 20, 10, [(x, 6) for x in range(20)], kv=kv, kinds=kinds, probe=probe)
+            pr = run_emu(s.emu, cart, frames, spans(span(1, 30, "RIGHT")))
+            return float(pr[-1]["x"])
+        x100 = run_x(100)
+        x25 = run_x(25)
+        if not (x100 < 30 and x100 > 15):
+            raise AssertionError(f"slow x={x100}, expected slowed but moving")
+        if abs(x100 - x25) > 0.01:
+            raise AssertionError(f"slow percent changed speed: 100={x100} 25={x25}")
+        return f"kv100 x={x100:.2f} kv25 x={x25:.2f}"
+    s.check("tile_slow", c_tile_slow)
+
+    # Deep water stays solid: blocks walking and can be landed on.
+    def c_tile_deep():
+        frames = 50
+        checks = (
+            'need(math.abs(player.x - 32) < 0.01, "walked into Deep: x=" .. player.x);\n'
+            '    need(player.on_ground == true, "not on ground");'
+        )
+        cart = make_cart(tmp, "tile_deep_wall", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(5, 5): 3},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(1, 40, "RIGHT")))
+
+        frames = 80
+        checks = (
+            'need(math.abs(player.y - 40) < 0.01, "did not land on Deep: y=" .. player.y);\n'
+            '    need(player.on_ground == true, "not on ground on Deep");'
+        )
+        cart = make_cart(tmp, "tile_deep_floor", {
+            "view": 1, "walk": 1, "start_x": 3, "start_y": 1,
+        }, 20, 16, kinds={(3, 6): 3}, probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+        return "blocked at x=32 and landed at y=40"
+    s.check("tile_deep", c_tile_deep)
+
+    # Hurts: per-second value from kv, default 1.
+    def c_tile_hurt():
+        frames = 22
+        checks = (
+            'need(math.abs(player.hp - 89) < 0.2, "hp=" .. player.hp .. " expected 89");\n'
+            '    need(player.dead == false, "should not be dead");'
+        )
+        cart = make_cart(tmp, "tile_hurt", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 5, "max_hp": 100,
+        }, 20, 10, [(x, 6) for x in range(20)], kv={(2, 5): 30}, kinds={(2, 5): 4},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+        return "hp 100 -> 89 over 22 frames (kv=30)"
+    s.check("tile_hurt", c_tile_hurt)
+
+    # Heals: per-second value from kv, clamped to max_hp.
+    def c_tile_heal():
+        frames = 32
+        checks = 'need(math.abs(player.hp - 65.5) < 0.5, "hp=" .. player.hp .. " expected 65.5");'
+        probe = probe_wrap(frames, checks, "ok", extra="if _pf == 1 then player.hp = 50 end")
+        cart = make_cart(tmp, "tile_heal", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 5, "max_hp": 100,
+        }, 20, 10, [(x, 6) for x in range(20)], kv={(2, 5): 30}, kinds={(2, 5): 5}, probe=probe)
+        run_emu(s.emu, cart, frames)
+
+        checks = (
+            'need(player.hp <= 100.0001, "healed above max: " .. player.hp);\n'
+            '    need(math.abs(player.hp - 100) < 0.01, "did not clamp at max: " .. player.hp);'
+        )
+        probe = probe_wrap(frames, checks, "ok", extra="if _pf == 1 then player.hp = 99 end")
+        cart = make_cart(tmp, "tile_heal_clamp", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 5, "max_hp": 100,
+        }, 20, 10, [(x, 6) for x in range(20)], kv={(2, 5): 600}, kinds={(2, 5): 5}, probe=probe)
+        run_emu(s.emu, cart, frames)
+        return "50 -> 65.5 at kv=30; clamped at 100"
+    s.check("tile_heal", c_tile_heal)
+
+    # Cover hides under stealth; Door stays non-solid and out of scope.
+    def c_tile_cover_door():
+        frames = 20
+        checks = 'need(player_hidden() == true, "not hidden on Cover");'
+        cart = make_cart(tmp, "tile_cover", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 5, "stealth": 1,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(2, 5): 7},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+
+        checks = 'need(player_hidden() == false, "hidden outside Cover");'
+        cart = make_cart(tmp, "tile_cover_out", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 5, "stealth": 1,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(2, 5): 7},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+
+        frames = 30
+        checks = (
+            'need(math.abs(player.x - 28) < 0.01, "Door blocked: x=" .. player.x);\n'
+            '    need(math.abs(player.y - 40) < 0.01, "y=" .. player.y);'
+        )
+        cart = make_cart(tmp, "tile_door", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+        }, 20, 10, [(x, 6) for x in range(20)], kinds={(2, 5): 9},
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(1, 20, "RIGHT")))
+        return "Cover hidden; Door walked through x=28"
+    s.check("tile_cover_door", c_tile_cover_door)
+
+    # Box edge scan for large players: single mid-span floor/wall/ceiling.
+    def c_large_mid():
+        for ps, sx in ((16, 9), (32, 8), (64, 6)):
+            frames = 80
+            ey = 80 - ps
+            checks = (
+                f'need(math.abs(player.y - {ey}) < 0.01, "psize={ps} y=" .. player.y .. " expected {ey}");\n'
+                '    need(player.on_ground == true, "not on ground");'
+            )
+            cart = make_cart(tmp, f"large_mid_{ps}", {
+                "view": 1, "walk": 1, "start_x": sx, "start_y": 0,
+            }, 20, 16, [(10, 10)], psize=ps, probe=probe_wrap(frames, checks, "ok"))
+            run_emu(s.emu, cart, frames)
+        return "16/32/64 landed on single mid-span tile"
+    s.check("large_player_mid_tile", c_large_mid)
+
+    def c_large_wall_ceiling():
+        frames = 90
+        checks = (
+            'need(math.abs(player.x - 16) < 0.01, "wall x=" .. player.x .. " expected 16");\n'
+            '    need(math.abs(player.y - 48) < 0.01, "y=" .. player.y);\n'
+            '    need(player.on_ground == true, "not on ground");'
+        )
+        cart = make_cart(tmp, "large_wall", {
+            "view": 1, "walk": 1, "start_x": 0, "start_y": 5,
+        }, 20, 16, [(x, 14) for x in range(20)], kinds={(10, 8): 1}, psize=64,
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(1, 60, "RIGHT")))
+
+        frames = 90
+        checks = (
+            'need(_min_y >= 39.999, "through ceiling: min_y=" .. _min_y);\n'
+            '    need(_min_y <= 40.5, "never reached ceiling: min_y=" .. _min_y);\n'
+            '    need(math.abs(player.y - 48) < 0.01, "did not land: y=" .. player.y);'
+        )
+        cart = make_cart(tmp, "large_ceiling", {
+            "view": 1, "walk": 1, "start_x": 6, "start_y": 6,
+            "jump": 5, "gravity": 0.35, "var_jump": 0,
+        }, 20, 16, [(x, 14) for x in range(20)], kinds={(10, 4): 1}, psize=64,
+            probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames, spans(span(2, 2, "A")))
+        return "64px wall x=16; ceiling min_y=40"
+    s.check("large_player_wall_ceiling", c_large_wall_ceiling)
+
+    # Vertical camera follow on a tall map, 60 fps and 30 fps, with top clamp.
+    def c_camera_tall():
+        for fps in (None, 0):
+            frames = 60
+            checks = (
+                'need(math.abs(_cam_min - 110) < 0.01, "cam min=" .. _cam_min .. " expected 110");\n'
+                '    need(math.abs(cam.y - 120) < 0.01, "cam y=" .. cam.y .. " expected 120");'
+            )
+            game = {"view": 1, "walk": 1, "gravity_on": 0, "camera": 1,
+                    "start_x": 1, "start_y": 30}
+            if fps is not None:
+                game["fps"] = fps
+            cart = make_cart(tmp, f"camera_tall_{fps}", game, 20, 60,
+                             probe=probe_wrap(frames, checks, "ok"))
+            run_emu(s.emu, cart, frames, spans(span(1, 10, "UP"), span(31, 40, "DOWN")))
+
+        frames = 10
+        checks = 'need(math.abs(cam.y - 240) < 0.01, "cam clamp=" .. cam.y .. " expected 240");'
+        cart = make_cart(tmp, "camera_tall_clamp", {
+            "view": 1, "walk": 1, "gravity_on": 0, "camera": 1,
+            "start_x": 1, "start_y": 50,
+        }, 20, 60, probe=probe_wrap(frames, checks, "ok"))
+        run_emu(s.emu, cart, frames)
+        return "follow 120->110->120 at 60/30 fps; clamp 240"
+    s.check("camera_vertical", c_camera_tall)
+
+
 # ---- exporter keep-zero tests -----------------------------------------------------
 
 def export_project(apollo: Path, tmp: Path, name: str, field: str, explicit_zero: bool,
@@ -582,6 +883,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="mb_platformer_") as td:
         tmp = Path(td)
         run_phase1(s, tmp)
+        run_phase2(s, tmp)
         if apollo is not None:
             try:
                 run_exports(s, tmp)
