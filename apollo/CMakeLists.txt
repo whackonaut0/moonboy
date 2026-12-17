@@ -58,6 +58,16 @@ endif()
 add_executable(apollo2 apollo2.c ${APOLLO_RC})
 target_compile_definitions(apollo2 PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(apollo2 PRIVATE apollo_ui SDL2::SDL2)
+if(WIN32)
+  # A GUI application, full stop: no console window opens when it is double-clicked, and no console
+  # flashes when the built-in emulator is started from the play button. Redirected output still works,
+  # so the command-line test and automation flags keep their pipes.
+  if(MSVC)
+    target_link_options(apollo2 PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+  else()
+    target_link_options(apollo2 PRIVATE -mwindows)
+  endif()
+endif()
 if(NOT MSVC)
   target_compile_options(apollo2 PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
