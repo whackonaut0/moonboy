@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""Platformer Phase 1 proofs: minimal carts and exporter keep-zero tests.
+
+Every case builds a temporary cart with only the fields under test, runs the headless
+emulator and checks the probe. The exporter tests export a small project with each
+keep-zero field present as 0 and then absent, check data.lua for both sides, and run
+the exported data.lua under the same behavior probes.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENGINE = ROOT / "apollo" / "engine2.lua"
+EMPTY_TABLES = (
+    "enemies={}, npcs={}, mounts={}, weapons={}, projectiles={}, items={},\n"
+    " effects={}, statuses={}, quests={}, recipes={}, crops={}, factions={},\n"
+    " vars={}, actions={}, talks={}, meters={}, triggers={},\n"
+    " frame={}, frame_pal=0,\n"
+)
+
+
+def lua_string(data: bytes) -> str:
+    return '"' + "".join("\\%03d" % b for b in data) + '"'
+
+
+def span(u0: int, u1: int, buttons: str) -> str:
+    """Input span in emulator frame indices (f = update - 1)."""
+    return f"{u0 - 1}-{u1 - 1}:{buttons}"
+
+
+def spans(*items: str) -> str:
+    return ";".join(items)
+
+
+def make_map(path: Path, w: int, h: int, solid=(), kv=None):
+    kf = bytearray(w * h)
+    for x, y in solid:
+        if 0 <= x < w and 0 <= y < h:
+            kf[y * w + x] = 1
+    kv_s = ""
+    if kv:
+        kv_s = "{" + ",".join(f"[{y * w + x}]={v}" for (x, y), v in kv.items()) + "}"
+    g = bytes(w * h * 2)
+    gp = bytes(w * h)
+    (path / "map0.lua").write_text(
+        "return {\n w=%d, h=%d,\n g=%s, gp=%s, kf=%s,\n"
+        " kv=%s, detail=\"\", over={\"\", \"\"}, who={},\n}\n"
+        % (w, h, lua_string(g), lua_string(gp), lua_string(bytes(kf)), kv_s or "{}"),
+        encoding="utf-8",
+    )
+
+
+def make_cart(tmp: Path, name: str, game: dict, w: int, h: int, solid=(),
+              kv=None, probe: str = "", frames: int = 60, data_text: str | None = None,
+              map_written: bool = True) -> Path:
+    d = tmp / name
+    d.mkdir(parents=True, exist_ok=True)
+    if data_text is None:
+        fields = " ".join(f"{k}={v}," for k, v in game.items())
+        data_text = (
+            "return {\n game = { %s },\n psize=8, player_pal=0, ui_pal=0,\n"
+            " maps = { {w=%d,h=%d,name=\"Test\"} },\n%s}\n"
+            % (fields, w, h, EMPTY_TABLES)
+        )
+    (d / "data.lua").write_text(data_text, encoding="utf-8")
+    if map_written:
+        make_map(d, w, h, solid, kv)
+    engine = ENGINE.read_text(encoding="utf-8")
+    (d / "main.lua").write_text(engine + probe, encoding="utf-8")
+    return d
+
+
+def run_emu(emu: Path, cart: Path, frames: int, input_script: str = ""):
+    cmd = [str(emu), str(cart), "--headless", "--frames", str(frames)]
+    if input_script:
+        cmd += ["--input", input_script]
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    out = p.stdout + "\n" + p.stderr
+    m = re.search(r"state=(\w+)", out)
+    state = m.group(1) if m else "unknown"
+    if p.returncode != 0 or state != "running":
+        err = ""
+        em = re.search(r"error: (.*)", out)
+        if em:
+            err = em.group(1).strip()
+        raise RuntimeError(f"emulator state={state} rc={p.returncode} {err}")
+    probes = []
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if ln.startswith("[cart] PROBE "):
+            body = ln[len("[cart] PROBE "):]
+            kv = {}
+            for tok in body.split():
+                if "=" in tok:
+                    k, v = tok.split("=", 1)
+                    kv[k] = v
+            probes.append(kv)
+    return probes
+
+
+def probe_wrap(frames: int, checks: str, summary: str, extra: str = "") -> str:
+    return f"""
+-- Probe appended in the same chunk, so it can see the engine's locals.
+local _probe_base_update = _update
+local _pf = 0
+local _min_y = 1e9
+local _max_dy = 0
+local _prev_y = nil
+local _saw_up = false
+local _y0 = 0
+function _update()
+  _probe_base_update()
+  _pf = _pf + 1
+  if _pf == 1 then _y0 = player.y end
+  if player.y < _min_y then _min_y = player.y end
+  if _prev_y then
+    local d = player.y - _prev_y
+    if d > _max_dy then _max_dy = d end
+  end
+  _prev_y = player.y
+  if (player.vy or 0) < -0.5 then _saw_up = true end
+  {extra}
+  if _pf == {frames} then
+    local function need(c, m) if not c then error("FAIL: " .. m) end end
+    {checks}
+    print(string.format("PROBE {summary}"))
+  end
+end
+"""
+
+
+def fmt_num(v):
+    return f"{v:.4f}"
+
+
+class Suite:
+    def __init__(self, emu: Path, apollo: Path | None):
+        self.emu = emu
+        self.apollo = apollo
+        self.passed = 0
+        self.failed = 0
+
+    def check(self, name: str, fn):
+        try:
+            detail = fn()
+            self.passed += 1
+            print(f"PASS {name} {detail}")
+        except Exception as exc:
+            self.failed += 1
+            print(f"FAIL {name}: {exc}")
+
+    def probe_case(self, tmp: Path, name: str, game: dict, w: int, h: int,
+                   solid, checks: str, summary: str, frames: int, input_script: str = "",
+                   extra: str = ""):
+        probe = probe_wrap(frames, checks, summary, extra)
+        cart = make_cart(tmp, name, game, w, h, solid, probe=probe)
+        probes = run_emu(self.emu, cart, frames, input_script)
+        if not probes:
+            raise RuntimeError("no PROBE line")
+        return probes[-1]
+
+
+def run_phase1(s: Suite, tmp: Path):
+    # 1. Gravity and safe defaults: no gravity/jump keys, floor at row 6.
+    def c_gravity2():
+        frames = 60
+        checks = (
+            'need(math.abs(player.y - 40) < 0.01, "y=" .. player.y .. " expected 40");\n'
+            '    need(math.abs(player.vy or 0) < 0.01, "vy=" .. tostring(player.vy));\n'
+            '    need(player.on_ground == true, "on_ground=" .. tostring(player.on_ground));'
+        )
+        probe = probe_wrap(frames, checks,
+                           'y=%.4f vy=%.4f og=%s start=%.4f',
+                           "")
+        probe = probe.replace(
+            'print(string.format("PROBE y=%.4f vy=%.4f og=%s start=%.4f"))',
+            'print(string.format("PROBE y=%.4f vy=%.4f og=%s start=%.4f", player.y, player.vy or 0, tostring(player.on_ground), _y0))'
+        )
+        cart = make_cart(tmp, "gravity_default",
+                         {"view": 1, "walk": 1, "start_x": 1, "start_y": 1},
+                         20, 12, [(x, 6) for x in range(20)], probe=probe)
+        run_emu(s.emu, cart, frames)
+        return f"frame={frames} floor=40"
+    s.check("gravity_default", c_gravity2)
+
+    # 2. Jump height: jump=2, gravity=0.35, var_jump=0, tap A.
+    def c_jump_height():
+        frames = 80
+        checks = (
+            'need(math.abs(player.y - 40) < 0.01, "did not land: y=" .. player.y);\n'
+            '    local rise = 40 - _min_y;\n'
+            '    need(rise > 14 and rise < 18, "rise=" .. rise .. " expected 16 +/- 2");'
+        )
+        probe = probe_wrap(frames, checks, "rise=%.4f miny=%.4f", "")
+        probe = probe.replace(
+            'print(string.format("PROBE rise=%.4f miny=%.4f"))',
+            'print(string.format("PROBE rise=%.4f miny=%.4f", 40 - _min_y, _min_y))'
+        )
+        cart = make_cart(tmp, "jump_height",
+                         {"view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+                          "jump": 2, "gravity": 0.35, "var_jump": 0},
+                         20, 12, [(x, 6) for x in range(20)], probe=probe)
+        pr = run_emu(s.emu, cart, frames, spans(span(2, 2, "A")))
+        return f"rise={pr[-1].get('rise')}"
+    s.check("jump_height", c_jump_height)
+
+    # 3. Variable jump: hold vs tap for var_jump=1, equal for var_jump=0.
+    def c_var_jump():
+        def run(vj, input_script):
+            frames = 90
+            checks = 'need(math.abs(player.y - 40) < 0.01, "did not land: y=" .. player.y);'
+            probe = probe_wrap(frames, checks, "rise=%.4f", "")
+            probe = probe.replace(
+                'print(string.format("PROBE rise=%.4f"))',
+                'print(string.format("PROBE rise=%.4f", 40 - _min_y))'
+            )
+            cart = make_cart(tmp, f"var_jump_{vj}", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+                "jump": 3, "gravity": 0.35, "var_jump": vj,
+            }, 20, 12, [(x, 6) for x in range(20)], probe=probe)
+            pr = run_emu(s.emu, cart, frames, input_script)
+            return float(pr[-1]["rise"])
+        hold = spans(span(2, 40, "A"))
+        tap = spans(span(2, 2, "A"))
+        h1, t1 = run(1, hold), run(1, tap)
+        if not h1 > t1 + 5:
+            raise AssertionError(f"var_jump=1 hold {h1} not above tap {t1} + 5")
+        h0, t0 = run(0, hold), run(0, tap)
+        if abs(h0 - t0) > 1:
+            raise AssertionError(f"var_jump=0 hold {h0} != tap {t0}")
+        return f"v1 hold={h1:.2f} tap={t1:.2f}; v0 hold={h0:.2f} tap={t0:.2f}"
+    s.check("var_jump", c_var_jump)
+
+    # 4. Jumps in a row: jumps=2 takes a second press, jumps=1 ignores it.
+    def c_jumps():
+        def run(j, input_script):
+            frames = 120
+            checks = 'need(math.abs(player.y - 40) < 0.01, "did not land: y=" .. player.y);'
+            probe = probe_wrap(frames, checks, "rise=%.4f", "")
+            probe = probe.replace(
+                'print(string.format("PROBE rise=%.4f"))',
+                'print(string.format("PROBE rise=%.4f", 40 - _min_y))'
+            )
+            cart = make_cart(tmp, f"jumps_{j}", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 5,
+                "jump": 3, "gravity": 0.35, "var_jump": 0, "jumps": j,
+            }, 20, 20, [(x, 6) for x in range(20)], probe=probe)
+            pr = run_emu(s.emu, cart, frames, input_script)
+            return float(pr[-1]["rise"])
+        one = spans(span(2, 2, "A"))
+        two = spans(span(2, 2, "A"), span(10, 10, "A"))
+        d2, s2 = run(2, two), run(2, one)
+        if not d2 > s2 + 5:
+            raise AssertionError(f"jumps=2 two {d2} not above one {s2} + 5")
+        d1, s1 = run(1, two), run(1, one)
+        if abs(d1 - s1) > 1:
+            raise AssertionError(f"jumps=1 two {d1} != one {s1}")
+        return f"j2 two={d2:.2f} one={s2:.2f}; j1 two={d1:.2f} one={s1:.2f}"
+    s.check("jumps", c_jumps)
+
+    # 5. Coyote grace: walk off a ledge, press A 3 frames later vs 8 frames later.
+    def c_coyote():
+        def run(coy, press_u, label):
+            frames = 30
+            checks = "need(player.x > 39, 'did not walk off the ledge: x=' .. player.x);"
+            probe = probe_wrap(frames, checks, "saw_up=%s x=%.4f y=%.4f", "")
+            probe = probe.replace(
+                'print(string.format("PROBE saw_up=%s x=%.4f y=%.4f"))',
+                'print(string.format("PROBE saw_up=%s x=%.4f y=%.4f", tostring(_saw_up), player.x, player.y))'
+            )
+            cart = make_cart(tmp, f"coyote_{coy}_{label}", {
+                "view": 1, "walk": 1, "start_x": 3, "start_y": 5,
+                "jump": 3, "gravity": 0.35, "var_jump": 0, "coyote": coy,
+            }, 20, 30, [(x, 6) for x in range(5)], probe=probe)
+            walk = span(1, 16, "RIGHT")
+            inp = spans(walk, span(press_u, press_u, "A"))
+            pr = run_emu(s.emu, cart, frames, inp)
+            return pr[-1]["saw_up"] == "true"
+        ok6 = run(6, 19, "3f")
+        no6 = run(6, 24, "8f")
+        no0 = run(0, 19, "3f")
+        if not ok6:
+            raise AssertionError("coyote=6 did not jump 3 frames after the ledge")
+        if no6:
+            raise AssertionError("coyote=6 jumped 8 frames after the ledge")
+        if no0:
+            raise AssertionError("coyote=0 jumped 3 frames after the ledge")
+        return "c6@3=true c6@8=false c0@3=false"
+    s.check("coyote", c_coyote)
+
+    # 6. fall_max and no tunnelling: 80 px above a one-tile floor, cap 20 and 8.
+    def c_fall_max():
+        def run(cap):
+            frames = 60
+            checks = (
+                'need(math.abs(player.y - 88) < 0.01, "y=" .. player.y .. " expected 88");\n'
+                '    need(_max_dy <= ' + str(cap) + ' + 0.01, "max dy=" .. _max_dy .. " above cap");'
+            )
+            probe = probe_wrap(frames, checks, "y=%.4f maxdy=%.4f", "")
+            probe = probe.replace(
+                'print(string.format("PROBE y=%.4f maxdy=%.4f"))',
+                'print(string.format("PROBE y=%.4f maxdy=%.4f", player.y, _max_dy))'
+            )
+            cart = make_cart(tmp, f"fallmax_{cap}", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 1,
+                "gravity": 0.35, "fall_max": cap,
+            }, 8, 16, [(1, 12)], probe=probe)
+            pr = run_emu(s.emu, cart, frames)
+            return float(pr[-1]["y"]), float(pr[-1]["maxdy"])
+        y20, d20 = run(20)
+        y8, d8 = run(8)
+        return f"cap20 y={y20} maxdy={d20}; cap8 y={y8} maxdy={d8}"
+    s.check("fall_max", c_fall_max)
+
+    # 7. Gravity off: explicit zero is flight; missing gravity_on falls by default.
+    def c_gravity_off():
+        def flight(input_script):
+            frames = 60
+            checks = (
+                'need(player.on_ground == false, "on_ground=" .. tostring(player.on_ground));\n'
+                '    need(math.abs(player.x - 8) < 0.01, "drifted x=" .. player.x);'
+            )
+            probe = probe_wrap(frames, checks, "y=%.4f vy=%.4f og=%s", "")
+            probe = probe.replace(
+                'print(string.format("PROBE y=%.4f vy=%.4f og=%s"))',
+                'print(string.format("PROBE y=%.4f vy=%.4f og=%s", player.y, player.vy or 0, tostring(player.on_ground)))'
+            )
+            cart = make_cart(tmp, "gravity_off", {
+                "view": 1, "walk": 1, "start_x": 1, "start_y": 10,
+                "gravity_on": 0,
+            }, 20, 30, [], probe=probe)
+            pr = run_emu(s.emu, cart, frames, input_script)
+            return float(pr[-1]["y"])
+        idle = flight("")
+        up = flight(spans(span(1, 10, "UP")))
+        down = flight(spans(span(1, 10, "DOWN")))
+        if abs(idle - 80) > 0.01 or abs(up - 70) > 0.01 or abs(down - 90) > 0.01:
+            raise AssertionError(f"flight idle={idle} up={up} down={down}, expected 80/70/90")
+
+        frames = 60
+        checks = (
+            'need(player.y > 80.5, "did not fall without gravity_on: y=" .. player.y);\n'
+            '    need(player.on_ground == true, "never landed on the map boundary");'
+        )
+        probe = probe_wrap(frames, checks, "y=%.4f og=%s", "")
+        probe = probe.replace(
+            'print(string.format("PROBE y=%.4f og=%s"))',
+            'print(string.format("PROBE y=%.4f og=%s", player.y, tostring(player.on_ground)))'
+        )
+        cart = make_cart(tmp, "gravity_default_absent", {
+            "view": 1, "walk": 1, "start_x": 1, "start_y": 10,
+        }, 20, 30, [], probe=probe)
+        pr = run_emu(s.emu, cart, frames)
+        return f"flight idle={idle:.1f} up={up:.1f} down={down:.1f}; absent fell to {pr[-1]['y']}"
+    s.check("gravity_off_and_default", c_gravity_off)
+
+    # 8. Walls and ceiling.
+    def c_walls_ceiling():
+        frames = 40
+        checks = (
+            'need(math.abs(player.x - 32) < 0.01, "x=" .. player.x .. " expected 32");\n'
+            '    need(math.abs(player.y - 56) < 0.01, "y=" .. player.y .. " expected 56");\n'
+            '    need(player.on_ground == true, "not on ground");'
+        )
+        probe = probe_wrap(frames, checks, "x=%.4f y=%.4f", "")
+        probe = probe.replace(
+            'print(string.format("PROBE x=%.4f y=%.4f"))',
+            'print(string.format("PROBE x=%.4f y=%.4f", player.x, player.y))'
+        )
+        cart = make_cart(tmp, "wall", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 7,
+        }, 20, 16, [(x, 8) for x in range(20)] + [(5, y) for y in range(2, 9)], probe=probe)
+        pr = run_emu(s.emu, cart, frames, spans(span(1, 40, "RIGHT")))
+        wx = pr[-1]["x"]
+
+        frames = 60
+        checks = (
+            'need(_min_y >= 23.999, "went through the ceiling: min_y=" .. _min_y);\n'
+            '    need(_min_y <= 24.5, "never reached the ceiling: min_y=" .. _min_y);\n'
+            '    need(player.vy <= 0.01 or player.y > 24, "ceiling left upward speed");\n'
+            '    need(math.abs(player.y - 56) < 0.01, "did not land: y=" .. player.y);'
+        )
+        probe = probe_wrap(frames, checks, "miny=%.4f y=%.4f", "")
+        probe = probe.replace(
+            'print(string.format("PROBE miny=%.4f y=%.4f"))',
+            'print(string.format("PROBE miny=%.4f y=%.4f", _min_y, player.y))'
+        )
+        cart = make_cart(tmp, "ceiling", {
+            "view": 1, "walk": 1, "start_x": 2, "start_y": 7,
+            "jump": 10, "gravity": 0.35, "var_jump": 0,
+        }, 20, 16, [(x, 8) for x in range(20)] + [(x, 2) for x in range(20)], probe=probe)
+        pr = run_emu(s.emu, cart, frames, spans(span(2, 2, "A")))
+        return f"wall x={wx}; ceiling miny={pr[-1]['miny']}"
+    s.check("walls_ceiling", c_walls_ceiling)
+
+
+# ---- exporter keep-zero tests -----------------------------------------------------
+
+def export_project(apollo: Path, tmp: Path, name: str, field: str, explicit_zero: bool,
+                   start_x: int, start_y: int) -> Path:
+    proj_dir = tmp / f"proj_{name}"
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    hello = (ROOT / "sdk" / "examples" / "hello").read_text(encoding="utf-8") if False else None
+    text = (ROOT / "sdk" / "examples" / "hello" / "hello.apollo").read_text(encoding="utf-8")
+    text = text.replace("player_size = 1", "player_size = 0")
+    text = text.replace("walk = 0.9", "walk = 1")
+    text = text.replace("run = 1.6", "run = 1")
+    text = text.replace("start_x = 4", f"start_x = {start_x}")
+    text = text.replace("start_y = 4", f"start_y = {start_y}")
+    extra = "view = 1\n"
+    if explicit_zero:
+        extra += f"{field} = 0\n"
+    text = text.replace("start_y = %d\n" % start_y, "start_y = %d\n%s" % (start_y, extra))
+    proj = proj_dir / "proj.apollo"
+    proj.write_text(text, encoding="utf-8")
+    shutil.copyfile(ROOT / "sdk" / "examples" / "hello" / "hello.apollo.world",
+                    proj_dir / "proj.apollo.world")
+    out = proj_dir / "out"
+    p = subprocess.run([str(apollo), "proj.apollo", "--export", "out"],
+                       cwd=str(proj_dir), capture_output=True, text=True, errors="replace")
+    if p.returncode != 0 or not (out / "data.lua").exists():
+        raise RuntimeError(f"export failed rc={p.returncode}: {p.stdout}\n{p.stderr}")
+    return out / "data.lua"
+
+
+def exported_probe(emu: Path, tmp: Path, name: str, data_file: Path, solid, probe: str,
+                   frames: int, input_script: str = ""):
+    d = tmp / f"probe_{name}"
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(data_file, d / "data.lua")
+    make_map(d, 20, 16, solid)
+    engine = ENGINE.read_text(encoding="utf-8")
+    (d / "main.lua").write_text(engine + probe, encoding="utf-8")
+    return run_emu(emu, d, frames, input_script)
+
+
+def run_exports(s: Suite, tmp: Path):
+    if s.apollo is None:
+        raise RuntimeError("--apollo is required for exporter keep-zero tests")
+
+    def data_has_field(data_file: Path, key: str) -> bool:
+        txt = data_file.read_text(encoding="utf-8")
+        m = re.search(r"\b" + re.escape(key) + r"=([-0-9.]+),", txt)
+        if not m:
+            return False
+        return float(m.group(1)) == 0.0
+
+    # gravity_on=0 (flight) vs absent (falls).
+    def c_exp_gravity_on():
+        for side, explicit in (("zero", True), ("absent", False)):
+            df = export_project(s.apollo, tmp, f"grav_{side}", "gravity_on", explicit, 1, 1)
+            present = data_has_field(df, "gravity_on")
+            if explicit and not present:
+                raise AssertionError("explicit gravity_on=0 not written to data.lua")
+            if not explicit and present:
+                raise AssertionError("absent gravity_on was written to data.lua")
+            frames = 60
+            if explicit:
+                checks = 'need(math.abs(player.y - 16) < 0.01, "flight y=" .. player.y);\n    need(player.on_ground == false, "flight on_ground");'
+                probe = probe_wrap(frames, checks, "y=%.4f", "")
+                probe = probe.replace('print(string.format("PROBE y=%.4f"))',
+                                      'print(string.format("PROBE y=%.4f", player.y))')
+                pr = exported_probe(s.emu, tmp, f"grav_{side}", df,
+                                    [(x, 6) for x in range(20)], probe, frames)
+                if abs(float(pr[-1]["y"]) - 16) > 0.01:
+                    raise AssertionError(f"flight y={pr[-1]['y']}")
+            else:
+                checks = 'need(math.abs(player.y - 40) < 0.01, "default fall y=" .. player.y);\n    need(player.on_ground == true, "default fall not grounded");'
+                probe = probe_wrap(frames, checks, "y=%.4f", "")
+                probe = probe.replace('print(string.format("PROBE y=%.4f"))',
+                                      'print(string.format("PROBE y=%.4f", player.y))')
+                pr = exported_probe(s.emu, tmp, f"grav_{side}", df,
+                                    [(x, 6) for x in range(20)], probe, frames)
+                if abs(float(pr[-1]["y"]) - 40) > 0.01:
+                    raise AssertionError(f"default fall y={pr[-1]['y']}")
+        return "zero=flight absent=falls"
+    s.check("export_gravity_on", c_exp_gravity_on)
+
+    # coyote=0 (no grace) vs absent (6 frames).
+    def c_exp_coyote():
+        for side, explicit in (("zero", True), ("absent", False)):
+            df = export_project(s.apollo, tmp, f"coy_{side}", "coyote", explicit, 3, 5)
+            present = data_has_field(df, "coyote")
+            if explicit and not present:
+                raise AssertionError("explicit coyote=0 not written to data.lua")
+            if not explicit and present:
+                raise AssertionError("absent coyote was written to data.lua")
+            frames = 30
+            checks = "need(player.x > 63, 'did not leave ledge: x=' .. player.x);"
+            probe = probe_wrap(frames, checks, "saw_up=%s", "")
+            probe = probe.replace('print(string.format("PROBE saw_up=%s"))',
+                                  'print(string.format("PROBE saw_up=%s", tostring(_saw_up)))')
+            inp = spans(span(1, 16, "RIGHT"), span(19, 19, "A"))
+            pr = exported_probe(s.emu, tmp, f"coy_{side}", df,
+                                [(x, 11) for x in range(8)], probe, frames, inp)
+            saw = pr[-1]["saw_up"] == "true"
+            if explicit and saw:
+                raise AssertionError("explicit coyote=0 jumped after the ledge")
+            if not explicit and not saw:
+                raise AssertionError("absent coyote default 6 did not jump 3 frames after the ledge")
+        return "zero=no jump absent=jump at 3f"
+    s.check("export_coyote", c_exp_coyote)
+
+    # var_jump=0 (fixed height) vs absent (default 1: hold higher than tap).
+    def c_exp_var_jump():
+        def run(side, explicit, inp):
+            df = export_project(s.apollo, tmp, f"vj_{side}", "var_jump", explicit, 1, 5)
+            present = data_has_field(df, "var_jump")
+            if explicit and not present:
+                raise AssertionError("explicit var_jump=0 not written to data.lua")
+            if not explicit and present:
+                raise AssertionError("absent var_jump was written to data.lua")
+            frames = 90
+            checks = 'need(math.abs(player.y - 80) < 0.01, "did not land y=" .. player.y);'
+            probe = probe_wrap(frames, checks, "rise=%.4f", "")
+            probe = probe.replace('print(string.format("PROBE rise=%.4f"))',
+                                  'print(string.format("PROBE rise=%.4f", 80 - _min_y))')
+            pr = exported_probe(s.emu, tmp, f"vj_{side}", df,
+                                [(x, 11) for x in range(20)], probe, frames, inp)
+            return float(pr[-1]["rise"])
+        hold = spans(span(2, 40, "A"))
+        tap = spans(span(2, 2, "A"))
+        zh, zt = run("zero", True, hold), run("zero", True, tap)
+        if abs(zh - zt) > 1:
+            raise AssertionError(f"explicit var_jump=0 hold {zh} != tap {zt}")
+        ah, at = run("absent", False, hold), run("absent", False, tap)
+        if not ah > at + 5:
+            raise AssertionError(f"absent var_jump default 1 hold {ah} not above tap {at}")
+        return f"zero hold={zh:.2f} tap={zt:.2f}; absent hold={ah:.2f} tap={at:.2f}"
+    s.check("export_var_jump", c_exp_var_jump)
+
+    # jump=0 (cannot jump) vs absent (default 3 tiles).
+    def c_exp_jump():
+        for side, explicit in (("zero", True), ("absent", False)):
+            df = export_project(s.apollo, tmp, f"jmp_{side}", "jump", explicit, 1, 5)
+            present = data_has_field(df, "jump")
+            if explicit and not present:
+                raise AssertionError("explicit jump=0 not written to data.lua")
+            if not explicit and present:
+                raise AssertionError("absent jump was written to data.lua")
+            frames = 80
+            if explicit:
+                checks = 'need(math.abs(_min_y - 80) < 0.01, "jump=0 still moved: min_y=" .. _min_y);'
+                probe = probe_wrap(frames, checks, "rise=%.4f", "")
+                probe = probe.replace('print(string.format("PROBE rise=%.4f"))',
+                                      'print(string.format("PROBE rise=%.4f", 80 - _min_y))')
+                inp = spans(span(2, 40, "A"))
+                pr = exported_probe(s.emu, tmp, f"jmp_{side}", df,
+                                    [(x, 11) for x in range(20)], probe, frames, inp)
+                if abs(float(pr[-1]["rise"])) > 0.01:
+                    raise AssertionError(f"jump=0 rise={pr[-1]['rise']}")
+            else:
+                checks = (
+                    'local rise = 80 - _min_y;\n'
+                    '    need(rise > 20 and rise < 24.5, "default jump rise=" .. rise);'
+                )
+                probe = probe_wrap(frames, checks, "rise=%.4f", "")
+                probe = probe.replace('print(string.format("PROBE rise=%.4f"))',
+                                      'print(string.format("PROBE rise=%.4f", 80 - _min_y))')
+                inp = spans(span(2, 40, "A"))
+                pr = exported_probe(s.emu, tmp, f"jmp_{side}", df,
+                                    [(x, 11) for x in range(20)], probe, frames, inp)
+                if not (20 < float(pr[-1]["rise"]) < 24.5):
+                    raise AssertionError(f"default jump rise={pr[-1]['rise']}")
+        return "zero=no jump absent=default 3 tiles"
+    s.check("export_jump", c_exp_jump)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--emu", required=True, help="path to moonboy-emu")
+    ap.add_argument("--apollo", help="path to apollo2, needed for exporter tests")
+    args = ap.parse_args()
+    emu = Path(args.emu).resolve()
+    apollo = Path(args.apollo).resolve() if args.apollo else None
+    s = Suite(emu, apollo)
+    with tempfile.TemporaryDirectory(prefix="mb_platformer_") as td:
+        tmp = Path(td)
+        run_phase1(s, tmp)
+        if apollo is not None:
+            try:
+                run_exports(s, tmp)
+            except Exception as exc:
+                s.failed += 1
+                print(f"FAIL export_suite: {exc}")
+    print(f"{s.passed} passed, {s.failed} failed")
+    return 1 if s.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

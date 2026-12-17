@@ -130,6 +130,21 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   if(TARGET apollo2)
     add_test(NAME example_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_example_cart.sh $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
   endif()
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME topdown_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_topdown_trace.py
+             --emu $<TARGET_FILE:moonboy-emu>)
+    if(TARGET apollo2)
+      add_test(NAME runtime_platformer COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_platformer.py
+               --emu $<TARGET_FILE:moonboy-emu> --apollo $<TARGET_FILE:apollo2>)
+    endif()
+  else()
+    add_test(NAME topdown_trace COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_topdown_trace.py
+             --emu $<TARGET_FILE:moonboy-emu>)
+    if(TARGET apollo2)
+      add_test(NAME runtime_platformer COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_platformer.py
+               --emu $<TARGET_FILE:moonboy-emu> --apollo $<TARGET_FILE:apollo2>)
+    endif()
+  endif()
 endif()
 endif()
 

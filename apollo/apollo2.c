@@ -165,7 +165,7 @@ static void seed_gameplay(void)
     snprintf(g->title, sizeof g->title, "Moon of the Dead");
     g->genre = 0; g->view = 0; g->move_style = 0; g->diagonals = 1;
     g->walk = 0.9f; g->run = 1.6f; g->accel = 4; g->friction = 5;
-    g->gravity_on = 0; g->gravity = 0.35f; g->jump = 3.0f; g->fall_max = 8.0f;
+    g->gravity_on = 1; g->gravity = 0.35f; g->jump = 3.0f; g->fall_max = 8.0f;
     g->jumps = 1; g->coyote = 6; g->var_jump = 1;
     g->screen = 0;                      /* 320 x 240, the panel's own resolution. It was 160 x 120 while
                                          * the ESP32-C6 board had to share 512 KB between the
@@ -407,7 +407,21 @@ static int load_all(const char *path)
             continue;
         }
         if (in_art) art_load_line(line, path);
-        else if (into) tbl_load_line(into, line);
+        else if (into) {
+            if (into == &GAME) {
+                gameplay_t *gp = tbl_sel(&GAME);
+                if (gp) {
+                    const char *q = line;
+                    while (*q == ' ' || *q == '\t') q++;
+                    if (!strncmp(q, "fps", 3) && (q[3] == ' ' || q[3] == '\t' || q[3] == '=')) gp->seen |= GP_SEEN_FPS;
+                    else if (!strncmp(q, "gravity_on", 10) && (q[10] == ' ' || q[10] == '\t' || q[10] == '=')) gp->seen |= GP_SEEN_GRAVITY_ON;
+                    else if (!strncmp(q, "coyote", 6) && (q[6] == ' ' || q[6] == '\t' || q[6] == '=')) gp->seen |= GP_SEEN_COYOTE;
+                    else if (!strncmp(q, "var_jump", 8) && (q[8] == ' ' || q[8] == '\t' || q[8] == '=')) gp->seen |= GP_SEEN_VAR_JUMP;
+                    else if (!strncmp(q, "jump", 4) && (q[4] == ' ' || q[4] == '\t' || q[4] == '=')) gp->seen |= GP_SEEN_JUMP;
+                }
+            }
+            tbl_load_line(into, line);
+        }
     }
     fclose(f);
     art_apply();
@@ -2433,7 +2447,21 @@ int main(int argc, char **argv)
                 ui_row1(22);
                 ui_label_dim("These apply to the whole game. Fields that do not apply stay hidden.");
                 ui_scroll_begin("gameform", in.h - 30);
-                ui_form(&GAMEPLAY_S, tbl_sel(&GAME));
+                {
+                    gameplay_t *gp = tbl_sel(&GAME);
+                    int go = gp ? gp->gravity_on : 0;
+                    float jm = gp ? gp->jump : 0.0f;
+                    int co = gp ? gp->coyote : 0;
+                    int vj = gp ? gp->var_jump : 0;
+                    int fs = gp ? gp->fps : 0;
+                    if (ui_form(&GAMEPLAY_S, gp)) {
+                        if (gp->gravity_on != go) gp->seen |= GP_SEEN_GRAVITY_ON;
+                        if (gp->jump != jm) gp->seen |= GP_SEEN_JUMP;
+                        if (gp->coyote != co) gp->seen |= GP_SEEN_COYOTE;
+                        if (gp->var_jump != vj) gp->seen |= GP_SEEN_VAR_JUMP;
+                        if (gp->fps != fs) gp->seen |= GP_SEEN_FPS;
+                    }
+                }
                 ui_scroll_end();
             }
             ui_panel_end();

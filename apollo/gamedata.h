@@ -127,6 +127,16 @@ typedef struct {
 extern const ui_schema ENEMY_S, WEAPON_S, ITEM_S, NPC_S, QUEST_S, RECIPE_S, CROP_S, FACTION_S, MOUNT_S;
 
 /* The rules of the whole game, rather than of one thing in it. One of these per project. */
+/* Keys written by the project file for gameplay fields where an explicit 0 is a
+ * real choice and a missing key must take the engine default. Not part of the schema. */
+enum {
+    GP_SEEN_FPS = 1 << 0,
+    GP_SEEN_GRAVITY_ON = 1 << 1,
+    GP_SEEN_COYOTE = 1 << 2,
+    GP_SEEN_VAR_JUMP = 1 << 3,
+    GP_SEEN_JUMP = 1 << 4
+};
+
 typedef struct {
     char title[NM];
     int  genre, view, move_style, diagonals;
@@ -145,6 +155,7 @@ typedef struct {
     int  player_spr, player_pal, player_size, start_x, start_y;
     int  fps, start_map, text_speed, transition;
     int  frame_spr, frame_pal;       /* the nine cells a dialogue box is drawn with, and its palette */
+    unsigned seen;                   /* which keep-zero keys were present in the project file */
     char notes[NOTE];
 } gameplay_t;
 

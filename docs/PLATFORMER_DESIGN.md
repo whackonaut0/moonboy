@@ -1,7 +1,7 @@
 # Platformer engine: design for the Director's decision
 
-**Status:** design document only. No engine code, no editor code, no data-format changes in this
-round. This is the preparation phase: read, decide, then order the build.
+**Status:** design approved by the Director on 2026-12-17 (UTC). Phase 1 (movement) has landed;
+Phases 2 and 3 follow the approved order. The design was written before any engine change.
 
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.
@@ -12,6 +12,17 @@ exports them; the engine ignores them. `docs/DECISIONS_LEDGER.md` has the zero r
 is not set reads as zero") and the editor's `name_unread_reason()` list names five of the parked
 fields. `sdk/carts/slope` is a hand-written Lua game with its own physics, not engine platformer
 support.
+
+---
+
+## Director rulings — RESOLVED 2026-12-17 (UTC)
+
+| Ruling | Resolution |
+|---|---|
+| 1 — Explicit zero (Blocker A) | **RESOLVED: hybrid keep-zero.** Zero survives export for `gravity_on`, `coyote`, `var_jump` and `jump` when the key is present in the project; a missing key keeps the engine default. `gravity` (0.35), `fall_max` (8) and `jumps` (1) keep safe defaults. Each field has an explicit-zero and an absent-key export test, and hand-written minimal carts are tested to match. |
+| 2 — Jump button (Blocker B) | **RESOLVED: A jumps in side-on.** B runs/holds as today; UP/DOWN move vertically only when `gravity_on = 0`. No new editor field for jump binding in this build; the MANUAL controls section will state this. |
+| 3 — Enemy physics | **RESOLVED: player-only for v1.** Enemies, actors and mounts keep their current movement in side-on view. This stays a documented known limitation. |
+| 4 — Build approval | **RESOLVED: all three phases approved** in the design's order (movement; collisions/ground behaviour; editor-facing honesty), with break-it-watch-it-fail proofs per behavior, the top-down frame trace compared after each phase, `runtime_combat` and existing suites green at each commit, ledger rows in the same commits, and CI green on each phase tip. |
 
 ---
 

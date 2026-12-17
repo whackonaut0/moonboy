@@ -358,12 +358,25 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                 case F_INT: case F_BOOL: case F_ENUM: case F_PALETTE: {
                     int iv = *(const int *)v;
                     if (tilekey(tilekeys, fl->key)) iv *= g_sub;
-                    /* Two enum settings use zero as a real choice, not blank: 30 fps and a
-                       Hostile faction. The engine reads a missing field as the blank default
-                       (60 fps, Neutral), so those zeros have to be written out. */
+                    /* Explicit zero is a real choice for these gameplay settings and faction
+                       attitude: 30 fps, flight, no grace, fixed-height jump, no jump, Hostile.
+                       For gameplay keys a missing key in the project is not written, so the
+                       engine's missing-key default still applies; only a key that was present
+                       in the project (typed as 0, or set by the editor) is preserved. */
                     int keepzero = sc->kind && fl->key &&
                         ((!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "fps")) ||
-                         (!strcmp(sc->kind, "faction") && !strcmp(fl->key, "start")));
+                         (!strcmp(sc->kind, "faction") && !strcmp(fl->key, "start")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "gravity_on")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "coyote")) ||
+                         (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "var_jump")));
+                    if (keepzero && !strcmp(sc->kind, "gameplay")) {
+                        unsigned bit = 0;
+                        if (!strcmp(fl->key, "fps")) bit = GP_SEEN_FPS;
+                        else if (!strcmp(fl->key, "gravity_on")) bit = GP_SEEN_GRAVITY_ON;
+                        else if (!strcmp(fl->key, "coyote")) bit = GP_SEEN_COYOTE;
+                        else if (!strcmp(fl->key, "var_jump")) bit = GP_SEEN_VAR_JUMP;
+                        if (!(((const gameplay_t *)rec)->seen & bit)) keepzero = 0;
+                    }
                     if (iv || keepzero) fprintf(f, "%s=%d,", fl->key, iv);
                     break;
                 }
@@ -378,7 +391,10 @@ static void write_rec_fields(pack_t *P, FILE *f, const ui_schema *sc, const void
                 }
                 case F_FLOAT: case F_SLIDER: {
                     float fv = *(const float *)v;
-                    if (fv != 0.0f) fprintf(f, "%s=%.4f,", fl->key, (double)fv);
+                    int keepzero = sc->kind && fl->key &&
+                        (!strcmp(sc->kind, "gameplay") && !strcmp(fl->key, "jump")) &&
+                        (((const gameplay_t *)rec)->seen & GP_SEEN_JUMP) != 0;
+                    if (fv != 0.0f || keepzero) fprintf(f, "%s=%.4f,", fl->key, (double)fv);
                     break;
                 }
                 case F_SPRITE: {

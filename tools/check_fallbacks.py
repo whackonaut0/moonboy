@@ -8,8 +8,10 @@ in docs/TASK79_FALLBACK_INVENTORY.md and in the editor's field help).
 
 `D.game.fps` is the one KEEP site whose engine line stays `or 1` on purpose: missing
 means 60, and an explicit 0 is written by the exporter (see export.c keepzero) and read
-as 30. If anyone puts a non-zero fallback back on a swept site, or drops a KEEP site,
-this check fails.
+as 30. The platformer keep-zero fields are gravity_on, jump, coyote and var_jump; the
+exporter writes 0 only when the key was present in the project, and the engine reads nil
+as the playable default. If anyone puts a non-zero fallback back on a swept site, drops
+a KEEP site, or drops a keep-zero pass-through, this check fails.
 """
 import collections
 import re
@@ -84,7 +86,9 @@ def main():
         bad = 1
 
     export = EXPORT.read_text(encoding="utf-8")
-    for kind, key in (("gameplay", "fps"), ("faction", "start")):
+    for kind, key in (("gameplay", "fps"), ("faction", "start"),
+                      ("gameplay", "gravity_on"), ("gameplay", "coyote"),
+                      ("gameplay", "var_jump"), ("gameplay", "jump")):
         if (f'!strcmp(sc->kind, "{kind}") && !strcmp(fl->key, "{key}")') not in export:
             print(f"FAIL: exporter no longer writes explicit zero for {kind}.{key}")
             bad = 1

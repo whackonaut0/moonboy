@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>   /* Linux gets this through lua.h and mingw does not, which cost a red build */
+#include <math.h>
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
@@ -357,6 +358,24 @@ int main(void)
         "\nfunction probe_revive()  player.hp = player.max_hp; player.dead = false; player.inv_t = 0 end"
         "\nfunction probe_noactors() while #actors > 0 do table.remove(actors) end end"
         "\nfunction probe_px()      return player.x // 8 end"
+        "\nfunction probe_py()      return player.y end"
+        "\nfunction probe_pvy()     return player.vy or 0 end"
+        "\nfunction probe_pog()     return player.on_ground and 1 or 0 end"
+        "\nfunction probe_side_setup()"
+        "\n  D.game.view=1; D.game.walk=1; D.game.run=1; D.game.accel=0; D.game.friction=0;"
+        "\n  D.game.start_x=1; D.game.start_y=1; D.game.max_hp=6; D.game.stealth=0; D.game.crouch=0;"
+        "\n  D.game.gravity_on=nil; D.game.gravity=nil; D.game.jump=nil; D.game.fall_max=nil;"
+        "\n  D.game.jumps=nil; D.game.coyote=nil; D.game.var_jump=nil;"
+        "\n  D.triggers={}; D.game.start_map=0;"
+        "\n  local t={} for i=0,399 do local y=i//20; t[i+1]=(y==12) and string.char(1) or string.char(0) end"
+        "\n  D.maps[1].kf=table.concat(t); D.maps[1].kv={}; D.maps[1].who={}"
+        "\n  _init()"
+        "\nend"
+        "\nfunction probe_side_reset(x,y)"
+        "\n  player.x=x or 8; player.y=y or 88; player.vx=0; player.vy=0;"
+        "\n  player.on_ground=true; player.coyote_t=0; player.air_jumps=0; player.jump_v=0;"
+        "\n  player.kx=0; player.ky=0; player.inv_t=0; player.dead=false"
+        "\nend"
         "\nfunction probe_cell(x,y)  return kind_at(x, y) end"
         "\nfunction probe_tough()   player.max_hp, player.hp = 999, 999 end"
         "\nfunction probe_act(i)    do_action(D.actions[i+1], D.triggers[1]) end"
@@ -1171,6 +1190,36 @@ int main(void)
     g_spr_n = 0;
     lua_getglobal(L, "_draw");
     CHECK(lua_pcall(L, 0, 0, 0) == LUA_OK, "an empty decoration layer threw");
+
+    /* ---- side-on Phase 1: defaults, jump, explicit zero, flight ---- */
+    luaL_dostring(L, "probe_side_setup()");
+    frames(L, 90, 0);
+    CHECK(fabs(num(L, "probe_py()") - 88) < 0.01, "side-on default gravity did not land (y=%g)", num(L, "probe_py()"));
+    CHECK(fabs(num(L, "probe_pvy()")) < 0.01, "side-on landing kept vy=%g", num(L, "probe_pvy()"));
+    CHECK(num(L, "probe_pog()") == 1, "side-on landing did not set on_ground");
+
+    luaL_dostring(L, "D.game.jump=2; D.game.gravity=0.35; D.game.var_jump=0; probe_side_reset(8,88)");
+    frames(L, 1, 0);
+    double miny = num(L, "probe_py()");
+    g_held = 0; frames(L, 1, 1u << 4);
+    for (int i = 0; i < 80; i++) {
+        frames(L, 1, 0);
+        double y = num(L, "probe_py()");
+        if (y < miny) miny = y;
+    }
+    double side_rise = 88 - miny;
+    CHECK(side_rise > 12 && side_rise < 17, "side-on jump=2 rose %g px, wanted 16 +/- 2", side_rise);
+    CHECK(fabs(num(L, "probe_py()") - 88) < 0.01, "side-on jump did not land (y=%g)", num(L, "probe_py()"));
+
+    luaL_dostring(L, "D.game.jump=0; D.game.var_jump=0; probe_side_reset(8,88)");
+    frames(L, 1, 0); frames(L, 1, 1u << 4); frames(L, 40, 0);
+    CHECK(fabs(num(L, "probe_py()") - 88) < 0.01, "explicit jump=0 still moved (y=%g)", num(L, "probe_py()"));
+
+    luaL_dostring(L, "D.game.gravity_on=0; D.game.jump=nil; D.game.walk=1; probe_side_reset(8,40)");
+    frames(L, 30, 0);
+    CHECK(fabs(num(L, "probe_py()") - 40) < 0.01, "explicit gravity_on=0 fell to y=%g", num(L, "probe_py()"));
+    g_held = 0; frames(L, 5, 1u << 0);
+    CHECK(fabs(num(L, "probe_py()") - 35) < 0.01, "flight UP moved y to %g, wanted 35", num(L, "probe_py()"));
 
     lua_close(L);
     printf(fail ? "%d problem(s) in the runtime\n" : "ok   the runtime fights, and you can carry things\n", fail);

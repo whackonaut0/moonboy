@@ -115,8 +115,9 @@ On Windows the two binaries end in `.exe` (`build-linux/apollo/apollo2.exe`).
 ## Windows: why ctest shows fewer tests than Linux
 
 `emu/CMakeLists.txt` registers seven tests only when the host is UNIX. On Windows, `ctest` registers
-**32 of the 39 tests** at this tree (the 0.22.0 bundle's source zip registered 30 of 37). This is the
-same seven tests missing in both cases, and it is deliberate, not a defect:
+**34 of the 41 tests** at this tree (the 0.22.0 bundle's source zip registered 30 of 37; Round 14's
+tree registered 32 of 39 before the two platformer regression tests). This is the same seven tests
+missing in both cases, and it is deliberate, not a defect:
 
 - `emu_views`
 - `emu_screen_sizes`
@@ -152,8 +153,9 @@ On 2026-12-17 these commands were run from fresh extractions on Windows under MS
   from the bundle root failed as described above.
 - The bundle's `source/moonboy-source-0.22.0.zip` was extracted into a new folder, built into
   `build-linux/` with the MSYS2 commands above, and all 30 registered tests passed.
-- A fresh archive of the current tip was extracted the same way. All 32 registered tests passed,
-  including `bringup_onepage`, which now uses the Python interpreter CMake finds.
+- A fresh archive of the Round 14 tip was extracted the same way. All 32 tests then registered
+  passed, including `bringup_onepage`, which now uses the Python interpreter CMake finds. The
+  current tree adds `topdown_trace` and `runtime_platformer`, so Windows registers 34 of 41 tests.
 - The seven UNIX-gated tests were run by hand under MSYS2 and all seven passed.
 
 The Linux commands are the same commands the Linux CI job runs. They were not run on a Linux host

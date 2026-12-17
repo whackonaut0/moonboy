@@ -22,7 +22,8 @@ local SW, SH = SCREEN_W, SCREEN_H
 local map_i = 1
 local cam = { x = 0, y = 0 }
 local player = { x = 0, y = 0, dx = 0, dy = 1, face = 2, moving = false,
-                 vx = 0, vy = 0, frame = 0, t = 0 }
+                 vx = 0, vy = 0, frame = 0, t = 0,
+                 on_ground = false, coyote_t = 0, air_jumps = 0, jump_v = 0 }
 local meters, vars, fired = {}, {}, {}
 local on_kill                      -- filled in with the quest bookkeeping, which is defined later
 local fired_ever = {}              -- the "once ever" triggers, which a new map does not forget
@@ -484,8 +485,203 @@ local mount_refuel, mount_armour, mount_lets_you_shoot
 local mount_in_front, mount_get_on, mount_get_off, update_riding, mount_blocked, mount_rec     -- filled in further down; the player presses A and X long before
                                  -- the code that answers them appears in this file
 
+local function update_player_side()
+  local g = D.game
+  -- Hybrid keep-zero defaults: an explicit 0 in data.lua is a real author choice for
+  -- gravity_on, jump, coyote and var_jump; a missing field gets the playable default.
+  local grav_on = g.gravity_on
+  if grav_on == nil then grav_on = 1 end
+  if (grav_on or 0) == 0 then grav_on = 0 else grav_on = 1 end
+  local grav = g.gravity or 0
+  if grav <= 0 then grav = 0.35 end
+  local jump_h = g.jump
+  if jump_h == nil then jump_h = 3.0 end
+  if jump_h < 0 then jump_h = 0 end
+  local fmax = g.fall_max or 0
+  if fmax <= 0 then fmax = 8.0 end
+  local jumps_max = g.jumps or 0
+  if jumps_max < 1 then jumps_max = 1 end
+  local coyote_n = g.coyote
+  if coyote_n == nil then coyote_n = 6 end
+  if coyote_n < 0 then coyote_n = 0 end
+  local vjump = g.var_jump
+  if vjump == nil then vjump = 1 end
+  if (vjump or 0) == 0 then vjump = 0 else vjump = 1 end
+
+  local w = D.psize or 0
+  if w < 1 then w = 8 end
+  local h = w
+
+  local lr = 0
+  if btn(LEFT) then lr = -1 elseif btn(RIGHT) then lr = 1 end
+  local ud = 0
+  if btn(UP) then ud = -1 elseif btn(DOWN) then ud = 1 end
+
+  player.running = btn(B) and not meter_blocks("blocks_running")
+                   and (g.run or 0) > (g.walk or 0)
+  local mult = st_mul(player, "speed_pct")
+  local sp = ((player.running and g.run or g.walk) or 0) * mult
+  local wsp = (g.walk or 0) * mult
+
+  player.moving = (lr ~= 0) or (grav_on == 0 and ud ~= 0)
+  if lr ~= 0 then
+    player.dx = lr
+    player.face = lr > 0 and 1 or 3
+  elseif grav_on == 0 and ud ~= 0 then
+    player.dx, player.dy = 0, ud
+    player.face = ud < 0 and 0 or 2
+  end
+
+  if (g.stealth or 0) ~= 0 and player.moving and frame_t % 20 == 0 then
+    local heard = player.running and (g.noise_run or 0) or (g.noise_walk or 0)
+    if heard > 0 then make_noise(heard) end
+  end
+
+  local acc, fric = g.accel or 0, g.friction or 0
+  if acc > 0 then
+    local rate = acc / 60
+    player.vx = player.vx + (lr * sp - player.vx) * rate
+    if lr == 0 and fric > 0 then
+      local drag = 1 - fric / 60
+      if drag < 0 then drag = 0 end
+      player.vx = player.vx * drag
+      if math.abs(player.vx) < 0.05 then player.vx = 0 end
+    end
+  else
+    player.vx = lr * sp
+  end
+
+  if grav_on == 0 then
+    local ty = ud * wsp
+    if acc > 0 then
+      local rate = acc / 60
+      player.vy = player.vy + (ty - player.vy) * rate
+      if ud == 0 and fric > 0 then
+        local drag = 1 - fric / 60
+        if drag < 0 then drag = 0 end
+        player.vy = player.vy * drag
+        if math.abs(player.vy) < 0.05 then player.vy = 0 end
+      end
+    else
+      player.vy = ty
+    end
+  else
+    player.vy = player.vy + grav
+    if player.vy > fmax then player.vy = fmax end
+  end
+
+  -- Taller jump if held: releasing A while still rising cuts the rise to 40% of the jump speed.
+  if grav_on ~= 0 and vjump ~= 0 and player.vy < 0 and not btn(A) and (player.jump_v or 0) > 0 then
+    local cut = player.jump_v * 0.4
+    if player.vy < -cut then player.vy = -cut end
+  end
+
+  -- Side-on movement is split into steps of at most 4 pixels, so a fast fall cannot pass through an
+  -- 8 pixel tile. Horizontal first, then vertical, with every cell the box touches checked.
+  local dx, dy = player.vx, player.vy
+  local maxd = math.abs(dx)
+  local ady = math.abs(dy)
+  if ady > maxd then maxd = ady end
+  local n = math.ceil(maxd / 4)
+  if n < 1 then n = 1 end
+  local sx, sy = dx / n, dy / n
+  for i = 1, n do
+    if sx ~= 0 then
+      local nx = player.x + sx
+      local tx0 = math.floor(nx / TILE)
+      local tx1 = math.floor((nx + w - 0.0001) / TILE)
+      local ty0 = math.floor(player.y / TILE)
+      local ty1 = math.floor((player.y + h - 0.0001) / TILE)
+      local hit = false
+      for ty = ty0, ty1 do
+        for tx = tx0, tx1 do
+          if kind_at(tx, ty) == T_SOLID then hit = true break end
+        end
+        if hit then break end
+      end
+      if not hit then
+        player.x = nx
+      else
+        if sx > 0 then
+          local cx = math.floor((nx + w - 0.0001) / TILE)
+          player.x = cx * TILE - w
+        else
+          local cx = math.floor(nx / TILE)
+          player.x = (cx + 1) * TILE
+        end
+        player.vx = 0
+        sx = 0
+      end
+    end
+    if sy ~= 0 then
+      local ny = player.y + sy
+      local tx0 = math.floor(player.x / TILE)
+      local tx1 = math.floor((player.x + w - 0.0001) / TILE)
+      local ty0 = math.floor(ny / TILE)
+      local ty1 = math.floor((ny + h - 0.0001) / TILE)
+      local hit = false
+      for ty = ty0, ty1 do
+        for tx = tx0, tx1 do
+          if kind_at(tx, ty) == T_SOLID then hit = true break end
+        end
+        if hit then break end
+      end
+      if not hit then
+        player.y = ny
+      else
+        if sy > 0 then
+          local cy = math.floor((ny + h - 0.0001) / TILE)
+          player.y = cy * TILE - h
+        else
+          local cy = math.floor(ny / TILE)
+          player.y = (cy + 1) * TILE
+        end
+        player.vy = 0
+        sy = 0
+      end
+    end
+  end
+
+  local grounded = false
+  if player.vy >= 0 then
+    local gy = math.floor((player.y + h) / TILE)
+    local tx0 = math.floor(player.x / TILE)
+    local tx1 = math.floor((player.x + w - 0.0001) / TILE)
+    for tx = tx0, tx1 do
+      if kind_at(tx, gy) == T_SOLID then grounded = true break end
+    end
+  end
+  if grounded then
+    player.on_ground = true
+    player.coyote_t = coyote_n
+    player.air_jumps = jumps_max - 1
+    player.jump_v = 0
+  else
+    player.on_ground = false
+  end
+
+  if grav_on ~= 0 and btnp(A) and jump_h > 0 then
+    local ground_jump = player.on_ground or player.coyote_t > 0
+    if ground_jump or player.air_jumps > 0 then
+      if not ground_jump then player.air_jumps = player.air_jumps - 1 end
+      player.on_ground = false
+      player.coyote_t = 0
+      local jv = math.sqrt(2 * grav * jump_h * 8)
+      player.vy = -jv
+      player.jump_v = jv
+    end
+  end
+  if not player.on_ground and player.coyote_t > 0 then
+    player.coyote_t = player.coyote_t - 1
+  end
+
+  player.t = player.t + 1
+  if player.moving then player.frame = (player.t // 8) % 4 else player.frame = 0 end
+end
+
 local function update_player()
   local g = D.game
+  if (g.view or 0) == 1 then update_player_side() return end
   local ax, ay = 0, 0
   if btn(LEFT) then ax = -1 elseif btn(RIGHT) then ax = 1 end
   if btn(UP) then ay = -1 elseif btn(DOWN) then ay = 1 end
@@ -1432,6 +1628,7 @@ function _init()
   player.sx, player.sy = player.x, player.y                   -- where this map started, for respawning
   player.st, player.slot = nil, 1
   player.crouching = false
+  player.on_ground, player.coyote_t, player.air_jumps, player.jump_v = false, 0, 0, 0
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
   U.quest_t, U.standing = {}, {}
   fx, acts_q, U.acts_wait, U.shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
