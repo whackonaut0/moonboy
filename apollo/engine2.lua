@@ -76,7 +76,7 @@ end
 -- ones between sprites is what keeps a game inside its 256.
 local function draw_sprite(L, frame, x, y, pal)
   if not L then return end
-  local n = L.sub or 1
+  local n = L.sub or 0; if n < 1 then n = 1 end
   local base = frame * n * n
   if n == 1 then
     local t = L[base + 1]
@@ -91,7 +91,11 @@ local function draw_sprite(L, frame, x, y, pal)
   end
 end
 
-local function spr_size(L) return (L and (L.sub or 1) or 1) * 8 end
+local function spr_size(L)
+  local n = L and (L.sub or 0) or 0
+  if n < 1 then n = 1 end
+  return n * 8
+end
 
 local function each_sparse(list, fn)
   if not list then return end
@@ -162,7 +166,8 @@ local function st_add(h, id, n)
   h.st = h.st or {}
   local i = st_find(h, id)
   if i then
-    local most = (r.stacks or 0) ~= 0 and (r.max_stacks or 1) or 1
+    local most = (r.stacks or 0) ~= 0 and (r.max_stacks or 0) or 1
+    if most < 1 then most = 1 end
     local s = h.st[i]
     s.n = s.n + (n or 1)
     if s.n > most then s.n = most end
@@ -314,7 +319,8 @@ local function meters_tick()
               player.deaths = (player.deaths or 0) + 1
             end
           elseif e == 2 then
-            player.hp = player.hp - (m.empty_dps or 1)
+            local edps = (m.empty_dps or 0); if edps < 1 then edps = 1 end
+            player.hp = player.hp - edps
             if player.hp <= 0 and not player.dead then
               player.hp, player.dead, player.dead_t = 0, true, 0
               player.deaths = (player.deaths or 0) + 1
@@ -648,7 +654,9 @@ local function spawn_actors(m)
       dead = false, death_t = 0, gone = false,
     }
     local e = arec(a)
-    a.hp = e and e.hp or 1                   -- health comes off the record, so editing it means something
+    local ahp = e and (e.hp or 0) or 0
+    if ahp < 1 then ahp = 1 end
+    a.hp = ahp                              -- health comes off the record, so editing it means something
     actors[#actors + 1] = a
   end
 end
@@ -687,7 +695,7 @@ function inv_add(id, n)
   local g, it = D.game, D.items and D.items[id + 1]
   if not it or n <= 0 then return 0 end
   if (g.slots or 0) <= 0 then return 0 end                 -- the inventory is switched off
-  local stack = it.stack or 1
+  local stack = it.stack or 0
   if stack < 1 then stack = 1 end
   local put = 0
   while n > 0 do
@@ -766,7 +774,8 @@ function inv_use(slot)           -- fills in the local declared above update_pla
   elseif it.use == 3 then                                   -- restores stamina: the second meter, by convention
     meter_add(2, amt)
   elseif it.use == 4 then                                   -- buffs for a while
-    player.buff, player.buff_t = it.amount, it.duration or 300
+    local dur = it.duration or 0; if dur < 1 then dur = 300 end
+    player.buff, player.buff_t = it.amount, dur
   elseif it.use == 5 then                                   -- unlocks something
     player.key_used = e.item
   end
@@ -781,7 +790,8 @@ local function update_drops()
     d.t = d.t + 1
     local dx, dy = (player.x + TILE / 2) - (d.x + TILE / 2), (player.y + TILE / 2) - (d.y + TILE / 2)
     if dx * dx + dy * dy < (TILE * 0.8) * (TILE * 0.8) and not player.dead then
-      if inv_add(d.item, d.n or 1) > 0 then
+      local dn = d.n or 0; if dn < 1 then dn = 1 end
+      if inv_add(d.item, dn) > 0 then
         U.picked = { item = d.item, t = 90 }                  -- so the HUD can say what you just got
         table.remove(drops, i)
       end
@@ -935,8 +945,8 @@ local function draw_shots()
     local p = shots[i]
     local r = proj_rec(p.id)
     if r and r.sprite then
-      local n = (r.frames or 1); if n < 1 then n = 1 end
-      local sp = (r.spd_frame or 4); if sp < 1 then sp = 4 end
+      local n = (r.frames or 0); if n < 1 then n = 1 end
+      local sp = (r.spd_frame or 0); if sp < 1 then sp = 4 end
       local half = spr_size(r.sprite) // 2
       draw_sprite(r.sprite, (p.t // sp) % n, p.x // 1 - half, p.y // 1 - half, r.pal or 0)
     end
@@ -988,7 +998,7 @@ function split_actor(a)
       kx = 0, ky = 0, hurt_t = 0, swing = 0, cool = 0,
       dead = false, death_t = 0, gone = false,
       split = (a.split or 0) + 1,
-      hp = math.max(1, (e.hp or 2) // 2),
+      hp = math.max(1, (e.hp or 0) // 2),
     }
     actors[#actors + 1] = b
   end
@@ -1035,7 +1045,8 @@ end
 local function reload_weapon(w)
   local id = ammo_item(w)
   if not id then return false end
-  local want = (w.mag or 1) - (player.mag or 0)
+  local mag = (w.mag or 0); if mag < 1 then mag = 1 end
+  local want = mag - (player.mag or 0)
   if want <= 0 then return false end
   local have = inv_count(id)
   if have <= 0 then return false end
@@ -1073,7 +1084,7 @@ function player_attack()           -- fills in the local declared above update_p
     local fx, fy = 0, 0
     if player.face == 0 then fy = -1 elseif player.face == 1 then fx = 1
     elseif player.face == 2 then fy = 1 else fx = -1 end
-    local n = w.pellets or 1
+    local n = w.pellets or 0
     if n < 1 then n = 1 end
     local dmul = st_mul(player, "damage_pct")
     for _ = 1, n do
@@ -1129,11 +1140,14 @@ local function update_actors()
 
     if a.dead then
       a.death_t = a.death_t + 1
-      local anim = (e and e.n_death or 1) * (e and e.spd_death or 6)
+      local nd = (e and e.n_death or 0); if nd < 1 then nd = 1 end
+      local sd = (e and e.spd_death or 0); if sd < 1 then sd = 6 end
+      local anim = nd * sd
+      local cs = (e and e.corpse_secs or 0); if cs < 1 then cs = 10 end
       local mode = e and e.corpse_mode or 0
       if a.death_t > anim then
         if mode == 0 then a.gone = true
-        elseif mode == 1 and a.death_t > anim + (e.corpse_secs or 10) * 60 then a.gone = true
+        elseif mode == 1 and a.death_t > anim + cs * 60 then a.gone = true
         elseif mode == 3 and a.death_t > anim + 120 then a.gone = true end
       end
       goto continue
@@ -1236,19 +1250,24 @@ local function actor_frames(a)
   local e = arec(a)
   if not e then return a.w.spr, 0, 1 end
   if a.dead then
-    local n = e.n_death or 1
-    local f = a.death_t // (e.spd_death or 6)
+    local n = e.n_death or 0; if n < 1 then n = 1 end
+    local sd = e.spd_death or 0; if sd < 1 then sd = 6 end
+    local f = a.death_t // sd
     if f >= n then
       return e.spr_corpse or e.spr_death or a.w.spr, 0, 0   -- a corpse does not face anywhere
     end
     return e.spr_death or a.w.spr, f, 0
   end
   if a.swing > 0 and e.spr_attack then
-    return e.spr_attack, ((12 - a.swing) // (e.spd_attack or 6)) % (e.n_attack or 1), 1
+    local sa = e.spd_attack or 0; if sa < 1 then sa = 6 end
+    local na = e.n_attack or 0; if na < 1 then na = 1 end
+    return e.spr_attack, ((12 - a.swing) // sa) % na, 1
   end
   if a.hurt_t > 0 and e.spr_hurt then return e.spr_hurt, 0, 1 end
   if e.spr_move then
-    return e.spr_move, (a.t // (e.spd_move or 8)) % (e.n_move or 1), 1
+    local sm = e.spd_move or 0; if sm < 1 then sm = 8 end
+    local nm = e.n_move or 0; if nm < 1 then nm = 1 end
+    return e.spr_move, (a.t // sm) % nm, 1
   end
   return a.w.spr, 0, 1
 end
@@ -1286,7 +1305,9 @@ local function st_hurt_actor(a, n)
   local e = arec(a)
   if a.dead then return end
   a.hp = a.hp - n
-  if n < 0 and e and a.hp > (e.hp or 1) then a.hp = e.hp or 1 end
+  local maxhp = e and (e.hp or 0) or 0
+  if maxhp < 1 then maxhp = 1 end
+  if n < 0 and e and a.hp > maxhp then a.hp = maxhp end
   if a.hp <= 0 then a.dead, a.death_t = true, 0 end
 end
 
@@ -1301,7 +1322,8 @@ local function st_turn_actor(a, enemy)
   a.w = { k = 0, id = enemy, x = a.x // TILE, y = a.y // TILE,
           pal = a.w.pal, face = a.face, act = a.w.act }
   local e = arec(a)
-  a.hp = e and e.hp or 1
+  local ahp = e and (e.hp or 0) or 0; if ahp < 1 then ahp = 1 end
+  a.hp = ahp
   a.dead, a.death_t, a.gone, a.st = false, 0, false, nil
   a.awake, a.hurt_t, a.cool, a.swing = true, 0, 0, 0
 end
@@ -1315,9 +1337,9 @@ end
 
 -- ---- effects playing ----------------------------------------------------------------------------------
 local function fx_life(r)
-  local n = (r.frames or 1); if n < 1 then n = 1 end
-  local sp = (r.spd_frame or 4); if sp < 1 then sp = 4 end
-  local lo = (r.loops or 1); if lo < 1 then lo = 1 end
+  local n = (r.frames or 0); if n < 1 then n = 1 end
+  local sp = (r.spd_frame or 0); if sp < 1 then sp = 4 end
+  local lo = (r.loops or 0); if lo < 1 then lo = 1 end
   return n * sp * lo
 end
 
@@ -1333,7 +1355,8 @@ local function update_fx()
       e.t = e.t + 1
       if not e.hit and (r.damage or 0) > 0 then
         e.hit = true
-        local rad = ((r.radius or 1) < 1 and 1 or r.radius) * TILE
+        local rad = r.radius or 0; if rad < 1 then rad = 1 end
+        rad = rad * TILE
         for j = 1, #actors do
           local a = actors[j]
           if not a.dead then
@@ -1362,8 +1385,8 @@ local function draw_fx(above)
     if r and r.sprite then
       local up = (r.above or 0) ~= 0
       if up == above then
-        local n = (r.frames or 1); if n < 1 then n = 1 end
-        local sp = (r.spd_frame or 4); if sp < 1 then sp = 4 end
+        local n = (r.frames or 0); if n < 1 then n = 1 end
+        local sp = (r.spd_frame or 0); if sp < 1 then sp = 4 end
         local half = spr_size(r.sprite) // 2
         draw_sprite(r.sprite, (e.t // sp) % n, e.x // 1 - half, e.y // 1 - half, r.pal or 0)
       end
@@ -1654,7 +1677,8 @@ local function spawn_at(k, id, tx, ty, many)
       dead = false, death_t = 0, gone = false,
     }
     local e = arec(a)
-    a.hp = e and e.hp or 1
+    local ahp = e and (e.hp or 0) or 0; if ahp < 1 then ahp = 1 end
+    a.hp = ahp
     actors[#actors + 1] = a
   end
 end
