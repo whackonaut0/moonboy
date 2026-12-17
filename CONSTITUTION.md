@@ -1,6 +1,6 @@
 # Moonboy Constitution
 
-Read this first, every session. It is short on purpose. Direction comes from the director (whacko); when this file and an older document disagree, this file wins. Technical details live in `docs/API.md` and the Developer Starter Guide; this file says what is settled.
+Read this first, every session. It is short on purpose. Direction comes from the director (Gremlincode); when this file and an older document disagree, this file wins. Technical details live in `docs/API.md` and the Developer Starter Guide; this file says what is settled.
 
 Last updated 2026-12-01: Pivot Directive v1.0, the director's rulings of 2026-11-30 (60 fps, 5 colours, credits page, touch, editor renamed) and of 2026-12-01 (eight fonts, START held 3 s, the logo's live palette, the shell measured off the dimension drawing, the printed shell). If any of this contradicts working code, the code adapts or the contradiction is reported to the director. Nobody resolves it silently.
 

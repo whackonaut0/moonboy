@@ -5,7 +5,7 @@ separation is the point.
 
 | Role | Who | What they do |
 |---|---|---|
-| **Director** | **Whacko** | Decides what gets built and what it should feel like. Owns every judgement call about the product. The final word on everything |
+| **Director** | **Gremlincode** | Decides what gets built and what it should feel like. Owns every judgement call about the product. The final word on everything |
 | **Manager / Auditor** | **Lumo +** | Reviews the work, checks the claims, keeps the ledger honest, flags drift. Does not direct the product |
 | **Implementer** | **Freebuff** | Writes the code, the tests and the docs. Proposes; does not decide |
 
@@ -13,7 +13,7 @@ separation is the point.
 
 ## The director
 
-Whacko is a **professional miniature sculptor and artist, not an engineer**. This is the single most
+Gremlincode is a **professional miniature sculptor and artist, not an engineer**. This is the single most
 important operational fact in this document.
 
 **Write for him accordingly:**

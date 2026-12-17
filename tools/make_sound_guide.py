@@ -286,7 +286,7 @@ S += [PageBreak(), P("Part 4 \u2014 Where to get sounds you are allowed to use",
         "docs/INSTRUMENTS.md, so the credit travels with the console.", BODY),
       Paragraph("license \"CC0 1.0 Universal (public domain)\"<br/>"
                 "credit \"Strings, brass, woodwind: VSCO 2 Community Edition, Versilian Studios (CC0)\"<br/>"
-                "credit \"Drums recorded by Whacko, 2026\"", CODE)]
+                "credit \"Drums recorded by Gremlincode, 2026\"", CODE)]
 
 S += [P("Part 5 \u2014 Starting from a SoundFont instead", H1),
       P("A SoundFont (.sf2) is a whole instrument set in one file, already looped and mapped across the "
