@@ -149,9 +149,9 @@ These are listed for the Director, not decided by this survey:
 - Effect presets (steady colour, pulse, flash, fade, chase, rainbow, etc.) and their names.
 - Menu wording and labels for LED controls or any new tab/section.
 - Whether LED parameters are authored on actions, on a new LED tab, or on trigger forms (the
-  subject of `docs/LED_ACTION_MEMO.md`).
-- Whether LED rules map to continuous game state, fire on discrete events, or both (also in
-  `docs/LED_ACTION_MEMO.md`).
+  subject of the separate LED action options memo).
+- Whether LED rules map to continuous game state, fire on discrete events, or both (also in the
+  separate LED action options memo).
 - Whether the emulator should simulate the firmware brightness cap, LED on/off setting and
   low-battery cut-off for preview fidelity.
 - Naming of the editor's LED feature, state variables and preset palette.
