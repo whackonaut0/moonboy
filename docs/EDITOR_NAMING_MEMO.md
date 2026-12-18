@@ -58,3 +58,9 @@ same short list of user-facing references; no format, source identifier or proje
 way, so nothing a creator made can break. The cost is one extra sweep of docs and packaging tests
 by the implementer, and a second name for the same program in the meantime. Not deciding leaves
 `Apollo.exe` shipping under the Moonside Editor name, which the docs already contradict.
+
+---
+
+**Addendum 2026-12-18 (UTC):** the Director is considering "Moon Studio" as the eventual
+user-facing editor name. See `docs/LEDGER_NAMING_ADDENDUM.md` for the assessment. Awaiting
+Director ruling; nothing renamed.
