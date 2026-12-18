@@ -475,6 +475,13 @@ Each sound names an **Instrument** — one of the console's, or one your cart ca
 A **trigger** is a box you draw on the map that says *when*. An **action** is a step that says
 *what*. A trigger holds a list of up to 16 steps, run in order.
 
+The **When** dropdown offers eight choices: **The player steps in** (inside the box), **The player
+leaves** (crosses from inside to outside), **The player presses the button here** (inside the box
+and A is pressed), **The map starts** (once, on the first frame after the map loads), **A timer,
+over and over** (every number of seconds set in Every), **A variable changes** (any game variable
+changes value), **An actor here dies** (an enemy or NPC inside the box dies), and **The player
+touches it** (overlapping the box, without pressing A).
+
 **To make something happen:** go to the MAP tab, switch to **Triggers**, drag a box over the spot,
 and the panel on the left fills in — name, when it fires, size, and a line per step. Press
 **"Say what happens >"** and it takes you to the step list.

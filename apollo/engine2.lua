@@ -37,7 +37,8 @@ local acts_q = {}                        -- actions still to run
 local U = { shake_t = 0, shake_amp = 0, light_t = 0, light_amt = 0, wipe_mode = 0, wipe_t = 0,
             noise_now = 0, noise_t = 0, craft_open = false, craft_sel = 1, game_over = false,
             acts_wait = 0, msg_t = 0, known = {}, plants = {}, standing = {}, quest_t = {},
-            log_open = false, bind_sel = 1 }
+            log_open = false, bind_sel = 1,
+            trig_prev = {}, trig_var = {}, deaths = {} }
 local waiting = {}                       -- triggers counting down their "Wait first"
 local talk_q = {}                        -- the boxes of a conversation still to be said
 local ask                                -- the question on screen, if the box is asking one
@@ -1325,6 +1326,7 @@ function hit_actor(a, dmg, ux, uy, kb)
   if (e.headshot or 0) ~= 0 and not a.awake and a.hp > 0 then a.hp = 0 end
   if a.hp <= 0 then
     a.dead, a.death_t = true, 0
+    U.deaths[#U.deaths + 1] = { x = a.x // TILE, y = a.y // TILE, k = a.w.k }
     player.xp = (player.xp or 0) + (e.xp or 0)
     -- what it does on the way out
     local dmode = e.death or 0
@@ -1616,7 +1618,10 @@ local function st_hurt_actor(a, n)
   local maxhp = e and (e.hp or 0) or 0
   if maxhp < 1 then maxhp = 1 end
   if n < 0 and e and a.hp > maxhp then a.hp = maxhp end
-  if a.hp <= 0 then a.dead, a.death_t = true, 0 end
+  if a.hp <= 0 then
+    a.dead, a.death_t = true, 0
+    U.deaths[#U.deaths + 1] = { x = a.x // TILE, y = a.y // TILE, k = a.w.k }
+  end
 end
 
 -- "The victim turns into something": the body stays where it is and comes back as the named enemy. For
@@ -1709,6 +1714,9 @@ function load_map()
   over = (m.over[1] or "") .. (m.over[2] or "")
   spawn_actors(m)
   fired = {}
+  U.trig_prev, U.deaths = {}, {}
+  U.trig_var = {}
+  for k = 1, #(D.vars or {}) do U.trig_var[k] = vars[k] or 0 end
 end
 
 function _init()
@@ -1735,6 +1743,7 @@ function _init()
   player.crouching = false
   player.on_ground, player.coyote_t, player.air_jumps, player.jump_v = false, 0, 0, 0
   inv, quests, kills, vars, fired, fired_ever = {}, {}, {}, {}, {}, {}
+  U.trig_prev, U.trig_var, U.deaths = {}, {}, {}
   U.quest_t, U.standing = {}, {}
   fx, acts_q, U.acts_wait, U.shake_t, cam_at, cam_hold = {}, {}, 0, 0, nil, 0
   shop, U.game_over, say, ask, talk_q, U.shop_after_talk = nil, false, nil, nil, {}, nil
@@ -2428,6 +2437,13 @@ end
 
 local function update_triggers()
   local px, py = player.x // TILE, player.y // TILE
+  -- "A variable changes": compare this frame's game variables with the last frame's.
+  local var_changed = false
+  for k = 1, #(D.vars or {}) do
+    local v = vars[k] or 0
+    if (U.trig_var[k] or 0) ~= v then var_changed = true end
+    U.trig_var[k] = v
+  end
   for i, t in ipairs(D.triggers) do
     if t.map == map_i - 1 then
       local by = t.by_who or 0
@@ -2439,15 +2455,31 @@ local function update_triggers()
       elseif by == 2 then inside = who_inside(t, 1)      -- only an ally
       else inside = who_inside(t, 0) end                 -- only an enemy
       local when = t.when or 0
+      local was = U.trig_prev[i]
       local go = false
-      if when == 0 then go = inside
-      elseif when == 1 then go = inside and btnp(A)
-      elseif when == 2 then go = true                   -- the map starts: true until it has fired once
-      elseif when == 3 then
+      -- The editor's eight When labels, in its own order. The engine used to read only four
+      -- values with different meanings: 1 was button press, 2 was map start and 3 was the timer.
+      if when == 0 then go = inside                            -- The player steps in
+      elseif when == 1 then go = was and not inside            -- The player leaves
+      elseif when == 2 then go = inside and btnp(A)            -- The player presses the button here
+      elseif when == 3 then go = true                          -- The map starts (once until it has fired)
+      elseif when == 4 then                                    -- A timer, over and over
         local ev = t.every_sec or 0; if ev < 1 then ev = 1 end
         local every = ev * 60
         go = (frame_t % every) == 0
+      elseif when == 5 then go = var_changed                   -- A variable changes
+      elseif when == 6 then                                    -- An actor here dies
+        for d = 1, #U.deaths do
+          local e = U.deaths[d]
+          if e.x >= t.x and e.x < t.x + t.w and e.y >= t.y and e.y < t.y + t.h then
+            if by == 0 or by == 1 or (by == 2 and e.k == 1) or (by == 3 and e.k == 0) then
+              go = true; break
+            end
+          end
+        end
+      elseif when == 7 then go = inside                        -- The player touches it
       end
+      U.trig_prev[i] = inside
       if go and not trigger_allowed(t) then go = false end
       -- How often it may go off. These four used to come out as two: "every time" and "while inside"
       -- both fired on every single frame you stood in the box, so one step into a room full of words
@@ -2470,6 +2502,7 @@ local function update_triggers()
       end
     end
   end
+  U.deaths = {}
 end
 
 -- ---- making things and growing things ----------------------------------------------------------------

@@ -50,6 +50,12 @@ So the editor labels for indices 1-7 do not match what the engine does, and "a v
 a pre-existing trigger defect, not an LED feature, and is reported here only because the survey
 relies on trigger behavior as a possible carrier for discrete LED events.
 
+**Resolved in Round 21 (2026-12-18, UTC).** `apollo/engine2.lua` now honors all eight labels in
+the editor's order: 0 The player steps in (inside the box), 1 The player leaves (inside-to-outside
+edge), 2 The player presses the button here (`inside and btnp(A)`), 3 The map starts, 4 A timer,
+over and over, 5 A variable changes, 6 An actor here dies, 7 The player touches it. The existing
+condition, repeat and delay gates still apply. Red and green proofs are in `tests/engine_test.c`.
+
 ## 2. Coverage of the Director's examples
 
 | Example | Existing code point | Covered by an existing editor-visible hook? | Needs new plumbing |
@@ -159,5 +165,5 @@ These are listed for the Director, not decided by this survey:
 ## STOP-AND-REPORT
 
 - **Trigger "when" labels 1-7 do not match engine behavior** (see the collision note in section 1).
-  This is a pre-existing defect in `apollo/engine2.lua` against `apollo/gamedata.c`; it is not
-  changed in this round.
+  This is a pre-existing defect in `apollo/engine2.lua` against `apollo/gamedata.c`; fixed in
+  Round 21 (2026-12-18, UTC).

@@ -418,6 +418,8 @@ int main(void)
         "\n  U.craft_open, U.log_open = false, false"
         "\n  for k in pairs(U.plants) do U.plants[k] = nil end end"
         "\nfunction probe_deco(s) cur().detail = s over = '' end"
+        "\nfunction probe_trigs(s) D.triggers = s; savedata(''); _init(); probe_tough(); probe_noactors() end"
+        "\nfunction probe_kill(i) local a = actors[i] if a then hit_actor(a, 999, 0, 0, 0) end end"
 
         "\nfunction probe_closesay() say, ask, talk_q = nil, nil, {} end"
         "\nfunction probe_setslot(n) player.slot = n end"
@@ -1190,6 +1192,116 @@ int main(void)
     g_spr_n = 0;
     lua_getglobal(L, "_draw");
     CHECK(lua_pcall(L, 0, 0, 0) == LUA_OK, "an empty decoration layer threw");
+
+    /* ---- trigger "when" labels match the editor ---------------------------------------------- */
+    /* The editor's When dropdown offers eight labels (apollo/gamedata.c:713-716). The engine used
+       to read only four values and with the wrong meanings; every label must now do what it says. */
+
+    /* 0 "The player steps in": inside the box. Regression for the label that was always right. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=0,repeats=2,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=0 (steps in) did not fire inside the box (%g)", num(L, "probe_var(0)"));
+
+    /* 1 "The player leaves": fires once on the inside-to-outside edge, not while inside. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=1,repeats=2,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=1 (leaves) fired before the player left (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_tp(12,12)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=1 (leaves) did not fire on leaving (%g)", num(L, "probe_var(0)"));
+    frames(L, 4, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=1 (leaves) fired again while staying outside (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_tp(2,2)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=1 (leaves) fired on entering (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_tp(12,12)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 14, "when=1 (leaves) did not fire on the second leaving (%g)", num(L, "probe_var(0)"));
+
+    /* 2 "The player presses the button here": inside the box AND btnp(A), not map start. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=2,repeats=2,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=2 (presses the button) fired without the button (%g)", num(L, "probe_var(0)"));
+    frames(L, 1, 1u << 4);
+    CHECK(num(L, "probe_var(0)") == 7, "when=2 (presses the button) did not fire on A inside the box (%g)", num(L, "probe_var(0)"));
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=2 (presses the button) repeated while standing still (%g)", num(L, "probe_var(0)"));
+
+    /* 3 "The map starts": fires once on the first frame, not on a timer. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=3,repeats=0,every_sec=3600,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=3 (map starts) did not fire on the first frame (%g)", num(L, "probe_var(0)"));
+    frames(L, 5, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=3 (map starts) fired more than once (%g)", num(L, "probe_var(0)"));
+
+    /* 4 "A timer, over and over": every every_sec seconds (here one second). */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=4,repeats=0,every_sec=1,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12)");
+    frames(L, 65, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=4 (timer) did not fire once in 65 frames (%g)", num(L, "probe_var(0)"));
+
+    /* 5 "A variable changes": fires when a game variable changes value. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=5,repeats=0,acts={18}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(2)") <= 0, "when=5 (variable changes) fired with no change (%g)", num(L, "probe_var(2)"));
+    luaL_dostring(L, "probe_setvar(1)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(2)") == 9, "when=5 (variable changes) did not fire when a variable changed (%g)", num(L, "probe_var(2)"));
+
+    /* 6 "An actor here dies": an enemy or NPC overlapping the box dies. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=6,repeats=0,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12); probe_spawn(0,0,2,2)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=6 (actor dies) fired while the enemy was alive (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_kill(1)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=6 (actor dies) did not fire when an enemy died in the box (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=6,repeats=0,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12); probe_spawn(1,0,2,2)");
+    luaL_dostring(L, "probe_kill(1)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=6 (actor dies) did not fire when an NPC died in the box (%g)", num(L, "probe_var(0)"));
+    /* by_who still filters: only an enemy (3) must ignore an NPC death. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=6,repeats=0,by_who=3,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12); probe_spawn(1,0,2,2)");
+    luaL_dostring(L, "probe_kill(1)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=6 with by_who=3 fired for an NPC death (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_noactors(); probe_spawn(0,0,2,2); probe_kill(1)");
+    frames(L, 1, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=6 with by_who=3 did not fire for an enemy death (%g)", num(L, "probe_var(0)"));
+
+    /* 7 "The player touches it": overlaps the box without the button; repeat rules still gate it. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=7,repeats=0,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=7 (touches it) did not fire on contact without the button (%g)", num(L, "probe_var(0)"));
+    frames(L, 4, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=7 (touches it) repeated with repeat=once-ever (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=7,repeats=3,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 21, "when=7 (touches it) with repeat=while-inside did not fire each frame (%g)", num(L, "probe_var(0)"));
+
+    /* The shared gates still apply: condition, delay, and once-ever on a new mode. */
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=7,repeats=0,needs_item=1,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(2,2)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=7 fired while its Only-if condition was false (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_give(1,1)");
+    frames(L, 2, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=7 did not fire once its Only-if condition became true (%g)", num(L, "probe_var(0)"));
+    luaL_dostring(L, "probe_trigs({ {map=0,x=2,y=2,w=2,h=2,when=6,repeats=0,delay=10,acts={2}} })");
+    luaL_dostring(L, "probe_setvar(0); probe_tp(12,12); probe_spawn(0,0,2,2); probe_kill(1)");
+    frames(L, 3, 0);
+    CHECK(num(L, "probe_var(0)") == 0, "when=6 fired before its Wait-first delay was up (%g)", num(L, "probe_var(0)"));
+    frames(L, 15, 0);
+    CHECK(num(L, "probe_var(0)") == 7, "when=6 did not fire after its Wait-first delay (%g)", num(L, "probe_var(0)"));
 
     /* ---- side-on Phase 1: defaults, jump, explicit zero, flight ---- */
     luaL_dostring(L, "probe_side_setup()");
