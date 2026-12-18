@@ -27,10 +27,31 @@ check() {
   echo "ok   $desc"
 }
 
+check_reject() {
+  desc="$1"; want="$2"; shift 2
+  set +e
+  "$APOLLO" "$@" > "$T/out.log" 2>&1
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then
+    echo "FAIL: $desc exited 0, wanted a refusal" >&2
+    sed 's/^/  /' "$T/out.log" >&2
+    exit 1
+  fi
+  if ! grep -q -- "$want" "$T/out.log"; then
+    echo "FAIL: $desc did not name $want" >&2
+    sed 's/^/  /' "$T/out.log" >&2
+    exit 1
+  fi
+  echo "ok   $desc"
+}
+
 check "--tab 999"                --tab 999 --frames 1 --shot "$SHOT"
 check "--tab -3"                 --tab -3 --frames 1 --shot "$SHOT"
 check "--tab 999 --skin 9999"    --tab 999 --skin 9999 --frames 1 --shot "$SHOT"
 check "--skin -99"               --skin -99 --frames 1 --shot "$SHOT"
 check "--frames -5 with --shot"  --frames -5 --shot "$SHOT"
+check_reject "--tab with no value" "--tab" --frames 1 --shot "$SHOT" --tab
+check_reject "unknown --flag"      "--frobnicate" --frobnicate --frames 1 --shot "$SHOT"
 
-echo "apollo cli args: out-of-range tab, skin and frame values stay inside the editor"
+echo "apollo cli args: out-of-range tab, skin and frame values stay inside the editor; bad flags are refused"

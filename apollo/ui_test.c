@@ -39,6 +39,12 @@ static void ev_text(const char *t)
     e.type = SDL_TEXTINPUT; snprintf(e.text.text, sizeof e.text.text, "%s", t);
     ui_event(&e);
 }
+static void ev_key(SDL_Scancode sc)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_KEYDOWN; e.key.keysym.scancode = sc; e.key.keysym.mod = 0;
+    ui_event(&e);
+}
 
 /* The palette chooser on its own, so a test can click a row of it. */
 static void pick_screen(void)
@@ -53,6 +59,7 @@ static void pick_screen(void)
 static int   g_enum, g_num, g_check, g_sel;
 static float g_slider = 1.0f;
 static char  g_text[64];
+static char  g_multi[64];
 static const char *const OPTS[] = { "Alpha", "Beta", "Gamma", "Delta" };
 static const char *const ROWS[] = { "row0", "row1", "row2", "row3", "row4" };
 
@@ -61,11 +68,12 @@ static void screen(void)
     ui_begin(800, 600);
     ui_panel(ui_r(0, 0, 800, 600), NULL);
     ui_row1(26); ui_dropdown("Pick", &g_enum, OPTS, 4);
-    ui_row1(26); ui_int("Number", &g_num, 0, 100);
+    ui_row1(26); ui_int("Number", &g_num, 0, 20);
     ui_row1(26); ui_checkbox("Flag", &g_check);
     ui_row1(26); ui_text("Name", g_text, sizeof g_text);
     ui_row1(26); ui_slider("Amount", &g_slider, 0.0f, 10.0f);
     ui_list("rows", ROWS, 5, &g_sel, 120);
+    ui_textarea("Notes", g_multi, sizeof g_multi, 3);
     ui_panel_end();
     ui_end();
     SDL_RenderPresent(R);
@@ -255,6 +263,66 @@ int main(void)
         ui_row1(26); ui_label("another tab");
         ui_panel_end(); ui_end(); SDL_RenderPresent(R);
         CHECK(!ui_popup_open(), "a dropdown stayed open after its owner stopped being drawn");
+    }
+
+    /* ---- a typed number past its maximum clamps on Enter and says so ---- */
+    {
+        g_num = 0;
+        int ny2 = row_y(1), nx = ctl_x() + 100;
+        ev_move(nx, ny2); screen();
+        ev_down(nx, ny2); screen();
+        ev_up(nx, ny2); screen();
+        ev_text("25"); screen();
+        const char *typing_note = ui_notice_take();
+        CHECK(!typing_note, "number box posted [%s] while still typing, before Enter",
+              typing_note ? typing_note : "");
+        ev_key(SDL_SCANCODE_RETURN); screen();
+        const char *note = ui_notice_take();
+        CHECK(g_num == 20, "number typed 25 into max 20 became %d, wanted 20", g_num);
+        CHECK(note && !strcmp(note, "clamped to 20"),
+              "number clamp gave notice [%s], wanted [clamped to 20]", note ? note : "(none)");
+    }
+
+    /* ---- a full text field says so instead of silently ignoring the keystroke ---- */
+    {
+        int ty2 = row_y(3);
+        g_text[0] = 0;
+        ev_move(dx, ty2); screen();
+        ev_down(dx, ty2); screen();
+        ev_up(dx, ty2); screen();
+        char big[64]; memset(big, 'A', 31); big[31] = 0;   /* SDL's text event carries 31 characters */
+        ev_text(big); screen();
+        ev_text(big); screen();
+        ui_notice_take();
+        CHECK(strlen(g_text) == 62, "text field held %zu characters after filling, wanted 62", strlen(g_text));
+        ev_text("B"); screen();
+        const char *full_note = ui_notice_take();
+        CHECK(strlen(g_text) == 62, "text field grew past its limit to %zu characters", strlen(g_text));
+        CHECK(full_note && strstr(full_note, "full"),
+              "full text field posted [%s], wanted a message saying it is full",
+              full_note ? full_note : "(none)");
+    }
+
+    /* ---- the multiline caret sits on the real insertion line and column ---- */
+    {
+        int box_y = 281 + ui_line_h() + 2;          /* after the five rows and the 120-high list */
+        int px = 100, py = box_y + ui_line_h() / 2;
+        ev_move(px, py); screen();
+        ev_down(px, py); screen();
+        ev_up(px, py); screen();
+        ev_text("AA"); screen();
+        ev_key(SDL_SCANCODE_RETURN); screen();
+        ev_text("BB"); screen();
+        CHECK(!strcmp(g_multi, "AA\nBB"), "multiline box holds [%s], wanted [AA\\nBB]", g_multi);
+        ui_rect cr;
+        int have = ui_caret_rect(&cr);
+        CHECK(have, "no caret reported after typing in the multiline box");
+        if (have) {
+            int want_x = 6 + 5 + ui_text_w("BB");
+            int want_y = box_y + 4 + ui_line_h();
+            CHECK(cr.x == want_x, "multiline caret x = %d, wanted %d (after BB)", cr.x, want_x);
+            CHECK(cr.y == want_y, "multiline caret y = %d, wanted %d (second line)", cr.y, want_y);
+        }
     }
 
     ui_shutdown();

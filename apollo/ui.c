@@ -71,6 +71,11 @@ static struct {
 
     /* text editing */
     struct { uint32_t id; int caret, len; char *buf; int bufsz; } edit;
+
+    /* one-line feedback posted by a widget, taken by the status line */
+    char notice[256]; int notice_on;
+    /* where the focused text field drew its caret this frame */
+    ui_rect caret; int caret_on;
 } S;
 
 /* ---------------------------------------------------------------- ids */
@@ -285,6 +290,27 @@ int ui_shift(void) { return S.shift; }
 int ui_key(SDL_Scancode sc) { return sc < SDL_NUM_SCANCODES && S.keys[sc]; }
 int ui_want_text(void) { return S.edit.id != 0; }
 
+const char *ui_notice_take(void)
+{
+    if (!S.notice_on) return NULL;
+    S.notice_on = 0;
+    return S.notice;
+}
+
+int ui_caret_rect(ui_rect *out)
+{
+    if (S.caret_on && out) *out = S.caret;
+    return S.caret_on;
+}
+
+static void ui_notice(const char *fmt, ...)
+{
+    va_list a; va_start(a, fmt);
+    vsnprintf(S.notice, sizeof S.notice, fmt, a);
+    va_end(a);
+    S.notice_on = 1;
+}
+
 int ui_click(ui_rect r)
 {
     if (S.down || !S.pdown) return 0;                 /* only on release */
@@ -304,6 +330,7 @@ void ui_begin(int win_w, int win_h)
     S.modal_on = 0;
     S.drag.released = 0;
     S.hot = 0;
+    S.caret_on = 0;
 
     /* the root panel is the whole window */
     panel_t *p = &S.panel[S.np++];
@@ -746,7 +773,7 @@ static int edit_run(uint32_t id, ui_rect box, char *buf, int bufsz, int multilin
                 memmove(buf + S.edit.caret + add, buf + S.edit.caret, (size_t)(len - S.edit.caret + 1));
                 memcpy(buf + S.edit.caret, S.typed, (size_t)add);
                 S.edit.caret += add; changed = 1;
-            }
+            } else ui_notice("field is full");
         }
         if (S.keys[SDL_SCANCODE_BACKSPACE] && S.edit.caret > 0) {
             memmove(buf + S.edit.caret - 1, buf + S.edit.caret, (size_t)(len - S.edit.caret + 1));
@@ -760,9 +787,11 @@ static int edit_run(uint32_t id, ui_rect box, char *buf, int bufsz, int multilin
         if (S.keys[SDL_SCANCODE_RIGHT] && S.edit.caret < len) S.edit.caret++;
         if (S.keys[SDL_SCANCODE_HOME]) S.edit.caret = 0;
         if (S.keys[SDL_SCANCODE_END])  S.edit.caret = len;
-        if (multiline && S.keys[SDL_SCANCODE_RETURN] && len + 1 < bufsz - 1) {
-            memmove(buf + S.edit.caret + 1, buf + S.edit.caret, (size_t)(len - S.edit.caret + 1));
-            buf[S.edit.caret++] = '\n'; changed = 1;
+        if (multiline && S.keys[SDL_SCANCODE_RETURN]) {
+            if (len + 1 < bufsz - 1) {
+                memmove(buf + S.edit.caret + 1, buf + S.edit.caret, (size_t)(len - S.edit.caret + 1));
+                buf[S.edit.caret++] = '\n'; changed = 1;
+            } else ui_notice("field is full");
         }
         if (!multiline && (S.keys[SDL_SCANCODE_RETURN] || S.keys[SDL_SCANCODE_TAB] ||
                            S.keys[SDL_SCANCODE_ESCAPE])) { S.edit.id = 0; SDL_StopTextInput(); }
@@ -785,17 +814,31 @@ static int edit_run(uint32_t id, ui_rect box, char *buf, int bufsz, int multilin
             if (!nl) break;
             s = nl + 1;
         }
-        if (focus && (SDL_GetTicks() / 450) % 2 == 0)
-            ui_fill(ui_r(box.x + 5 + 0, box.y + 4, 2, S.line_h - 4), UI_MINT);
+        if (focus) {
+            int line = 0, col = 0;
+            for (int k = 0; k < S.edit.caret && buf[k]; k++) {
+                if (buf[k] == '\n') { line++; col = 0; }
+                else col++;
+            }
+            int start = S.edit.caret - col;
+            char head[512];
+            int n = col < (int)sizeof head - 1 ? col : (int)sizeof head - 1;
+            memcpy(head, buf + start, (size_t)n); head[n] = 0;
+            S.caret = ui_r(box.x + 5 + ui_text_w(head), box.y + 4 + line * S.line_h, 2, S.line_h - 4);
+            S.caret_on = 1;
+            if ((SDL_GetTicks() / 450) % 2 == 0) ui_fill(S.caret, UI_MINT);
+        }
     } else {
         int tw = ui_text_w(buf);
         int off = tw > box.w - 12 ? (box.w - 12) - tw : 0;
         ui_draw_text(box.x + 5 + off, box.y + (box.h - (S.line_h - 4)) / 2, buf, UI_PALE);
-        if (focus && (SDL_GetTicks() / 450) % 2 == 0) {
+        if (focus) {
             char head[512];
             int n = S.edit.caret < (int)sizeof head - 1 ? S.edit.caret : (int)sizeof head - 1;
             memcpy(head, buf, (size_t)n); head[n] = 0;
-            ui_fill(ui_r(box.x + 5 + off + ui_text_w(head), box.y + 3, 2, box.h - 6), UI_MINT);
+            S.caret = ui_r(box.x + 5 + off + ui_text_w(head), box.y + 3, 2, box.h - 6);
+            S.caret_on = 1;
+            if ((SDL_GetTicks() / 450) % 2 == 0) ui_fill(S.caret, UI_MINT);
         }
     }
     ui_clip_off();
@@ -863,10 +906,15 @@ static int number_box(uint32_t id, ui_rect box, float *v, float lo, float hi, fl
         if (S.edit.buf != tb) { snprintf(tb, sizeof tb, "%s", txt); S.edit.buf = tb; S.edit.caret = (int)strlen(tb); SDL_StartTextInput(); }
         int ch = edit_run(id, box, tb, sizeof tb, 0);
         if (ch || S.edit.id != id) {
-            float nv = (float)atof(tb);
+            float raw = (float)atof(tb);
+            float nv = raw;
             if (nv < lo) nv = lo;
             if (nv > hi) nv = hi;
             if (nv != *v) { *v = nv; changed = 1; }
+            if (S.edit.id != id && raw != nv) {
+                if (isint) ui_notice("clamped to %d", (int)lroundf(nv));
+                else ui_notice("clamped to %.2f", nv);
+            }
         }
         if (S.edit.id != id) S.edit.buf = NULL;
         return changed;

@@ -100,6 +100,10 @@ int  ui_ctrl(void);
 int  ui_shift(void);
 int  ui_want_text(void);               /* a text field has focus: don't treat letters as shortcuts */
 
+/* ---- feedback and caret introspection ---- */
+const char *ui_notice_take(void);      /* one-line status message posted by a widget, or NULL; clears it */
+int  ui_caret_rect(ui_rect *out);      /* screen rect of the caret in the focused field; 1 if drawn */
+
 #endif
 
 /* A modal panel (the sprite picker) blocks the widgets underneath it while it is up. */

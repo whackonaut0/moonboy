@@ -2901,6 +2901,11 @@ static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
             ui_panel_end();
         }
 
+        {
+            const char *note = ui_notice_take();
+            if (note) snprintf(status, sizeof status, "%s", note);
+        }
+
         /* ---- status line ---- */
         ui_fill(ui_r(0, wh - 26, ww, 26), UI_PANEL);
         ui_hline(0, wh - 26, ww, UI_EDGE);
@@ -2989,6 +2994,10 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--import") && i + 1 < argc) {
             if (nimport < 8) snprintf(import_me[nimport++], 512, "%s", argv[++i]); else i++;
+        }
+        else if (argv[i][0] == '-') {
+            fprintf(stderr, "unknown or incomplete option: %s\n", argv[i]);
+            return 2;
         }
         else snprintf(proj, sizeof proj, "%s", argv[i]);
     }
