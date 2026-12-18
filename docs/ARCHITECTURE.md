@@ -85,7 +85,7 @@ Audio is mono, 22050 Hz, integer-only. The sequencer ticks every 184 samples (ab
 
 ## Tests
 
-`ctest` in the Linux build runs four tests: the core tests (cart loading and the art rules, the 50-palette graphics, the palette/map/sheet API, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 718 checks (362 core, 356 firmware helpers). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
+`ctest` in the Linux build runs 45 tests (Windows registers 38; the seven UNIX-only tests are in `emu/CMakeLists.txt:24-37`; the test list is in `CMakeLists.txt:72-149` and `apollo/CMakeLists.txt:88-151`). They include the core tests (cart loading and the art rules, the 50-palette graphics, the palette/map/sheet API, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 723 checks (367 core, 356 firmware helpers). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
 
 ## Settings and the home screen
 

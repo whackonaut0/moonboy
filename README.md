@@ -33,7 +33,7 @@ To have an AI model write the game, paste `docs/LLM_GUIDE.md` into your chat and
 **Starting from the download bundle?** Read `docs/NEWCOMER.md` first. The bundle already has
 prebuilt binaries in `windows/` and `linux/`, and no `build-linux/` folder. The build commands
 below are for a git clone or for the `source/` zip unpacked out of the bundle; `cmake` creates the
-build folder. That page also explains why Windows `ctest` registers 32 of 39 tests (the seven
+build folder. That page also explains why Windows `ctest` registers 38 of 45 tests (the seven
 UNIX-gated tests can be run by hand under MSYS2, with the commands written down).
 
 **Linux** (needs a C compiler, CMake, SDL2 development files; on Debian/Ubuntu: `sudo apt install build-essential cmake libsdl2-dev`):

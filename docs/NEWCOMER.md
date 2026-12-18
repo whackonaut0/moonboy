@@ -114,8 +114,8 @@ On Windows the two binaries end in `.exe` (`build-linux/apollo/apollo2.exe`).
 
 ## Windows: why ctest shows fewer tests than Linux
 
-`emu/CMakeLists.txt` registers seven tests only when the host is UNIX. On Windows, `ctest` registers
-**35 of the 42 tests** at this tree (the 0.22.0 bundle's source zip registered 30 of 37; Round 14's
+`emu/CMakeLists.txt:24-37` registers seven tests only when the host is UNIX. On Windows, `ctest` registers
+**38 of the 45 tests** at this tree (measured 2026-12-18; the 0.22.0 bundle's source zip registered 30 of 37; Round 14's
 tree registered 32 of 39 before the two platformer regression tests). This is the same seven tests
 missing in both cases, and it is deliberate, not a defect:
 
@@ -155,8 +155,8 @@ On 2026-12-17 these commands were run from fresh extractions on Windows under MS
   `build-linux/` with the MSYS2 commands above, and all 30 registered tests passed.
 - A fresh archive of the Round 14 tip was extracted the same way. All 32 tests then registered
   passed, including `bringup_onepage`, which now uses the Python interpreter CMake finds. The
-  current tree adds `topdown_trace`, `runtime_platformer` and `apollo_platformer_e2e`, so Windows
-  registers 35 of 42 tests.
+  current tree adds `topdown_trace`, `runtime_platformer`, `apollo_platformer_e2e`, `sample_carts`,
+  `launcher_edges` and `apollo_cli_args`, so Windows registers 38 of 45 tests (measured 2026-12-18).
 - The seven UNIX-gated tests were run by hand under MSYS2 and all seven passed.
 
 The Linux commands are the same commands the Linux CI job runs. They were not run on a Linux host
