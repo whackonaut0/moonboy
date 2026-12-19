@@ -108,7 +108,7 @@ void tab_tileset(mu_Context *ctx, int w, int h)
                      "Draw in the five import greys and nothing else: 000000, 404040, 808080, BFBFBF, "
                      "FFFFFF, plus real transparency. They are in the palette pack as \"Moonboy import "
                      "greys\".\n\n"
-                     "You never draw in colour. Every tile names which of the 45 palettes it is drawn in, "
+                     "You never draw in colour. Every tile names which of the 50 palettes it is drawn in, "
                      "so the same artwork can look like any of them.");
         mu_end_window(ctx);
         return;

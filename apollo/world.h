@@ -63,7 +63,7 @@ typedef struct {
     char name[48];
     int w, h;
     unsigned short *cell[NLAYER];    /* w*h each; 0 = empty, else tile number + 1 */
-    unsigned char  *pal[NLAYER];     /* w*h each; which of the 45 palettes that cell is drawn in */
+    unsigned char  *pal[NLAYER];     /* w*h each; which of the 50 palettes that cell is drawn in */
     actor_t act[MAXACT];
     int     nact;
 } map_t;

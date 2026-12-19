@@ -45,6 +45,12 @@ static void ev_key(SDL_Scancode sc)
     e.type = SDL_KEYDOWN; e.key.keysym.scancode = sc; e.key.keysym.mod = 0;
     ui_event(&e);
 }
+static void ev_wheel(int dy)
+{
+    SDL_Event e; memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEWHEEL; e.wheel.y = dy;
+    ui_event(&e);
+}
 
 /* The palette chooser on its own, so a test can click a row of it. */
 static void pick_screen(void)
@@ -162,6 +168,39 @@ int main(void)
         CHECK(!pal_pick_active(), "palette picker stayed open after a pick");
         CHECK(target != 3, "the pick did not change the palette (still %d)", target);
         CHECK(target >= 0 && target < NPAL, "the pick wrote %d, which is not a palette", target);
+    }
+
+    /* ---- the chooser tells the truth: the count says 50 and the last row is palette 49 ---- */
+    {
+        CHECK(strstr(pal_pick_title(), "50") != NULL,
+              "palette chooser says [%s], wanted the count 50", pal_pick_title());
+        CHECK(strstr(pal_pick_title(), "45") == NULL,
+              "palette chooser still says 45: [%s]", pal_pick_title());
+        int target = 0;
+        pal_pick_open(&target);
+        pick_screen();
+        /* scroll to the end: each wheel step moves 60 px and 50 rows need under 1000 */
+        for (int f = 0; f < 30; f++) { ev_move(300, 300); ev_wheel(-1); pick_screen(); }
+        int last_y = 530;          /* last visible row once scrolled to the end */
+        ev_move(300, last_y); pick_screen();
+        ev_down(300, last_y); pick_screen();
+        ev_up(300, last_y);   pick_screen();
+        CHECK(!pal_pick_active(), "palette picker stayed open after choosing the last palette");
+        CHECK(target == NPAL - 1, "last palette chosen was %d, wanted %d", target, NPAL - 1);
+        CHECK(strcmp(pal_name(target), "Leopold's Dreams") == 0,
+              "last palette is [%s], wanted Leopold's Dreams", pal_name(target));
+    }
+
+    /* ---- a palette field keeps palette 49 instead of clamping it to 0 or 44 ---- */
+    {
+        int pal = 49;
+        for (int f = 0; f < 2; f++) {
+            ui_begin(800, 600);
+            ui_panel(ui_r(0, 0, 800, 600), NULL);
+            ui_row1(26); ui_palette_field("Palette", &pal);
+            ui_panel_end(); ui_end(); SDL_RenderPresent(R);
+        }
+        CHECK(pal == 49, "palette field changed 49 to %d", pal);
     }
 
     /* ---- two reference fields in one form must each keep their own list ----

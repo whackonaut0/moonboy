@@ -101,6 +101,7 @@ add_custom_command(TARGET apollo2 POST_BUILD
 
 add_test(NAME apollo_undo COMMAND apollo2 --check-undo)
   add_test(NAME apollo_export_covers COMMAND apollo2 --check-export-covers)
+  add_test(NAME apollo_palette_picker COMMAND apollo2 --check-palettes)
   add_test(NAME apollo_play_from_here COMMAND apollo2 --check-play)
   add_test(NAME apollo_import COMMAND apollo2 --check-import)
   add_test(NAME apollo_art_saved COMMAND apollo2 --check-art-saved ${CMAKE_SOURCE_DIR}/tests/art/clean_greys.png)
@@ -140,7 +141,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(apollo_widgets_respond apollo_cli_args apollo_undo apollo_export_covers apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs apollo_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(apollo_widgets_respond apollo_cli_args apollo_undo apollo_export_covers apollo_palette_picker apollo_art_saved apollo_sound_audible apollo_export_cart apollo_import_rules apollo_schema_roundtrip apollo_budget apollo_autotile apollo_engine_current apollo_export_runs apollo_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.

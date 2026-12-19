@@ -140,7 +140,7 @@ void world_paint(map_t *m, int layer, int x, int y, int tile, int pal)
     unsigned char *pp = &m->pal[layer][(size_t)y * m->w + x];
     unsigned short ot = *c; unsigned char op = *pp;
     *c = (unsigned short)(tile < 0 ? 0 : tile + 1);
-    if (tile >= 0 && pal >= 0 && pal < 45) *pp = (unsigned char)pal;
+    if (tile >= 0 && pal >= 0 && pal < NPAL) *pp = (unsigned char)pal;
     undo_stroke_cell((int)(m - W.map), layer, x, y, ot, op, *c, *pp);
 }
 
@@ -161,7 +161,7 @@ void world_fill(map_t *m, int layer, int x, int y, int tile, int pal)
     unsigned short *start = world_cell(m, layer, x, y);
     if (!start) return;
     unsigned short from = *start, to = (unsigned short)(tile < 0 ? 0 : tile + 1);
-    unsigned char topal = (unsigned char)(tile >= 0 && pal >= 0 && pal < 45 ? pal : 0);
+    unsigned char topal = (unsigned char)(tile >= 0 && pal >= 0 && pal < NPAL ? pal : 0);
     if (from == to) {                       /* same tile: only a palette change is worth doing */
         if (tile < 0 || m->pal[layer][(size_t)y * m->w + x] == topal) return;
     }

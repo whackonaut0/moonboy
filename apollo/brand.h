@@ -1,6 +1,6 @@
 /* Apollo's own face: the mark in the corner, the window icon, and the splash.
  *
- * The icon is full colour on purpose. The 45-palette rule governs the art that goes INTO a game; the
+ * The icon is full colour on purpose. The 50-palette rule governs the art that goes INTO a game; the
  * editor's own chrome is not shipped to the console and is not bound by it. */
 #ifndef APOLLO_BRAND_H
 #define APOLLO_BRAND_H

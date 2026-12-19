@@ -1418,7 +1418,7 @@ static int selftest(void)
     return bad;
 }
 
-/* The colour rules, checked without a window: the console has 45 palettes of five shades and nothing
+/* The colour rules, checked without a window: the console has 50 palettes of five shades and nothing
  * else, so art that is not in the guide greys or in one palette's own colours must be reported, not
  * quietly accepted. Expects: a guide-grey sheet, a sheet painted in palette 6, an off-palette sheet. */
 static int check_art(int n, char **paths)
@@ -2079,6 +2079,141 @@ static int check_export_covers(void)
     return bad;
 }
 
+/* The editor's palette picker and map editing must carry the console's full 50-palette roster
+ * (indices 0..49). Used to stop at 44, which clamped palette 49 to 0. */
+static int check_palettes(void)
+{
+    sheets_init(); sound_init(); tables_init(); world_init();
+    seed();
+    int bad = 0;
+    const ui_schema *all[NDATA] = { &METER_S, &VAR_S,
+                                    &ENEMY_S, &NPC_S, &MOUNT_S,
+                                    &WEAPON_S, &PROJ_S, &ITEM_S, &EFFECT_S, &STATUS_S,
+                                    &SOUND_S, &PATTERN_S, &TRIGGER_S, &ACTION_S,
+                                    &QUEST_S, &RECIPE_S, &CROP_S, &FACTION_S, &TALK_S };
+    for (int s = 0; s < NDATA; s++)
+        for (int i = 0; i < all[s]->nf; i++) {
+            const ui_field *f = &all[s]->f[i];
+            if (f->type != F_PALETTE) continue;
+            if ((int)f->lo != 0 || (int)f->hi != MB_NUM_PALETTES - 1) {
+                printf("FAIL: %s field '%s' palette range is %d..%d, wanted 0..%d\n",
+                       all[s]->kind, f->key, (int)f->lo, (int)f->hi, MB_NUM_PALETTES - 1);
+                bad = 1;
+            }
+        }
+    for (int i = 0; i < GAMEPLAY_S.nf; i++) {
+        const ui_field *f = &GAMEPLAY_S.f[i];
+        if (f->type != F_PALETTE) continue;
+        if ((int)f->lo != 0 || (int)f->hi != MB_NUM_PALETTES - 1) {
+            printf("FAIL: gameplay field '%s' palette range is %d..%d, wanted 0..%d\n",
+                   f->key, (int)f->lo, (int)f->hi, MB_NUM_PALETTES - 1);
+            bad = 1;
+        }
+    }
+
+    map_t *m = world_map();
+    world_paint(m, 0, 0, 0, 1, MB_NUM_PALETTES - 1);
+    if (world_cell_pal(m, 0, 0, 0) != MB_NUM_PALETTES - 1) {
+        printf("FAIL: painting palette %d stored %d\n",
+               MB_NUM_PALETTES - 1, world_cell_pal(m, 0, 0, 0));
+        bad = 1;
+    }
+    int fi = world_add_map("FillTest", 8, 8);
+    if (fi < 0) { puts("FAIL: could not add the fill test map"); bad = 1; }
+    else {
+        map_t *fm = &W.map[fi];
+        world_fill(fm, 0, 1, 1, 1, MB_NUM_PALETTES - 1);
+        if (world_cell_pal(fm, 0, 1, 1) != MB_NUM_PALETTES - 1 ||
+            world_cell_pal(fm, 0, 7, 7) != MB_NUM_PALETTES - 1) {
+            printf("FAIL: filling palette %d stored %d\n",
+                   MB_NUM_PALETTES - 1, world_cell_pal(fm, 0, 1, 1));
+            bad = 1;
+        }
+    }
+
+    /* A fixture project that selects palette 49 on an enemy and an actor on the map; export it
+       and check the cart carries 49 on the record, the actor and the ground cell. */
+    enemy_t *z = tbl_sel(&T[2].t);
+    if (!z) { puts("FAIL: no seeded enemy for the palette fixture"); return 1; }
+    z->pal = MB_NUM_PALETTES - 1;
+    int ai = world_act_add(m, ACT_ENEMY, 0, 2, 2);
+    if (ai < 0) { puts("FAIL: could not place the palette fixture actor"); bad = 1; }
+    else m->act[ai].pal = -1;
+
+    char dir[] = "apollo-palette-tmp";
+    ui_table *tabs[NDATA];
+    for (int i = 0; i < NDATA; i++) tabs[i] = &T[i].t;
+    char rep[2048];
+    if (!apollo_export(dir, tabs, tbl_sel(&GAME), rep, sizeof rep)) {
+        printf("FAIL: palette fixture export refused: %s\n", rep);
+        return 1;
+    }
+    char path[600];
+    char *data = NULL;
+    snprintf(path, sizeof path, "%s/data.lua", dir);
+    { FILE *f = fopen(path, "rb");
+      if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+               data = malloc((size_t)n + 1);
+               if (data && fread(data, 1, (size_t)n, f) == (size_t)n) data[n] = 0;
+               else { free(data); data = NULL; }
+               fclose(f); } }
+    if (!data || !strstr(data, "pal=49")) {
+        puts("FAIL: exported data.lua does not carry palette 49 for the enemy");
+        bad = 1;
+    }
+    free(data);
+
+    char *map = NULL;
+    snprintf(path, sizeof path, "%s/map0.lua", dir);
+    { FILE *f = fopen(path, "rb");
+      if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+               map = malloc((size_t)n + 1);
+               if (map && fread(map, 1, (size_t)n, f) == (size_t)n) map[n] = 0;
+               else { free(map); map = NULL; }
+               fclose(f); } }
+    if (!map) { puts("FAIL: exported map0.lua is missing"); bad = 1; }
+    else {
+        if (!strstr(map, "pal=49")) {
+            puts("FAIL: exported map0.lua does not carry palette 49 for the actor");
+            bad = 1;
+        }
+        const char *gp = strstr(map, "gp=\"");
+        int got0 = -1, got1 = -1, gotrow = -1, got2 = -1;
+        int cw = m->w * 2;                 /* no sheet: 16px tiles expand 2 x 2 into 8x8 cells */
+        if (gp) {
+            const unsigned char *p = (const unsigned char *)gp + 4;
+            int idx = 0;
+            while (*p && *p != '"') {
+                if (*p != '\\') { p++; continue; }
+                p++;
+                int v = 0, k = 0;
+                while (*p >= '0' && *p <= '9' && k < 3) { v = v * 10 + (*p - '0'); p++; k++; }
+                if (idx == 0) got0 = v;
+                else if (idx == 1) got1 = v;
+                else if (idx == 2) got2 = v;
+                else if (idx == cw) gotrow = v;
+                idx++;
+            }
+        }
+        if (got0 != 49 || got1 != 49 || gotrow != 49 || got2 != 0) {
+            printf("FAIL: exported map0.lua ground palette bytes are (%d,%d,%d,row+%d), wanted 49 at the painted cell\n",
+                   got0, got1, got2, gotrow);
+            bad = 1;
+        }
+    }
+    free(map);
+
+    { static const char *const fixed[] = { "data.lua", "main.lua", "meta.txt", "sfx.txt", "music.txt", "sheet.png" };
+      for (unsigned i = 0; i < sizeof fixed / sizeof *fixed; i++) {
+          snprintf(path, sizeof path, "%s/%s", dir, fixed[i]); remove(path);
+      } }
+    { int mi = 0; for (;;) { snprintf(path, sizeof path, "%s/map%d.lua", dir, mi); if (remove(path) != 0) break; mi++; } }
+    rmdir(dir);
+
+    if (!bad) puts("ok: palette fields cover 0..49, map paint keeps 49, and palette 49 survives export");
+    return bad;
+}
+
 static int check_sound(void)
 {
     sheets_init(); sound_init(); tables_init(); world_init();
@@ -2650,7 +2785,7 @@ static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
             gx += w + 4;
         }
         {
-            /* the editor's own skin, chosen from the console's 45 */
+            /* the editor's own skin, chosen from the console's 50 */
             {
                 ui_rect th = ui_r(left, 34 + 0, 0, 0);
                 (void)th;
@@ -2715,7 +2850,7 @@ static void editor_frame(SDL_Renderer *r, SDL_Window *win, const char *wpath)
             int hov = ui_hover(t);
             ui_line_rect(t, hov ? UI_MINT : UI_EDGE);
             ui_draw_text_c(t, lbl, hov ? UI_PALE : UI_MINT_DIM);
-            if (ui_hover(t)) ui_tip_at(t.x, t.y + 42, "Wear one of the console's 45 palettes. Right-click for Moonside Editor's own.");
+            if (ui_hover(t)) ui_tip_at(t.x, t.y + 42, "Wear one of the console's 50 palettes. Right-click for Moonside Editor's own.");
             if (ui_click(t)) pal_pick_open(&theme_sel);
             if (ui_rclick(t)) theme_set(theme_get() == THEME_OWN ? theme_sel : THEME_OWN, NULL);
         }
@@ -2966,6 +3101,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--check-art")) return check_art(argc - i - 1, argv + i + 1);
         else if (!strcmp(argv[i], "--check-undo")) return check_undo();
+        else if (!strcmp(argv[i], "--check-palettes")) return check_palettes();
         else if (!strcmp(argv[i], "--check-sound")) return check_sound();
         else if (!strcmp(argv[i], "--check-export-covers")) return check_export_covers();
         else if (!strcmp(argv[i], "--check-art-saved") && i + 1 < argc) return check_art_saved(argv[i + 1]);

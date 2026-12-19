@@ -1,7 +1,7 @@
 /* Imported artwork, held the way the console holds it.
  *
  * The Moonboy has no free colour. Art is drawn in five GUIDE GREYS - 000000, 404040, 808080, BFBFBF,
- * FFFFFF - plus transparency, and the console colours it at runtime by choosing one of 45 palettes. So a
+ * FFFFFF - plus transparency, and the console colours it at runtime by choosing one of 50 palettes. So a
  * sheet is NOT stored here as a picture; it is stored as shade numbers, 0 (see-through) to 5 (lightest),
  * exactly like the packer stores it.
  *
@@ -9,7 +9,7 @@
  * offending colours named, the way GB Studio refuses art that breaks its palette rules - it is far kinder
  * to say so at import than to let someone paint a whole map and discover it on the hardware.
  *
- * You may also draw in the exact five colours of one of the 45 palettes, which is how most people want to
+ * You may also draw in the exact five colours of one of the 50 palettes, which is how most people want to
  * work; the importer recognises that and reads them back as shades 1..5.
  *
  * Because art is only shades, the same sheet can be shown in any palette, and that is what the editor
@@ -64,7 +64,7 @@ typedef struct {
 extern sheet_t SHEET[MAXSHEETS];
 extern int     NSHEET;
 
-void sheets_init(void);              /* loads the console's 45 palettes */
+void sheets_init(void);              /* loads the console's 50 palettes */
 void sheets_clear(void);             /* forgets every imported sheet, for opening another project */
 int  sheet_import(const char *path, SDL_Renderer *r);
 void sheet_set_cell(int i, int cell);
@@ -91,7 +91,8 @@ void spr_pick_open(int *target);
 int  spr_pick_active(void);
 void spr_pick_draw(SDL_Renderer *r, int winw, int winh);
 
-/* The palette chooser: all 45, each shown in its own colours. */
+/* The palette chooser: all 50, each shown in its own colours. */
+const char *pal_pick_title(void);     /* the line the chooser shows above the list */
 void pal_pick_open(int *target);
 int  pal_pick_active(void);
 void pal_pick_draw(SDL_Renderer *r, int winw, int winh);

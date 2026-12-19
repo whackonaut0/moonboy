@@ -366,7 +366,7 @@ void tab_map(ui_rect area, SDL_Renderer *r)
                     v = a->range; ui_row1(26); if (ui_int("Range in tiles", &v, 1, 64)) a->range = (short)v;
                 }
                 v = a->pal; ui_row1(26);
-                if (ui_int("Palette (-1 = its own)", &v, -1, 44)) a->pal = (short)v;
+                if (ui_int("Palette (-1 = its own)", &v, -1, NPAL - 1)) a->pal = (short)v;
                 ui_row1(26); ui_text("Tag", a->tag, sizeof a->tag);
                 ui_row1(20); ui_label_dim("A tag lets a trigger mean this one in particular.");
                 ui_row1(26);

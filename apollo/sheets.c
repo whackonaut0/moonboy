@@ -477,6 +477,12 @@ void spr_pick_draw(SDL_Renderer *r, int winw, int winh)
 
 static int *p_target, p_scroll;
 
+const char *pal_pick_title(void)
+{
+    static char t[128];
+    snprintf(t, sizeof t, "CHOOSE A PALETTE   -   the console has these %d and no others", NPAL);
+    return t;
+}
 void pal_pick_open(int *t) { p_target = t; p_scroll = 0; }
 int  pal_pick_active(void) { return p_target != NULL; }
 
@@ -490,7 +496,7 @@ void pal_pick_draw(SDL_Renderer *r, int winw, int winh)
 
     ui_fill(ui_r(0, 0, winw, winh), (ui_col){ 0, 0, 0, 160 });
     ui_modal_set(box);
-    ui_panel(box, "CHOOSE A PALETTE   -   the console has these 45 and no others");
+    ui_panel(box, pal_pick_title());
 
     ui_rect in = ui_panel_rect();
     ui_rect list = ui_r(in.x, in.y, in.w, in.h - 36);

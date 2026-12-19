@@ -1,6 +1,6 @@
 /* The editor wears the console's colours.
  *
- * The Moonboy has 45 palettes of five shades and nothing else. The editor used to ignore that and use its
+ * The Moonboy has 50 palettes of five shades and nothing else. The editor used to ignore that and use its
  * own mint, which was a small lie: the one tool for making Moonboy games did not live under Moonboy rules.
  * Now the whole interface is drawn from a chosen palette, the way a cart is, and cycling the palette
  * recolours the editor live - so you can see what a palette actually feels like to sit inside before you
