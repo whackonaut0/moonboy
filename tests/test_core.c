@@ -561,7 +561,14 @@ static void test_sandbox_include_save_led(void)
     mb = run_cart("function _init() led(1, 10, 20, 300) end function _draw() end", 1);
     CHECK(g_led[1][0] == 10 && g_led[1][1] == 20 && g_led[1][2] == 255);   /* clamped */
     mb_free(mb);
-    mb = run_cart("function _init() led(4, 0,0,0) end function _draw() end", 1);
+    CHECK(MB_NUM_LEDS == 8);                                /* pinned: 8-LED strip (Round 30 ruling) */
+    mb = run_cart("function _init() led(4, 1, 2, 3) end function _draw() end", 1);
+    CHECK(mb_state(mb) == MB_STATE_RUNNING && g_led[4][0] == 1 && g_led[4][1] == 2 && g_led[4][2] == 3);
+    mb_free(mb);
+    mb = run_cart("function _init() ledall(4, 5, 6) end function _draw() end", 1);
+    CHECK(g_led[7][0] == 4 && g_led[7][1] == 5 && g_led[7][2] == 6);
+    mb_free(mb);
+    mb = run_cart("function _init() led(8, 0,0,0) end function _draw() end", 1);
     CHECK(mb_state(mb) == MB_STATE_ERROR);
     mb_free(mb);
 }

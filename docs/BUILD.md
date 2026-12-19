@@ -28,7 +28,7 @@ schematic and demo code are built in; where those sources disagree, the disagree
 | Part | Qty | Why |
 |---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-2.8 (**SKU 27690**) | 1 | The console. 240 x 320 ST7789, touch, PCM5101 DAC, amp, microSD, battery charger, native USB-C. Comes with the 2030 speaker |
-| WS2812B **ECO** strip, 5 V, 60 LEDs/m, cuttable every LED | 1 spool | The prototype uses a **short 8-16 LED segment** cut from it. (GRB, 800 kHz) |
+| WS2812B **ECO** strip, 5 V, 60 LEDs/m, cuttable every LED | 1 spool | The prototype uses an **8-LED segment (~13.3 cm)** cut from it. (GRB, 800 kHz) |
 | **SN74AHCT125N** quad bus buffer, DIP-14 | 1 | Shifts the 3.3 V LED data signal up to 5 V |
 | 3.7 V 1000 mAh lithium battery (loose on the bench, no case) | 1 (of 2) | Battery header J1 |
 | Buttons, 240-piece set | as ruled | Button count is **PENDING DIRECTOR RULING** (see §3) |
@@ -247,6 +247,10 @@ LED**. Use 60 mA for sizing the supply.
 Firmware brightness cap default is 128 of 255 (`CONFIG_MB_LED_BRIGHTNESS_CAP`), which halves
 the per-channel duty; the last column is the worst case with that cap.
 
+**Chosen prototype segment: 8 LEDs (~13.3 cm).** For 8 LEDs the numbers are **0.48 A**
+worst case full white (60 mA/LED, size the supply to this), **0.29 A** typical ECO listing
+(36.7 mA/LED), **0.24 A** at the firmware cap 128, and **0.16 A** mixed animation (20 mA/LED).
+
 **Safe segment lengths:**
 
 * **On battery:** none, without an external 5 V boost (no 5 V exists on the board).
@@ -263,16 +267,16 @@ demo agree it is not used by LCD, touch, IMU, RTC, SD (1-bit), USB, UART, audio 
 (only the schematic's alternate SD_D1 label exists, unused as above). Firmware uses GPIO18
 only for `PIN_LED_DATA`.
 
-**Known gap:** the firmware's LED API drives **4 LEDs** (`MB_NUM_LEDS` = 4 in
-`core/mb_config.h`). On an 8-16 LED segment only the first four addresses get data; the rest
-stay off after power-up. [TO VERIFY] on hardware. Changing the LED count is feature work
-and is not part of Round 29.
+**Firmware drives 8 LEDs:** `MB_NUM_LEDS` is **8** (`core/mb_config.h`; Director ruling
+Round 30, 2026-12-19 UTC), matching the 8-LED prototype segment. `led(i, r, g, b)` accepts
+indices 0..7 and `ledall(r, g, b)` sets all eight. No new cart API is needed: both calls
+already exist. [TO VERIFY] on hardware.
 
 ---
 
 ## 5. Cutting and soldering the WS2812B ECO strip
 
-* 60 LEDs/m means about **16.7 mm per LED**; an 8-16 LED segment is about 133-267 mm.
+* 60 LEDs/m means about **16.7 mm per LED**; the **8-LED segment is about 133 mm (13.3 cm)**.
   [TO VERIFY] the actual pitch and cut marks on the spool.
 * **Cut only at the marked copper pad between two LEDs**, in the direction of the arrow
   printed on the strip. Cutting through a pad or between the wrong pads kills the chain.
@@ -358,8 +362,8 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
    the board stays on after release. On USB it boots without the key.
 7. **LED strip (only after the board boots on USB):** wire 5 V from **J8 pin 2 (VBus, USB
    only)** or a separate 5 V supply of the rating in §4, common ground with the board, and
-   GPIO18 -> SN74AHCT125N -> 330-470 Ω -> DIN. Start with 8 LEDs if the source is a 500 mA
-   USB 2.0 port.
+   GPIO18 -> SN74AHCT125N -> 330-470 Ω -> DIN. The prototype segment is 8 LEDs (~13.3 cm);
+   on a 500 mA USB 2.0 port use the firmware cap 128 (0.24 A).
 8. **Buttons:** do not fit until the Director rules on the count (see §3).
 9. **Manual charge check:** see §6.
 
@@ -374,9 +378,7 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 3. **Button count and wiring:** PENDING DIRECTOR RULING (§3); firmware currently reads BOOT
    and MCP23017 only.
 4. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
-5. **LED count:** firmware drives 4 LEDs; prototype segment is 8-16 — [TO VERIFY] and note
-   the gap; changing it is out of scope for Round 29.
-6. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
+5. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
    current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
 
 ---

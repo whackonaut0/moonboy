@@ -51,7 +51,7 @@ uint32_t mbfw_battery_mv(uint32_t adc_mv);
  * This is a boot-time power-hold only, not power management. */
 int mbfw_battery_latch_on(int pwr_key_level);
 
-/* LED data for 4 x WS2812B: RGB (as the core provides) to GRB byte order, each channel scaled by cap/255. */
+/* LED data for 8 x WS2812B: RGB (as the core provides) to GRB byte order, each channel scaled by cap/255. */
 void mbfw_leds_to_grb(const uint8_t rgb[MB_NUM_LEDS][3], int cap, uint8_t out[MB_NUM_LEDS * 3]);
 
 /* Two-sample debounce: the output only changes when the same raw value is seen on two consecutive calls. */

@@ -1,4 +1,4 @@
-/* 4 LEDs (MB_NUM_LEDS = 4; the cart API drives four) on PIN_LED_DATA (GPIO18, 12-pin header J8 pin 11) through the RMT
+/* 8 LEDs (MB_NUM_LEDS = 8; the cart API drives eight) on PIN_LED_DATA (GPIO18, 12-pin header J8 pin 11) through the RMT
  * peripheral. [PROP]: the LEDs are not on the Waveshare board. On the prototype the 3.3 V GPIO18 drives an SN74AHCT125N
  * level shifter (VCC 5 V) and a short WS2812B ECO 5 V strip segment; firmware applies the brightness cap.
  *

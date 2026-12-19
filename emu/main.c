@@ -1160,11 +1160,12 @@ static void render_device(SDL_Renderer *r, SDL_Texture *tex, int w, int h, uint3
     scr = screen_rect(w, h, 1);
     SDL_RenderCopyF(r, tex, NULL, &scr);
 
-    /* LED window: a dark strip with the four LEDs glowing through it */
+    /* LED window: a dark strip with the four LED positions on the shell drawing glowing (the console drives eight LEDs; the shell window shows the first four) */
     set_col(r, 26, 28, 36, 255);
     rrect_u(r, PX(&v, LED_CX - WIN_W), PY(&v, LED_Y + LED_HH), PX(&v, LED_CX + WIN_W), PY(&v, LED_Y - LED_HH), 0.8f * v.k);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
-    for (int i = 0; i < MB_NUM_LEDS; i++) {
+    const int drawn_leds = (int)(sizeof LED_XS / sizeof LED_XS[0]);
+    for (int i = 0; i < MB_NUM_LEDS && i < drawn_leds; i++) {
         int br = g_led[i][0] > g_led[i][1] ? g_led[i][0] : g_led[i][1];
         if (g_led[i][2] > br) br = g_led[i][2];
         if (!br) continue;

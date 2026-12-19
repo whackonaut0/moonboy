@@ -38,7 +38,7 @@ lets `gravity` hide behind `gravity_on` or comments, and `gravity_on` is explici
 **the build fails if anyone adds a new unread field without giving a reason.** The five parked
 platformer entries are gone; `title` and `move` were exposed as genuinely unread by the fixed guard.
 
-**There is no LED action in Moon Studio.** The console drives its four LEDs from Lua, but the editor has
+**There is no LED action in Moon Studio.** The console drives its eight LEDs from Lua, but the editor has
 no event for them, so a game made entirely in the editor cannot light them. In the ledger as
 UNASSIGNED.
 

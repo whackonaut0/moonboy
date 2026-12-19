@@ -50,11 +50,11 @@ STEPS = [
         ("Charge check: red LED on while charging, off when full. No charge flag in software. If never on, unplug and check polarity.", "[ ]"),
         ("BATTERY / NOT PRESENT reflects a 0 mV reading only; it does not reliably detect an absent cell with USB connected.", "[ ]"),
     ]),
-    ("5. LED STRIP - only after USB boot; 8-16 LED WS2812B ECO segment, 5 V only", [
+    ("5. LED STRIP - only after USB boot; 8-LED WS2812B ECO segment (~13.3 cm), 5 V only", [
         ("GPIO18 (J8 pin 11) -> SN74AHCT125N (VCC pin 14 = 5 V, GND pin 7) -> 330-470 ohm -> strip DIN.", "[ ]"),
         ("5 V from J8 pin 2 VBus (USB only) or an external 5 V supply of adequate current; common ground.", "[ ]"),
-        ("On battery there is no 5 V (no boost). 8 LEDs max on a 500 mA USB 2.0 port at cap 128; 12 needs 1.5 A, 16 needs 2 A.", "[ ]"),
-        ("Firmware drives 4 LEDs; an 8-16 LED segment lights only the first 4 (TO VERIFY).", "[ ]"),
+        ("8 LEDs: 0.48 A worst case full white, 0.29 A typical ECO, 0.24 A at brightness cap 128. On a 500 mA USB 2.0 port use cap 128; on battery there is no 5 V (no boost).", "[ ]"),
+        ("Firmware drives 8 LEDs (led index 0..7, ledall all eight); 0.48 A worst case full white, 0.24 A at cap 128 (TO VERIFY).", "[ ]"),
     ]),
     ("6. BUTTONS - PENDING DIRECTOR RULING - do not fit yet", [
         ("Spare pins: GPIO15, GPIO43, GPIO44 (max 3 direct, active-low to GND, internal pull-ups). More than 3 needs an I2C expander at 0x20.", "PENDING"),

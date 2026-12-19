@@ -69,7 +69,7 @@ patterns is on the order of 25 KB.
 ## Controls
 
 Nine buttons - left, right, up, down, A, B, X, Y, start - plus the touch screen.
-Four LEDs (`MB_NUM_LEDS`).
+Eight LEDs (`MB_NUM_LEDS`).
 
 ## What Moon Studio allows on top
 

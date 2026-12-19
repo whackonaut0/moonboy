@@ -126,17 +126,21 @@ int main(void)
     CHECK(mbfw_battery_latch_on(0) == 1);                   /* key held low at boot: drive hold high */
     CHECK(mbfw_battery_latch_on(1) == 0);                   /* key released: leave hold low */
 
-    /* LED byte order and cap */
-    uint8_t rgb[MB_NUM_LEDS][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
+    /* LED byte order and cap, eight LEDs (Round 30 ruling: MB_NUM_LEDS = 8) */
+    CHECK(MB_NUM_LEDS == 8);
+    uint8_t rgb[MB_NUM_LEDS][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255},
+                                    {10, 20, 30}, {40, 50, 60}, {70, 80, 90}, {100, 110, 120}};
     uint8_t grb[MB_NUM_LEDS * 3];
     mbfw_leds_to_grb(rgb, 255, grb);
     CHECK(grb[0] == 0 && grb[1] == 255 && grb[2] == 0);     /* red   -> G=0 R=255 B=0 */
     CHECK(grb[3] == 255 && grb[4] == 0 && grb[5] == 0);     /* green -> G=255 */
     CHECK(grb[6] == 0 && grb[7] == 0 && grb[8] == 255);     /* blue */
+    CHECK(grb[12] == 20 && grb[13] == 10 && grb[14] == 30); /* LED 4: G=20 R=10 B=30 */
+    CHECK(grb[21] == 110 && grb[22] == 100 && grb[23] == 120); /* LED 7 */
     mbfw_leds_to_grb(rgb, 128, grb);
     CHECK(grb[9] == 128 && grb[10] == 128 && grb[11] == 128);
     mbfw_leds_to_grb(rgb, 0, grb);
-    for (int i = 0; i < 12; i++) CHECK(grb[i] == 0);
+    for (int i = 0; i < MB_NUM_LEDS * 3; i++) CHECK(grb[i] == 0);
     mbfw_leds_to_grb(rgb, 999, grb);                        /* cap is clamped */
     CHECK(grb[1] == 255);
     mbfw_leds_to_grb(rgb, -5, grb);

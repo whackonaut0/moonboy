@@ -43,7 +43,7 @@ kilobytes. The rest is the default soundfont (1.1 MB, the 48 instruments every M
 with) and a blank sprite sheet. A cart may be up to 5 MB, so there is plenty of room - but do not be
 alarmed that "hello" is not 4 KB.
 
-**There is no LED action in Moon Studio.** The console has four LEDs under the screen and a cart can
+**There is no LED action in Moon Studio.** The console has eight LEDs on its strip and a cart can
 drive them from Lua with `led()` and `ledall()`, but the editor has no event for it yet. If you want
 the lights, that part has to be written by hand for now.
 

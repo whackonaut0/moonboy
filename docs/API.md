@@ -209,12 +209,12 @@ After `pattern:` write four entries: an sfx number, or `-` for none. Optional fl
 
 ## 7. LEDs
 
-Four RGB LEDs behind the window under the screen (the emulator draws them; on the real Moonboy they are the planned WS2812B bar, which is not part of the Waveshare board).
+Eight RGB LEDs on the prototype strip (the emulator draws the four LED positions on the shell; on the real Moonboy they are the WS2812B ECO strip, which is not part of the Waveshare board).
 
 | Call | What it does |
 |---|---|
-| `led(i, r, g, b)` | Set LED `i` (0..3) to colour r, g, b (each 0..255, values outside are limited). Any other `i` is a Lua error. |
-| `ledall(r, g, b)` | Set all four LEDs. |
+| `led(i, r, g, b)` | Set LED `i` (0..7) to colour r, g, b (each 0..255, values outside are limited). Any other `i` is a Lua error. |
+| `ledall(r, g, b)` | Set all eight LEDs. |
 
 LED changes are sent at the end of the frame. The firmware limits the brightness (default about 50 %) and switches the LEDs off when the battery is low.
 

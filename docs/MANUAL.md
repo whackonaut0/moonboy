@@ -85,7 +85,7 @@ goal is that somebody else can build one from a parts list and a guide, not fabr
 | Sound | PCM5101 DAC — a real audio chip, not a buzzer |
 | Size | 73.06 × 50.54 mm |
 
-**What you add:** a short 5 V WS2812B ECO LED segment (8-16 LEDs) with an SN74AHCT125N level
+**What you add:** a short 5 V WS2812B ECO LED segment (8 LEDs, about 13.3 cm) with an SN74AHCT125N level
 shifter, a 3.7 V lithium battery, and a button set whose count is pending a Director ruling. The
 speaker comes with the board. This is a bench prototype for now: no case. The build guide is
 `docs/BUILD.md`; the first-power-on checklist is `docs/BRINGUP_ONE_PAGE.pdf`.
@@ -256,7 +256,7 @@ end
 `sfx` `music` `inote` `silence` `sfx_playing` `music_playing` `instrument_name` `instrument_keys`
 
 **Lights**
-`led` `ledall` — the four LEDs the firmware drives (`led` index 0..3).
+`led` `ledall` — the eight LEDs the firmware drives (`led` index 0..7).
 
 **Saving**
 `savedata` `loaddata` — 4 KB per cart.

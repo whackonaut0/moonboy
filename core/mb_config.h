@@ -88,7 +88,9 @@
 #define MB_PATTERN_REC_BYTES 5      /* 4 sfx numbers (0xFF = none), flags */
 
 /* ---- LEDs ----------------------------------------------------------- */
-#define MB_NUM_LEDS         4
+/* 8 LEDs: the prototype uses an 8-LED WS2812B ECO segment (~13.3 cm) at 5 V
+ * (Director ruling Round 30, 2026-12-19 UTC). */
+#define MB_NUM_LEDS         8
 
 /* ---- timing --------------------------------------------------------- */
 #define MB_FPS_DEFAULT      60
