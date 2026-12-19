@@ -15,7 +15,7 @@ extern "C" {
 #define MBFW_PANEL_W 320
 #define MBFW_PANEL_H 240
 
-/* Convert the 225-colour (45 palettes x 5) 8-bit-per-channel table to RGB565. If swap_bytes is non-zero the two bytes of each
+/* Convert the 250-colour (50 palettes x 5) 8-bit-per-channel table to RGB565. If swap_bytes is non-zero the two bytes of each
  * value are swapped, which is what an SPI panel that wants the high byte first needs from a little-endian CPU. */
 void mbfw_pal565(const uint8_t rgb[MB_NUM_COLORS][3], uint16_t out[MB_NUM_COLORS], int swap_bytes);
 

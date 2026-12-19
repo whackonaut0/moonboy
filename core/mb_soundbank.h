@@ -1,4 +1,4 @@
-/* The Moonboy instrument bank: the fixed set of sampled instruments that is built into the console, the same way the 45 palettes
+/* The Moonboy instrument bank: the fixed set of sampled instruments that is built into the console, the same way the 50 palettes
  * are. Games pick an instrument by number (sfx.txt "inst=N", or inote() from Lua); they cannot bring their own samples.
  *
  * The bank is generated: tools/make_soundbank.py turns data/soundbank/ (WAV files + bank.txt) into core/mb_soundbank.c, and

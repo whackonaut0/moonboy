@@ -667,7 +667,7 @@ cmake --build build-linux
 ctest --test-dir build-linux
 ```
 
-Needs CMake, a C compiler, SDL2, and Python 3 with Pillow. **45 tests must pass** on Linux (Windows registers 38 of 45; the seven UNIX-only tests are in `emu/CMakeLists.txt:24-37`).
+Needs CMake, a C compiler, SDL2, and Python 3 with Pillow. **47 tests must pass** on Linux (Windows registers 40 of 47; the seven UNIX-only tests are in `emu/CMakeLists.txt:24-37`).
 
 Firmware: `cd firmware && idf.py set-target esp32s3 && idf.py build`, then
 `idf.py -p <PORT> flash monitor`.

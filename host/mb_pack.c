@@ -219,7 +219,7 @@ int mb_pack_dir(const char *dir, uint8_t **out, size_t *outlen, char *msg, size_
         }
 
     if (has_pal) {
-        snprintf(msg, msgsz, "palette.txt is not supported any more: Moonboy carts cannot define colours. Every cart uses the console's 45 palettes (see docs/PALETTES.md). Delete palette.txt and choose a palette in main.lua with palette(n)");
+        snprintf(msg, msgsz, "palette.txt is not supported any more: Moonboy carts cannot define colours. Every cart uses the console's 50 palettes (see docs/PALETTES.md). Delete palette.txt and choose a palette in main.lua with palette(n)");
         goto done;
     }
     int icon_pal = 0;

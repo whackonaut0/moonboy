@@ -811,7 +811,7 @@ static void audio_cb(void *ud, Uint8 *stream, int len)
  * texture and hash uses those. A 160 x 120 cart really is 160 wide here, not 320 with rubbish beside it. */
 static uint32_t g_argb[MB_SCREEN_W * MB_SCREEN_H];
 
-/* Patch the live palette into a colour table. The 45 fixed palettes never move; the last five entries are the
+/* Patch the live palette into a colour table. The 50 fixed palettes never move; the last five entries are the
  * logo's, which the system cart re-tints every frame, so they are copied in after the library each time. */
 static void patch_live(const mb_t *mb, uint8_t lib[MB_NUM_COLORS][3])
 {

@@ -432,7 +432,7 @@ static void test_cart_art_rules(void)
     uint8_t old[16] = {'M', 'B', 'C', '1', 0, 0, 0, 0};
     mb = new_mb(); CHECK(mb_load_cart(mb, old, sizeof old, err, sizeof err) != 0); CHECK_STR_HAS(err, "16-colour"); mb_free(mb);
 
-    /* the packer: palette.txt is refused, map.csv takes "tile" or "tile:palette", and rejects palette 45 */
+    /* the packer: palette.txt is refused, map.csv takes "tile" or "tile:palette", and rejects an out-of-range palette (50 palettes) */
     /* a scratch directory, made the same way on every platform (mkdtemp and /tmp are not portable) */
     char dir[256]; int made = 0;
     { const char *base = getenv("TMPDIR"); if (!base) base = getenv("TEMP"); if (!base) base = getenv("TMP");

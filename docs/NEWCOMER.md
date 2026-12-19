@@ -115,7 +115,7 @@ On Windows the two binaries end in `.exe` (`build/moonstudio/Moon Studio.exe` an
 ## Windows: why ctest shows fewer tests than Linux
 
 `emu/CMakeLists.txt:24-37` registers seven tests only when the host is UNIX. On Windows, `ctest` registers
-**38 of the 45 tests** at this tree (measured 2026-12-18; the 0.22.0 bundle's source zip registered 30 of 37; Round 14's
+**40 of the 47 tests** at this tree (measured 2026-12-19; the 0.22.0 bundle's source zip registered 30 of 37; Round 14's
 tree registered 32 of 39 before the two platformer regression tests). This is the same seven tests
 missing in both cases, and it is deliberate, not a defect:
 
@@ -156,7 +156,7 @@ On 2026-12-17 these commands were run from fresh extractions on Windows under MS
 - A fresh archive of the Round 14 tip was extracted the same way. All 32 tests then registered
   passed, including `bringup_onepage`, which now uses the Python interpreter CMake finds. The
   current tree adds `topdown_trace`, `runtime_platformer`, `moonstudio_platformer_e2e`, `sample_carts`,
-  `launcher_edges` and `moonstudio_cli_args`, so Windows registers 38 of 45 tests (measured 2026-12-18).
+  `launcher_edges` and `moonstudio_cli_args`, so Windows registers 40 of 47 tests (measured 2026-12-19).
 - The seven UNIX-gated tests were run by hand under MSYS2 and all seven passed.
 
 The Linux commands are the same commands the Linux CI job runs. They were not run on a Linux host
