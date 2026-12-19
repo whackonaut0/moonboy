@@ -547,7 +547,7 @@ int ui_palette_field(const char *label, int *pal)
 {
     ui_rect row = ui_next();
     /* Give the label the room it needs and no more. Taking 46% of a narrow panel for the word
-       "Show in" left the palette's name with seven characters to say "Sadness" in. */
+       "Show in" left the palette's name with seven characters for long names. */
     int lw = row.w * 46 / 100; if (lw > 300) lw = 300; if (lw < 54) lw = 54;
     { int need = ui_text_w(label) + 14; if (lw > need) lw = need; }
     ui_rect lab = ui_r(row.x, row.y, lw - 6, row.h);
@@ -575,7 +575,7 @@ int ui_sprite_field(const char *label, int *id, SDL_Renderer *r)
 {
     ui_rect row = ui_next();
     /* Give the label the room it needs and no more. Taking 46% of a narrow panel for the word
-       "Show in" left the palette's name with seven characters to say "Sadness" in. */
+       "Show in" left the palette's name with seven characters for long names. */
     int lw = row.w * 46 / 100; if (lw > 300) lw = 300; if (lw < 54) lw = 54;
     { int need = ui_text_w(label) + 14; if (lw > need) lw = need; }
     ui_rect lab = ui_r(row.x, row.y, lw - 6, row.h);

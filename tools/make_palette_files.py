@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the 45 Moonboy palettes as swatch files for art tools.
+"""Export the 50 Moonboy palettes as swatch files for art tools.
 
 JASC-PAL (.pal) is what the pixel-art editors read -- Aseprite, GraphicsGale, Pro Motion, Paint.NET.
 GIMP/Inkscape want .gpl. Both are plain text, so both are written from the same source: data/palettes.txt.
@@ -44,26 +44,26 @@ with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('pal/%s.pal' % stem, jasc(p['rgb']))
         z.writestr('gpl/%s.gpl' % stem, gpl('Moonboy %02d %s' % (i, p['name']), p['rgb']))
 
-    z.writestr('Moonboy all 225.pal', jasc(allrgb))
-    z.writestr('Moonboy all 225.gpl', gpl('Moonboy - all 45 palettes', allrgb))
+    z.writestr('Moonboy all 250.pal', jasc(allrgb))
+    z.writestr('Moonboy all 250.gpl', gpl('Moonboy - all 50 palettes', allrgb))
 
     # the five guide greys the console imports art in
     greys = [(0, 0, 0), (0x40,)*3, (0x80,)*3, (0xBF,)*3, (0xFF,)*3]
     z.writestr('Moonboy import greys.pal', jasc(greys))
     z.writestr('Moonboy import greys.gpl', gpl('Moonboy import greys', greys))
 
-    credits = ['Moonboy palette library - 45 palettes of 5 colours', '', 'Palette, author:', '']
+    credits = ['Moonboy palette library - 50 palettes of 5 colours', '', 'Palette, author:', '']
     credits += ['%2d  %-34s %s' % (i, p['name'], p['author']) for i, p in enumerate(pals)]
     z.writestr('CREDITS.txt', '\n'.join(credits) + '\n')
 
     z.writestr('README.txt', """Moonboy palettes
 ================
 
-45 palettes of 5 colours, plus the greys you draw in.
+50 palettes of 5 colours, plus the greys you draw in.
 
-  pal/                 45 files, JASC-PAL. Aseprite, GraphicsGale, Pro Motion, Paint.NET.
-  gpl/                 the same 45 for GIMP, Inkscape and Krita.
-  Moonboy all 225.*    every colour in the library in one swatch set.
+  pal/                 50 files, JASC-PAL. Aseprite, GraphicsGale, Pro Motion, Paint.NET.
+  gpl/                 the same 50 for GIMP, Inkscape and Krita.
+  Moonboy all 250.*    every colour in the library in one swatch set.
   Moonboy import greys.*   the five greys the console imports artwork in: 000000, 404040,
                        808080, BFBFBF, FFFFFF, plus real transparency. Draw in these.
   CREDITS.txt          who made each palette. They are other people's work; credit them.
@@ -71,14 +71,14 @@ with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
 How the console uses them
 -------------------------
 Art is drawn in the five greys, never in colour. The colour is chosen at runtime: every sprite and
-every map cell names which of the 45 palettes it is drawn in, so the same artwork can appear in any
+every map cell names which of the 50 palettes it is drawn in, so the same artwork can appear in any
 of them. That is why you draw in greys and why "Moonboy import greys" is the one to paint with.
 
 The other files are for picking and previewing: load a palette to see what your greys will become.
 
-Palette 0, Sadness by finn, is the console's default.
+Palette 0, Moon Studio Greyscale (house) by Moon Studio, is the console's default. Shades follow the palette's listed order (most run dark to light; artist-order palettes keep their artist's order).
 """)
 
 print('wrote %s' % os.path.relpath(OUT, ROOT))
-print('  %d palettes, %d .pal, %d .gpl, plus the 225-colour set and the import greys' %
+print('  %d palettes, %d .pal, %d .gpl, plus the 250-colour set and the import greys' %
       (len(pals), len(pals) + 2, len(pals) + 2))

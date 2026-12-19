@@ -15,8 +15,8 @@ M = 0.5 * inch
 def bright(c): return (54 * c[0] + 183 * c[1] + 19 * c[2]) >> 8
 
 def load_palettes(path=None):
-    """The 20 library palettes from data/palettes.txt (the single source the console is generated from): [(name, [4 rgb])],
-    each sorted dark to light exactly like the console (shade 1 = darkest)."""
+    """The 50 library palettes from data/palettes.txt (the single source the console is generated from): [(name, [5 rgb])],
+    in each palette's listed order exactly like the console (most run dark to light; artist-order palettes keep their order)."""
     path = path or os.path.join(ROOT, 'data', 'palettes.txt')
     out = []
     for line in open(path, encoding='utf-8'):
@@ -30,7 +30,7 @@ def load_palettes(path=None):
         if not keep: cols = sorted(cols, key=bright)
         assert len(cols) == 5, "each palette needs five colours: %r" % t
         out.append((f[1], cols))
-    assert len(out) == 45, "the library must have exactly 45 palettes, found %d" % len(out)
+    assert len(out) == 50, "the library must have exactly 50 palettes, found %d" % len(out)
     return out
 
 def header(c, title, sub=""):
@@ -95,8 +95,8 @@ def page_screen(c):
     c.showPage()
 
 def page_palettes(c, pals):
-    header(c, "The 45 Moonboy palettes", "Every game picks from these. Each has five shades, 1 (darkest) to 5 (lightest), and shade 0 is see-through in sprites.")
-    ncol, nrow = 3, 15
+    header(c, "The 50 Moonboy palettes", "Every game picks from these. Each has five shades, 1 to 5 in the palette's listed order (usually dark to light), and shade 0 is see-through in sprites.")
+    ncol, nrow = 3, 17
     cw = (W - 2 * M - 2 * 0.22 * inch) / ncol
     rh = (H - 2 * M - 0.85 * inch) / nrow
     top = H - M - 0.55 * inch
@@ -104,7 +104,7 @@ def page_palettes(c, pals):
         col, row = i // nrow, i % nrow
         x = M + col * (cw + 0.22 * inch); y = top - row * rh
         c.setFillGray(0); c.setFont("Helvetica-Bold", 7.5)
-        c.drawString(x, y - 7, "%d  %s" % (i, name[:26]))
+        c.drawString(x, y - 7, "%d  %s" % (i, name))
         sw = (cw - 4 * 2.0) / 5
         for k, (r, g, b) in enumerate(cols):
             xx = x + k * (sw + 2.0)
@@ -113,7 +113,7 @@ def page_palettes(c, pals):
         c.setFillGray(0.35); c.setFont("Helvetica", 5.2)
         c.drawString(x, y - 0.30 * inch - 6, "  ".join("%02X%02X%02X" % t for t in cols))
     c.setFont("Helvetica", 7.5); c.setFillGray(0.35)
-    c.drawString(M, M - 4, "A game cannot define colours. It picks a palette with palette(n), per sprite, map cell or draw call. Palette numbers change if the list of 45 changes.")
+    c.drawString(M, M - 4, "A game cannot define colours. It picks a palette with palette(n), per sprite, map cell or draw call. Palette numbers may change if the roster changes.")
     c.showPage()
 
 def page_guide_greys(c):
@@ -124,7 +124,7 @@ def page_guide_greys(c):
         c.setFillGray(g / 255); c.setStrokeGray(0.2); c.setLineWidth(0.8); c.rect(x, y0 - 0.9 * inch, sw, 0.9 * inch, fill=1, stroke=1)
         c.setFillGray(0); c.setFont("Helvetica-Bold", 10); c.drawString(x, y0 - 0.9 * inch - 13, "shade %d   #%02X%02X%02X" % (k + 1, g, g, g))
     c.setFont("Helvetica", 9)
-    lines = ["The same art can be shown in any of the 45 palettes: shade 1 takes the palette's darkest colour, shade 5 its lightest.",
+    lines = ["The same art can be shown in any of the 50 palettes: shade 1 takes the palette's first colour, shade 5 its last (usually dark to light).",
              "You may also paint with the exact five colours of ONE palette from the previous page; the packer recognises them.",
              "Any other colour is matched to the nearest shade by brightness, and the packer warns you about it.",
              "Leave a pixel empty (transparent) for shade 0: sprites are see-through there."]

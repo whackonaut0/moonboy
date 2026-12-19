@@ -5,13 +5,13 @@ For artists making graphics for Moonboy games. Every number here is a hard limit
 ## The screen
 
 * **320 x 240 game pixels** - the panel's own resolution, one game pixel to one screen pixel. A cart may ask for 160 x 120 instead (`screen:` in `meta.txt`), and then each game pixel is shown as a sharp 2 x 2 block. The small screen was the default while the console lived on a board with 512 KB of memory and no PSRAM; on the S3 board it is a choice, not a limit.
-* **Colour comes from 50 fixed palettes of 4 colours** (see "Colour: palettes and shades"). Everything on screen, every tile, sprite, shape and letter, is drawn with one of them, and different things can use different palettes in the same frame.
+* **Colour comes from 50 fixed palettes of 5 colours** (see "Colour: palettes and shades"). Everything on screen, every tile, sprite, shape and letter, is drawn with one of them, and different things can use different palettes in the same frame.
 * Pixels are square. There is no sub-pixel drawing, no scaling and no rotation: everything you draw is a hand-placed pixel.
 
 ## Colour: palettes and shades
 
 * The console has exactly **50 palettes** (`docs/PALETTES.md` lists them; the printable template has them on one page). Each palette has **five colours** and **transparency**. **A game cannot add, change or mix colours.** This is what makes every Moonboy game look like it belongs on the same console.
-* The five colours of a palette are its **shades**: **shade 1 is the darkest, shade 5 the lightest**, whatever the colours are. **Shade 0 is transparent**: see-through in sprites and map tiles.
+* The five colours of a palette are its **shades**, in the palette's listed order: most palettes run from dark to light (**shade 1 is the darkest, shade 5 the lightest**), while artist-order palettes keep their artist's order. **Shade 0 is transparent**: see-through in sprites and map tiles.
 * Your art does not contain colours of its own. It contains shades, and the palette is chosen when the art is drawn: `spr(n, x, y, w, h, flipx, flipy, palette)`, and per cell of the map. The same sprite can be drawn in any of the 50 palettes, so design it so that it reads well in all of them: use shade 1 and shade 5 for the strongest contrast, and never rely on two neighbouring shades being very different.
 * Draw `sheet.png` and `icon.png` in the **five guide greys**:
 
@@ -26,7 +26,7 @@ For artists making graphics for Moonboy games. Every number here is a hard limit
 
 * You may also paint with the **exact five colours of one library palette** (so you can see the look you want while you draw); the packer recognises them and turns them into shades 1..5. Use only one palette's colours in one image. If the colours also fit another palette or the guide greys equally well, the packer says so and reads them as the first match; the guide greys are the way to be certain.
 * Any other colour is matched to the nearest guide grey **by brightness**, and the packer prints a warning with the first such pixel. That is a safety net, not a way to paint.
-* A game picks palettes by number, so the palette list is the one thing every game depends on. The 45 were chosen on 2026-11-30 and may still change; when the list changes, games keep working but look different.
+* A game picks palettes by number, so the palette list is the one thing every game depends on. The roster was ruled by the Director on 2026-12-19 (UTC): index 0 is Moon Studio Greyscale (house), indices 1-49 are the listed artist palettes. Palette indices changed in that amendment; carts built before that date may render with different colours (rebuilt carts use the new indices). When the roster changes, games keep working but look different.
 
 ## Sprite sheet
 

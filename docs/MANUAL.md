@@ -55,7 +55,9 @@ drawing call. It cannot invent a colour.
 This is the charm and it is not negotiable. It is why Moonboy games look like they belong to the
 same machine, the way Game Boy Color games do. A pixel is one byte: `palette × 5 + shade`.
 
-Shades run **1 (darkest) to 5 (lightest)**, with **0 meaning transparent**.
+Most palettes run **1 (darkest) to 5 (lightest)**; artist-order palettes keep their artist's listed order. Shade **0** means transparent.
+
+On 2026-12-19 (UTC) the palette roster was amended and the palettes were reordered. Carts built before that date may render with different colours because palette indices changed; rebuilt carts use the new indices. See `docs/PALETTES_MIGRATION.md`.
 
 ### What the three names mean
 
@@ -222,7 +224,7 @@ function _update()
 end
 
 function _draw()
-  palette(13)              -- a green palette
+  palette(13)              -- choose a palette
   cls(1)                   -- fill with its darkest shade
   spr(0, x, y)             -- draw sprite 0 where the player is
   text("MOONBOY", 8, 8, 5) -- lightest shade

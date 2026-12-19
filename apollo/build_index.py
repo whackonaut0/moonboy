@@ -1,5 +1,15 @@
-import json
-pal = json.load(open('/tmp/pal.json'))
+import json, os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def bright(c): return (54 * c[0] + 183 * c[1] + 19 * c[2]) >> 8
+pal = []
+for line in open(os.path.join(ROOT, 'data', 'palettes.txt'), encoding='utf-8'):
+    t = line.strip()
+    if not t or t.startswith('#'): continue
+    f = [x.strip() for x in t.split(' | ')]
+    hexes = f[4]; keep = hexes.startswith('=')
+    rgb = [tuple(int(h[i:i+2], 16) for i in (0, 2, 4)) for h in hexes.lstrip('=').split()]
+    if not keep: rgb = sorted(rgb, key=bright)
+    pal.append({'name': f[1], 'author': f[2], 'c': ['#%02x%02x%02x' % c for c in rgb]})
 PAL_JS = json.dumps(pal, separators=(',', ':'))
 
 html = r'''<!DOCTYPE html>
@@ -448,5 +458,5 @@ $('expBtn').onclick = async () => {
 </body>
 </html>
 '''
-open('index.html', 'w').write(html.replace('__PAL__', PAL_JS))
+open('index.html', 'w', encoding='utf-8', newline='\n').write(html.replace('__PAL__', PAL_JS))
 print('index.html', len(open('index.html').read()), 'bytes')

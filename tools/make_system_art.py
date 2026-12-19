@@ -3,7 +3,7 @@
 Usage: tools/make_system_art.py LOGO_PNG ICON_PNG
 Needs pillow. The logo files are Wild Nature Games artwork and are not stored in this repository.
 Run it from the repository root; it writes system/sheet.png in the guide greys (docs/ART_GUIDE.md). The home screen then
-shows that art in whichever of the 45 palettes the system cart chooses."""
+shows that art in whichever of the 50 palettes the system cart chooses."""
 import sys
 from PIL import Image
 

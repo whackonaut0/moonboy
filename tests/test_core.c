@@ -340,6 +340,29 @@ static void test_palette_api(void)
     mb_free(mb);
 }
 
+/* The amended Round 25 roster: 50 palettes, index 0 house greyscale, index 49 Leopold's Dreams, no Ink. */
+static void test_palette_roster(void)
+{
+    printf("palette roster (amended 2026-12-19)\n");
+    CHECK(MB_NUM_PALETTES == 50);
+    uint8_t lib[MB_NUM_COLORS][3];
+    mb_library_rgb(lib);
+    static const uint8_t grey[5][3] = {{0x00,0x00,0x00},{0x40,0x40,0x40},{0x80,0x80,0x80},{0xbf,0xbf,0xbf},{0xff,0xff,0xff}};
+    for (int s = 0; s < 5; s++) CHECK(memcmp(lib[s], grey[s], 3) == 0);
+    static const uint8_t leopold[5][3] = {{0x37,0x21,0x34},{0x47,0x44,0x76},{0x48,0x88,0xb7},{0x6d,0xbc,0xb9},{0x8c,0xef,0xb6}};
+    for (int s = 0; s < 5; s++) CHECK(memcmp(lib[49 * MB_PAL_COLORS + s], leopold[s], 3) == 0);
+    CHECK(strcmp(mb_palette_name(0), "Moon Studio Greyscale (house)") == 0);
+    CHECK(strcmp(mb_palette_author(0), "Moon Studio") == 0);
+    CHECK(strcmp(mb_palette_name(49), "Leopold's Dreams") == 0);
+    CHECK(strcmp(mb_palette_author(49), "sukinapan") == 0);
+    int ink = 0;
+    for (int p = 0; p < MB_NUM_PALETTES; p++) {
+        if (strcmp(mb_palette_name(p), "Ink") == 0 || strcmp(mb_palette_slug(p), "ink") == 0 ||
+            strcmp(mb_palette_author(p), "AprilSundae") == 0) ink++;
+    }
+    CHECK(ink == 0);
+}
+
 /* a cart that loads but ends up in the error state: returns the console so the caller can look at the message */
 static mb_t *load_bad(const mb_pack_file_t *f, int n)
 {
@@ -1224,7 +1247,7 @@ static void test_system_api(void)
     CHECK(g_sys_launch == 1);                                          /* sys.launch(2) is the second cart: index 1 */
     {   /* the theme is clamped to the library; palette_name gives name and author, empty outside */
         char want[80];
-        snprintf(want, sizeof want, "theme%d,0,7:Sadness:finn:00", MB_NUM_PALETTES - 1);
+        snprintf(want, sizeof want, "theme%d,0,7:Moon Studio Greyscale (house):Moon Studio:00", MB_NUM_PALETTES - 1);
         CHECK(strstr(g_log, want) != NULL);
     }
     CHECK(strstr(g_log, "falsefalse") != NULL);                        /* 'sd' is read only, unknown names are errors */
@@ -1391,7 +1414,7 @@ static void test_hwinfo(void)
 
 int main(void)
 {
-    test_gfx(); test_text(); test_palette_api(); test_cart_art_rules(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism(); test_hwinfo();
+    test_gfx(); test_text(); test_palette_api(); test_palette_roster(); test_cart_art_rules(); test_lifecycle_input_errors(); test_sandbox_include_save_led(); test_cart_format(); test_audio(); test_touch(); test_meta_and_save_id(); test_sound_text(); test_sound_engine(); test_instruments(); test_builtin_bank(); test_system_api(); test_screen_choice(); test_determinism(); test_hwinfo();
     free(g_img);
     printf("\n%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

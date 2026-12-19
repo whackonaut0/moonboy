@@ -26,9 +26,9 @@ At least one of `_update` / `_draw` must exist, otherwise the console shows an e
 
 * The screen is **320 x 240** pixels, the panel's own resolution. (It was 160 x 120, doubled up to the panel, while the console lived on a board with 512 KB of memory.) (0,0) is the top-left pixel.
 * The constants `SCREEN_W` and `SCREEN_H` are available to every cart and hold the screen **this cart asked for**: 320 and 240 unless its `meta.txt` says `screen: 160x120`. Use them rather than writing 320 and 240 into the code, so a cart that changes its mind does not have to be rewritten.
-* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 (darkest) to 5 (lightest), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the list is provisional until the final set is chosen, so refer to a palette by number through your own constants, not by what it looks like today).
+* **Colour model.** The console has exactly **50 palettes**, numbered 0..49 (`PALETTES` is 50). Each palette has **five colours**, called *shades* 1 to 5 in the palette's listed order (usually dark to light; artist-order palettes keep their artist's order), plus **transparency** (shade 0, only in sprite art). Everything on screen is drawn with one of the 50 palettes; a game cannot define or change colours. The 50 palettes and their colours are listed in `docs/PALETTES.md` (the amended roster dated 2026-12-19 (UTC); refer to a palette by number through your own constants, not by what it looks like today).
 * A drawing call takes a **shade** (1..5), not a colour. The colour you see is that shade of the *current palette*, which you choose with `palette(p)`. Different things on screen can use different palettes in the same frame: select a palette, draw, select another, draw. A shade outside 1..5 is a Lua error (it is not silently clamped).
-* Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4, the lightest) when the argument is left out.
+* Every drawing function that takes a shade uses the current *pen* shade (set with `color(shade)`, initially 4) when the argument is left out.
 * Numeric arguments may be fractions; they are rounded down. Values are limited to +/- 1,000,000.
 * **Lua numbers are 32-bit** on every platform: integers run from -2147483648 to 2147483647 and wrap around when they overflow; floating-point numbers are single precision (about 7 digits). `0.1 + 0.2` is `0.3`; `16777217.0` prints as `1.677722e+07`.
 
@@ -50,7 +50,7 @@ Colour ids on screen: a pixel drawn with shade `s` in palette `p` is the console
 
 | Call | What it does |
 |---|---|
-| `cls([shade])` | Fill the whole screen with `shade` of the current palette (default: **1**, the darkest, not the pen). Also resets the clip rectangle. |
+| `cls([shade])` | Fill the whole screen with `shade` of the current palette (default: **1**, the first shade, usually the darkest, not the pen). Also resets the clip rectangle. |
 | `color(shade)` | Set the pen shade (1..5). |
 | `pset(x, y [, shade])` | Draw one pixel. |
 | `pget(x, y)` | The **shade** (1..5) of the screen pixel at x, y; 0 if outside the screen. |

@@ -61,7 +61,7 @@ S += [P("The one rule", H1),
       P("<b>Every sound on the Moonboy comes from the console's own instrument bank.</b> A game cannot "
         "import an audio file, cannot synthesise a beep, cannot ship a WAV. It picks an instrument, a note, "
         "a volume and an effect, and the console plays it.", BODY),
-      P("This is the same idea as the 45 palettes. Art is drawn in five greys and coloured at runtime; "
+      P("This is the same idea as the 50 palettes. Art is drawn in five greys and coloured at runtime; "
         "sound is written as notes and voiced at runtime. It means every game on the console sounds like it "
         "belongs to the console, and it means a game is tiny.", BODY),
       P("<b>So when you want a new sound, you are not changing a game. You are changing the bank</b> — "

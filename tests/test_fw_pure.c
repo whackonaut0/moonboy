@@ -66,7 +66,7 @@ int main(void)
     CHECK(bad1 == 0);
 
     CHECK(p565[224] != p565[15] && p565[47] != p565[31]);   /* the table really has distinct entries */
-    /* Ids 0..229 are real colours: 0..224 the 45 fixed palettes, 225..229 the live palette the system cart
+    /* Ids 0..254 are real colours: 0..249 the 50 fixed palettes, 250..254 the live palette the system cart
      * re-tints for the splash logo. An id past the table is drawn as colour 0 and never reads past it. */
     CHECK(MB_NUM_COLORS == (MB_NUM_PALETTES + 1) * MB_PAL_COLORS);
     fb[0] = MB_NUM_COLORS - 1; mbfw_expand_rows(fb, MB_SCREEN_W_SMALL, 0, 1, p565, dst); CHECK(dst[0] == p565[MB_NUM_COLORS - 1]);

@@ -4,7 +4,7 @@
 The library is exactly 50 palettes of 5 colours. Inside every palette the five colours are sorted from dark to light by
 brightness = (54 R + 183 G + 19 B) >> 8 (Rec.709 weights, sum 256), so shade 1 is the darkest and shade 5 the lightest.
 Two colours of one palette with the same brightness are an error (the order would be ambiguous), unless the palette is marked
-"=" (keep the order as written).
+"=" (keep the order as written, used where the roster lists the artist's own order).
 Usage: python3 tools/gen_palettes.py          (run from anywhere)
 """
 import os, re, sys
@@ -72,9 +72,8 @@ open(os.path.join(ROOT, 'core', 'mb_palettes.c'), 'w', newline='\n').write('\n'.
 d = ['# The Moonboy palette library', '',
      'Moonboy has exactly **50 palettes**. Each palette has **5 colours** (shade 1 to 5) plus **transparency** (shade 0).',
      'Every tile, sprite, shape and piece of text on screen is drawn with one of these 50 palettes. Games cannot define any other colours.', '',
-     'Inside each palette the colours run from dark to light, so **shade 1 is the darkest and shade 5 the lightest**.',
-     'Two palettes are the exception and keep the order their artist chose (marked "artist order" below). The order can also differ',
-     'from the order a palette is shown where it was first published.', '',
+     'Inside each palette the colours normally run from dark to light, so **shade 1 is the darkest and shade 5 the lightest**.',
+     'Palettes marked "artist order" keep the order their artist chose, exactly as listed in the roster.', '',
      '| # | Name | Author | Shade 1 | Shade 2 | Shade 3 | Shade 4 | Shade 5 |', '|---|------|--------|---------|---------|---------|---------|---------|']
 for i, p in enumerate(pals):
     note = ' (artist order)' if p['keep'] else ''
@@ -82,7 +81,7 @@ for i, p in enumerate(pals):
 d += ['', 'Palette 0 is the default system palette (the home screen uses it until the player changes the theme in Settings).', '', '## Credits', '',
       'Each palette belongs to the author named in the table. The same names appear in the console under Settings > CREDITS,',
       'where every name is drawn in its own palette.', '',
-      'The list was supplied by the console\'s owner on 2026-11-30 and may still change.', '']
+      'The roster is the Director\'s amended ruling dated 2026-12-19 (UTC): 50 palettes at indices 0-49. Index 0 is Moon Studio Greyscale (house) by Moon Studio (house palette); indices 1-49 are the listed artist palettes, verbatim.', '']
 open(os.path.join(ROOT, 'docs', 'PALETTES.md'), 'w', newline='\n').write('\n'.join(d) + '\n')
 
 # --- sdk/template/palorder.lua: the palettes in order of hue -------------------------------------------------

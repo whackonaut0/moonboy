@@ -3,8 +3,8 @@
 -- Outrun the avalanche behind you. The four LEDs light up as it gets closer.
 --
 -- ART: sheet.png is a PLACEHOLDER made by tools/make_slope_sprites.py. Replace it with real art that keeps the same layout
--- (see the SPRITES table below). The sheet only holds shades (1 darkest .. 5 lightest); the palette each kind of object is
--- drawn in is chosen in the PALETTES block below, so every kind of object can look different with the same sheet.
+-- (see the SPRITES table below). The sheet only holds shades (1 to 5 in the palette's listed order; usually 1 darkest .. 5 lightest);
+-- the palette each kind of object is drawn in is chosen in the PALETTES block below, so every kind of object can look different with the same sheet.
 -- All tuning numbers are in the block just below; they have not been play-tested on a real device.
 
 setfps(30)

@@ -12,7 +12,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 def bright(c): return (54 * c[0] + 183 * c[1] + 19 * c[2]) >> 8
 def load_palettes():
-    """The 50 console palettes from data/palettes.txt (the only source), each sorted dark to light like the console does."""
+    """The 50 console palettes from data/palettes.txt (the only source), in each palette's listed order like the console does."""
     out = []
     for line in open(os.path.join(ROOT, 'data', 'palettes.txt'), encoding='utf-8'):
         t = line.strip()
@@ -65,7 +65,7 @@ story.append(P("<b>Read this first: what is settled and what is not</b>", h2))
 story.append(T([
     ["Status", "Items"],
     ["<b>Settled. Build on it.</b>", "Screen 320 x 240 pixels, <b>50 palettes of 5 shades</b> (plus transparency) with every game drawing from those 50 and nothing else, nine buttons plus touch, sprite sheet 512 x 512 (4096 sprites of 8 x 8, 64 columns), tile map 256 x 256, home-screen icon 24 x 24, sound effect and music text formats, cart folder layout, the Lua functions in this guide."],
-    ["<b>Changing next session</b>", "<b>The list of 50 palettes can still change.</b> The 50 on page 3 are the console's palettes as chosen on 2026-11-30 (from Lospec, with their authors credited in <font name='Courier'>docs/PALETTES.md</font>); the list may still change and may grow later. Draw your art in the five guide greys, keep palette numbers in named constants at the top of your code, and the swap costs you nothing."],
+    ["<b>Changing next session</b>", "<b>The 50 palettes were ruled by the Director on 2026-12-19 (UTC), amending the 2026-12-18 roster.</b> Index 0 is Moon Studio Greyscale (house) by Moon Studio; indices 1-49 are the listed artist palettes, with authors credited in <font name='Courier'>docs/PALETTES.md</font>. Treat the roster as fixed; if it changes, draw your art in the five guide greys, keep palette numbers in named constants at the top of your code, and the swap costs you nothing."],
     ["<b>Not tested on a real Moonboy</b>", "The hardware has not arrived. Everything in this guide was tested in the PC emulator only. Not yet known: whether the real hardware reaches the default 60 frames per second (<font name='Courier'>setfps(30)</font> is available for heavy games), how loud and how bass-heavy the speaker is, touch accuracy and LED brightness."],
     ["<b>Does not exist yet</b>", "Moonside Editor, the drag-and-drop editor (including its music and effects editor). For now you work with plain files and a text editor, exactly as described here. The files you make now are the same files Moonside Editor will open."],
 ], [1.5, 5.6]))
@@ -104,7 +104,7 @@ story.append(PageBreak())
 # ------------------------------------------------------------------ 3 palette
 story.append(P("3  Palettes and shades", h1))
 story.append(P("<b>The rule.</b> Moonboy has exactly <b>50 palettes</b>, and every palette has exactly <b>five colours</b> plus <b>transparency</b>. Every tile, sprite, shape and letter on screen is drawn with one of the 50. Different things on screen can use different palettes in the same picture. <b>A game cannot use any other colour in any other way</b>: it cannot define a colour, mix one or change one. This is what makes every Moonboy game look like it belongs on the same console.", base))
-story.append(P("The five colours of a palette are its <b>shades</b>, always sorted from dark to light: <b>shade 1 is the darkest, shade 5 the lightest</b>. <b>Shade 0 is transparent</b> (only in sprite art). Your drawing code and your art talk about shades; the palette decides what they look like.", base))
+story.append(P("The five colours of a palette are its <b>shades</b>, in the palette's listed order: most palettes run from dark to light, so <b>shade 1 is the darkest and shade 5 the lightest</b>, while artist-order palettes keep their artist's order. <b>Shade 0 is transparent</b> (only in sprite art). Your drawing code and your art talk about shades; the palette decides what they look like.", base))
 rows = [["#", "Palette", "Shade 1", "Shade 2", "Shade 3", "Shade 4", "Shade 5"]]
 data = [[Paragraph(x, cellb) for x in rows[0]]]
 st = [('GRID', (0, 0), (-1, -1), 0.4, colors.Color(.5, .5, .55)), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('BACKGROUND', (0, 0), (-1, 0), colors.Color(.86, .87, .93)),
@@ -121,7 +121,7 @@ for i, (name, cols) in enumerate(PALS):
 tb = Table(data, colWidths=[0.3 * inch, 1.6 * inch, 0.78 * inch, 0.78 * inch, 0.78 * inch, 0.78 * inch, 0.78 * inch], rowHeights=[13] + [11.5] * len(PALS), repeatRows=1)
 tb.setStyle(TableStyle(st)); story.append(tb)
 story.append(Spacer(1, 4))
-story.append(P("<b>The list above can still change.</b> These 50 palettes were chosen on 2026-11-30 (names and authors are credited in <font name='Courier'>docs/PALETTES.md</font>), and the list may still change or grow. Palette 0 is the console's default system palette. If the list changes, every game keeps working and simply looks different, so: <b>draw art in the guide greys, and keep palette numbers in named constants</b> (for example <font name='Courier'>local PAL_WORLD, PAL_HERO, PAL_HUD = 3, 11, 0</font>). Do not describe a palette to an AI model by what its colours are today.", warn))
+story.append(P("<b>The roster above is the Director's amended ruling dated 2026-12-19 (UTC):</b> 50 palettes at indices 0-49, index 0 Moon Studio Greyscale (house), indices 1-49 the listed artist palettes (names and authors are credited in <font name='Courier'>docs/PALETTES.md</font>). Palette 0 is the console's default system palette. If the roster changes, every game keeps working and simply looks different, so: <b>draw art in the guide greys, and keep palette numbers in named constants</b> (for example <font name='Courier'>local PAL_WORLD, PAL_HERO, PAL_HUD = 3, 11, 0</font>). Do not describe a palette to an AI model by what its colours are today.", warn))
 story.append(P("Drawing with palettes", h2))
 story.append(T([
     ["What", "How"],
@@ -280,7 +280,7 @@ story.append(PageBreak())
 
 # ------------------------------------------------------------------ 8 cheat sheet
 story.append(P("8  Lua cheat sheet", h1))
-story.append(P("Every Moonboy function on one page. Shade arguments (1 darkest to 5 lightest) are optional and default to the pen (<font name='Courier'>color(s)</font>, initially 4); <font name='Courier'>cls()</font> defaults to shade 1. Numbers may be fractions (rounded down).", small))
+story.append(P("Every Moonboy function on one page. Shade arguments (1 to 5 in the palette's listed order; usually dark to light) are optional and default to the pen (<font name='Courier'>color(s)</font>, initially 4); <font name='Courier'>cls()</font> defaults to shade 1. Numbers may be fractions (rounded down).", small))
 story.append(T([
     ["Area", "Functions"],
     ["Game loop", "<font name='Courier'>_init()</font> once at start; <font name='Courier'>_update()</font> then <font name='Courier'>_draw()</font> every frame. <font name='Courier'>setfps(30)</font> or <font name='Courier'>setfps(60)</font>."],
@@ -311,8 +311,8 @@ function _update()
 end
 function _draw()
   palette(0)                                   -- one of the console's 50 palettes
-  cls(1)                                       -- shade 1: the palette's darkest colour
-  circfill(x, y, 4, 5)                         -- shade 5: its lightest colour
+  cls(1)                                       -- shade 1 (first colour; usually the darkest)
+  circfill(x, y, 4, 5)                         -- shade 5 (last colour; usually the lightest)
   text("HELLO MOONBOY", 4, 4, 4)
 end"""))
 

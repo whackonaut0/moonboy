@@ -1,5 +1,5 @@
 -- STORM: the LED strip as a lightning flash, plus thunder from the drum kit and the wind.
--- Press A for a bolt now. B toggles the automatic storm. Palette 14 (Birdbath): the flash is shade 5 of it.
+-- Press A for a bolt now. B toggles the automatic storm. Palette 14 (Torchflame): the flash uses its shades.
 auto = true
 timer = 90
 flash = 0

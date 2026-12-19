@@ -5,10 +5,10 @@ Usage: python3 tools/make_slope_sprites.py            (writes sdk/carts/slope/sh
 Needs: pip install pillow
 Sheet rules: 128x128, 8x8 tiles, five shades + see-through (see docs/ART_GUIDE.md). In the sheet the shades are drawn in the five
 guide greys 000000 404040 bfbfbf ffffff = shades 1, 2, 4, 5 (shade 3 is left free). The cart chooses the palette each sprite is drawn with (see main.lua):
-  snow ground, tufts   palette 7 (Rough Seas)     skier        palette 0 (Sadness)
-  pine trees           palette 6 (Soft Gameboy)   grey rocks   palette 2 (Ink)
-  mossy mound          palette 6                  ramp         palette 5 (Torchflame)
-  avalanche puffs      palette 14 (Birdbath)
+  snow ground, tufts   palette 7 (The Abyss)      skier        palette 0 (Moon Studio Greyscale (house))
+  pine trees           palette 6 (Undead Colors)  grey rocks   palette 2 (Darkness!*18)
+  mossy mound          palette 6                  ramp         palette 5 (Barrel)
+  avalanche puffs      palette 14 (Torchflame)
 Shade numbers used in the drawing code below: 0 = see-through, 1 = darkest (outline), 2, 3, 4 = lightest."""
 import math, os
 from PIL import Image

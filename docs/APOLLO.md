@@ -202,5 +202,5 @@ palette is a thing you choose:
 * every enemy, weapon, item, NPC and crop has a Palette field;
 * each sheet has a preview palette for the ART and TILES tabs and the sprite picker.
 
-The palette chooser lists all 45 in their own colours with names and authors. There is no way to pick a
+The palette chooser lists all 50 in their own colours with names and authors. There is no way to pick a
 colour that is not one of them, which is the point.

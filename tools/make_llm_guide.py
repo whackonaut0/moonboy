@@ -25,7 +25,7 @@ You are writing a game for **Moonboy**, a small handheld game console. Games are
 2. Use **only** the functions documented below. Do not invent functions. If something you need is not listed, say so and write it in plain Lua.
 3. The game defines the global functions `_init()` (optional), `_update()` (logic and input) and `_draw()` (drawing). Do not draw inside `_update` and do not change game state inside `_draw`.
 4. The screen is **320 x 240** pixels (a cart may ask for 160 x 120 instead, in `meta.txt`). There is **no** SELECT button. Buttons: `LEFT RIGHT UP DOWN A B X Y START`. `START` held for 3 seconds is reserved by the console: it closes the game and returns to the home screen. A long press on START is therefore not yours to use.
-5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **50 fixed palettes** (numbered 0..49), and each palette has exactly **five colours**, called **shades** 1 (darkest) to 5 (lightest). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
+5. **Colour works differently from most small consoles; read this twice.** Moonboy has exactly **50 fixed palettes** (numbered 0..49), and each palette has exactly **five colours**, called **shades** 1 to 5 in the palette's listed order (usually dark to light; artist-order palettes keep their artist's order). A game can not define, mix or change colours: no RGB values, no colour numbers 0..15, no `pal()`, `palt()` or `palset()` (they do not exist). Instead:
    * `palette(p)` chooses which of the 50 palettes the next drawing calls use. `palette()` returns the current one.
    * Every drawing call takes a **shade 1..5**, never a "colour": `cls(1)`, `pset(x, y, 4)`, `rectfill(x0, y0, x1, y1, 2)`, `text("HI", 4, 4, 3)`, `color(3)`. A shade outside 1..5 is an error. `cls()` clears to shade 1.
    * Different things on screen may use different palettes in the same frame: call `palette(a)`, draw, call `palette(b)`, draw. Sprites take a palette as their last argument: `spr(n, x, y, w, h, flipx, flipy, palette)`; a map cell has its own palette (`mset(x, y, tile, palette)`, `mpal(x, y)`).
@@ -69,8 +69,8 @@ end
 
 function _draw()
   palette(PAL)
-  cls(1)                     -- shade 1 = the palette's darkest colour
-  circfill(x, y, 4, 4)       -- shade 5 = its lightest colour
+  cls(1)                     -- shade 1 = first colour (usually darkest)
+  circfill(x, y, 4, 4)       -- shade 5 = last colour (usually lightest)
   text("HELLO MOONBOY", 4, 4, 4)
 end
 ```
