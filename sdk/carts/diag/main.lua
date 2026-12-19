@@ -23,7 +23,8 @@
 --   6 FACTS     What the firmware measured at boot: memory, PSRAM, which touch controller answered.
 --               The same numbers the serial log prints, for when there is no laptop on the bench.
 
-local GREY, ORANGE_P, GREEN_P, BLUE_P, WHITE_P, AMBER_P, RED_P = 2, 5, 13, 7, 0, 5, 9
+-- GREY is palette 0 (the house greyscale): dark palettes are for dark areas of games, not UI, and the old palette 2 failed contrast (worst 1.14:1).
+local GREY, ORANGE_P, GREEN_P, BLUE_P, WHITE_P, AMBER_P, RED_P = 0, 5, 13, 7, 0, 5, 9
 local NPAGE = 6
 local W, H = SCREEN_W, SCREEN_H
 
