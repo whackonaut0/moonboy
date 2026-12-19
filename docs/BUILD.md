@@ -1,124 +1,326 @@
-# Building a Moonboy
+# Building a Moonboy — bench prototype
 
-**Status: nothing on this page has been built yet.** The electronics are an unmodified development board, the
-firmware compiles but has never run on one, and the shell has never been printed. Read it as a plan with the
-unknowns marked, not as a recipe someone has followed. Every open question is listed at the end.
+**Status: bench build only, no case in this round. Nothing here has been run on real hardware
+yet.** Every number or behaviour that has not been seen on a board is marked **[TO VERIFY]**.
+The console is a Waveshare **ESP32-S3-Touch-LCD-2.8, SKU 27690**: 240 x 320 ST7789 screen,
+CST328 touch at 0x1A (V2 boards carry a CST3530 at 0x58; the firmware probes for both).
 
----
+This page replaces the old build notes. Corrections from the board's own wiki,
+schematic and demo code are built in; where those sources disagree, the disagreement is stated.
 
-## 1. What a Moonboy is
+**Sources used for the pin map and power claims** (retrieved 2026-12-19 UTC):
 
-A 140 x 72 mm handheld with a 320 x 240 screen, nine buttons, a speaker and four colour LEDs under the screen.
-Games are Lua, carried on a microSD card (games are never built into the firmware). The whole thing is one commercial board, a printed
-shell, nine tactile switches, an LED stick and an I/O expander. There is no custom circuit board in this
-revision, on purpose: a board is the one part a beginner cannot fix at home.
-
----
-
-## 2. Parts
-
-The full list with prices and links is `Moonboy_prototype_parts.pdf`. The short version:
-
-| Part | Qty | Roughly | Why |
-|---|---|---|---|
-| Waveshare **ESP32-S3**-Touch-LCD-2.8 (**SKU 27690**) | 1 | $26 | The console. Screen, touch, I2S DAC, SD slot, battery charger, USB-C. Comes with a 2030 8 ohm speaker and SH1.0 cables |
-| 3.7 V LiPo with an MX1.25 plug, 1000-2000 mAh | 1 | $10 | **Not included with this board.** The older C6 board had a battery version; this one does not |
-| MCP23017 I/O expander board | 1 | $6 | Reads the nine buttons over I2C at address 0x20 |
-| Tactile switches, 6 mm | 9 | $8/pack | D-pad x 4, A, B, X, Y, START |
-| LED stick, 8 x **WS2812B-V6** | 1 | $6 | Four of the eight are used, under the screen. **Must be the V6** |
-| MicroSD card, 8-32 GB | 1 | $8 | Carts |
-| Jumper wire and a scrap of perfboard | - | $10 | Wiring the buttons and the LEDs |
-| Printed shell, front and back | 1 | filament | `hardware/moonboy-shell-front.stl`, `-back.stl` |
-| M2 x 8 mm self-tapping screws | 4 | - | Holding the two halves together, into the four posts |
-
-You also need a soldering iron for the LED stick and the expander. Nothing else is soldered.
+* Waveshare docs: <https://docs.waveshare.com/ESP32-S3-Touch-LCD-2.8> and the wiki page
+  <https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-2.8> ("Interface Description" and
+  "Internal Hardware Connection" tables, version note, dimensions).
+* Official schematic, page 1:
+  <https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-2.8/ESP32-S3-Touch-LCD-2.8.pdf>.
+* Official demo zip (V1):
+  <https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-2.8/ESP32-S3-Touch-LCD-2.8-Demo.zip>.
+  Files below are under the ESP-IDF demo's `main/` folder.
+* Component datasheets: TI SNx4AHCT125, Worldsemi WS2812B, ETA6098; Adafruit NeoPixel guide
+  for the 60 mA/LED worst case.
 
 ---
 
-## 3. The shell
+## 1. What you build (this prototype)
 
-Two printed parts, in `hardware/`:
-
-* `moonboy-shell-front.stl` - the face: screen window, LED window, d-pad and button openings, START, the
-  speaker grille, the USB-C opening and the top-edge cutouts, plus four posts to screw the back on.
-* `moonboy-shell-back.stl` - a plain tray with countersunk screw holes.
-
-Both are generated from `tools/shell_dims.py`, which holds the measured layout in millimetres. That file is
-the single source of truth: the emulator draws its picture of the console from it too, so what you see on
-screen and what comes off the printer are the same object. To change the shell, edit that file and run:
-
-```
-python3 tools/gen_shell.py       # the emulator's layout header
-python3 tools/gen_shell_stl.py   # the two STLs
-```
-
-**Printing.** The front is modelled the way you hold it: look straight down at it and the d-pad is on the
-left. That is not the way it prints. **Turn it over in your slicer - 180 degrees about X - so the face is on
-the bed.** Then no supports, 0.2 mm layers, 3 perimeters. The back tray is already the right way up. The front
-is 13 mm deep, the back 6 mm. PLA is fine for a first one; PETG if you want it to survive a pocket.
-
-**The logo is not a cut.** The patch at the bottom left is left deliberately flat and unbroken because the
-logo is UV printed onto it afterwards. Nothing may be placed there - the generator refuses to write an STL if
-anything, a screw post included, lands on it.
-
-**Untested.** The clearances around the buttons (0.5 mm) and the screen window (0.5 mm each side of the glass)
-are guesses. Print the front first and offer the board up to it before printing anything else.
-
-### Key dimensions
-
-| Feature | Size (mm) | Centre (mm from bottom-left of the face) |
+| Part | Qty | Why |
 |---|---|---|
-| Shell | 140.0 x 72.0 | - |
-| Screen window | 58.6 x 44.2 | 69.5, 40.4 |
-| LCD lit area | 57.6 x 43.2 (320 x 240 px at 0.18 mm) | 69.5, 40.4 |
-| LED window | 58.6 x 4.0 | 70.1, 8.8 |
-| LEDs | 4, on a 14 mm pitch | x = 49, 63, 77, 91 |
-| D-pad | 20.0 across, 7.2 arms | 14.5, 46.6 |
-| A / B / X / Y | 8.5 diameter | X 116.0, 47.7 - Y 126.2, 52.1 - A 121.1, 36.9 - B 131.2, 41.2 |
-| START | 10.4 x 4.0 | 118.1, 65.2 |
-| Speaker | 6 slats, 3.45 pitch | 121.1, 11.9 |
-| Logo (UV printed, not cut) | 24.0 wide | 16.5, 9.0 |
+| Waveshare ESP32-S3-Touch-LCD-2.8 (**SKU 27690**) | 1 | The console. 240 x 320 ST7789, touch, PCM5101 DAC, amp, microSD, battery charger, native USB-C. Comes with the 2030 speaker |
+| WS2812B **ECO** strip, 5 V, 60 LEDs/m, cuttable every LED | 1 spool | The prototype uses a **short 8-16 LED segment** cut from it. (GRB, 800 kHz) |
+| **SN74AHCT125N** quad bus buffer, DIP-14 | 1 | Shifts the 3.3 V LED data signal up to 5 V |
+| 3.7 V 1000 mAh lithium battery (loose on the bench, no case) | 1 (of 2) | Battery header J1 |
+| Buttons, 240-piece set | as ruled | Button count is **PENDING DIRECTOR RULING** (see §3) |
+| Solder, iron, solder paste, hookup wire | - | LED strip and level shifter only |
+| microSD card, FAT32, 8-32 GB | 1 | Optional for games; carts load from SD only |
 
-The four screw posts are at (33, 8), (33, 66), (104.5, 8) and (104.5, 64), which is as far apart as they can
-go while clearing every opening, the logo patch and the antenna keep-out.
-
-There is a **15 mm antenna keep-out** from the left edge of the board - measured against the C6 outline and
-**not yet re-measured for the S3** - : no battery, no speaker, no metal. The
-screws are metal, so the posts stay out of it, which is why the left pair sit at x = 33 rather than in the
-corners. The left and right ends of the shell are therefore held by the walls alone; if it flexes, that is
-the first thing to change.
+The case/enclosure is **not** part of this round. You need a 5 V supply or USB-C source for the
+LED strip: the board does **not** make 5 V from the battery (see §4).
 
 ---
 
-## 4. Wiring
+## 2. Pin map for SKU 27690
 
-Nine switches to the MCP23017, one side of each switch to ground:
+[TO VERIFY] means the source is documented but has not been measured on the board in hand.
 
-| Pin | Button | Pin | Button |
+| Function | Signal | GPIO | Source |
 |---|---|---|---|
-| A0 | UP | A4 | A |
-| A1 | DOWN | A5 | B |
-| A2 | LEFT | A6 | X |
-| A3 | RIGHT | A7 | Y |
-| B0 | START | | |
+| **ST7789 LCD** (SPI) | MOSI | **45** | schematic page 1 LCD table; wiki LCD table; demo `LCD_Driver/ST7789.h` line 27 |
+| | SCLK | **40** | same, line 28 |
+| | CS | **42** | same, line 29 |
+| | DC | **41** | same, line 30 |
+| | RST | **39** | same, line 31 |
+| | Backlight | **5** | same, line 32 (clean timer / LEDC drive) |
+| | MISO | NC | demo `ST7789.h` line 26; panel is write-only |
+| | Panel | 240 x 320 | demo `ST7789.h` lines 34-35 (driven sideways as 320 x 240) |
+| **Touch CST328** (own I2C bus) | SDA | **1** | demo `Touch_Driver/CST328.h` line 45; wiki LCD table `TP_SDA` |
+| | SCL | **3** | demo `CST328.h` line 44 |
+| | INT | **4** | demo `CST328.h` line 46; wiki `TP_INT` |
+| | RST | **2** | demo `CST328.h` line 47; wiki `TP_RST` |
+| | Address | **0x1A** | demo `CST328.h` line 12. V2 boards (CST3530) use **0x58**; firmware probes both |
+| **QMI8658 IMU** | SDA | **11** | wiki QMI table; demo `I2C_Driver/I2C_Driver.h` line 12 |
+| | SCL | **10** | wiki QMI table; demo `I2C_Driver.h` line 11 |
+| | INT1 | **13** | wiki QMI table (not used by the firmware) |
+| | INT2 | **12** | wiki QMI table (not used by the firmware) |
+| | Address | **0x6B** | demo `QMI8658/QMI8658.h` line 6 |
+| **PCF85063 RTC** | SDA / SCL | **11 / 10** | wiki RTC table (shared bus) |
+| | INT | **9** | wiki RTC table (not used by the firmware) |
+| | Address | **0x51** | demo `PCF85063/PCF85063.h` line 7 |
+| | RTC battery header | J7, SH1.0-2P | schematic page 1: pin 1 to D5 B5819WS / C19 1 uF, pin 2 to GND |
+| **microSD (TF)** | CLK | **14** | wiki TF Card table; demo `SD_Card/SD_MMC.h` line 16 |
+| | CMD (MOSI) | **17** | wiki TF Card table; demo `SD_MMC.h` line 17 |
+| | D0 (MISO) | **16** | wiki TF Card table; demo `SD_MMC.h` line 18 |
+| | D1 / D2 | NC | wiki TF Card table; demo `SD_MMC.h` lines 19-20 (`-1`) |
+| | D3 / CS | **21** | wiki TF Card table; demo `SD_MMC.h` line 23; unused: firmware mounts **1-bit SD** |
+| **PCM5101 audio** (I2S) | BCLK | **48** | wiki Speaker table; demo `Audio_Driver/PCM5101.h` line 14 |
+| | LRCK | **38** | wiki Speaker table; demo `PCM5101.h` line 16 |
+| | DOUT | **47** | wiki Speaker table; demo `PCM5101.h` line 17 |
+| | MCLK | NC | demo `PCM5101.h` line 15 |
+| **Amplifier** APA2068 (U7) | Inputs | from PCM5101 OUTL/OUTR | schematic page 1; outputs on J9 4-pin speaker header (LOUT-, LOUT+, ROUT+, ROUT-) |
+| | Enable/mute | none to the MCU | schematic: MUTE/SD sit on a fixed R36 10K / R46 1K divider |
+| **Volume knob** | analogue | **not a GPIO** | schematic: the knob sets the APA2068 VOLUME pin 7 (pin 8 tied to GND) |
+| **Power key** | Key_BAT (active low) | **6** | demo `PWR_Key/PWR_Key.h` line 4; schematic net `Key_BAT` |
+| **Power hold** | BAT_Control | **7** | demo `PWR_Key/PWR_Key.h` line 5; schematic net `BAT_Control` |
+| **Battery voltage** | BAT_ADC (ADC1 ch 7) | **8** | schematic: R5 200K / R11 100K divider, C6 100 nF; demo `BAT_Driver/BAT_Driver.h` lines 13-14 and 16; formula `BAT_Driver.c` line 113 |
+| **USB-C** (native USB) | D- / D+ | **19 / 20** | schematic Type-C to ESP32; wiki 12-pin table |
+| **UART0** | TXD / RXD | **43 / 44** | wiki Interface Description; schematic. 4-pin UART header and 12-pin header pins 9-10 |
+| **Boot button** | BOOT (strap) | **0** | schematic GPIO table; firmware `firmware/main/hal.h` |
 
-The expander goes on the board's main I2C bus (**SDA GPIO11, SCL GPIO10**) at **0x20**. Nothing else on that
-bus answers there: the IMU is at 0x6B and the real time clock at 0x51. The touch panel is on a bus of its own
-and cannot clash at all. The firmware turns on the expander's internal pull-ups, so no resistors.
+### 12-pin multi-function header (J8, SH1.0-12P)
 
-The LED stick runs on the board's own **3.3 V**, with its data line off **GPIO18**. No level shifter and
-no 5 V rail - but only if it is a **WS2812B-V6**. The original WS2812B wants 3.7-5.3 V and a data line above
-2.7 V, which 3.3 V logic cannot reliably provide; the V6 is rated from 3.3 V and its data threshold is
-0.55-0.6 of the supply, about 1.9 V at 3.3 V, which a 3.3 V pin clears easily. World Semi's own change notice
-says a 3.3 V supply gives the same light output as 5 V and uses about 30% less power. **Check the revision
-before you buy**: a generic "NeoPixel stick" is often the older part and the listing rarely says.
+Source: wiki "Interface Description" table and schematic J8.
 
-Without the expander the firmware still runs: the BOOT button stands in for A, and holding it stands in for
-holding START.
+| Pin | Label | Function |
+|---|---|---|
+| 1 | GND | Ground |
+| 2 | VBus | **USB 5 V only** — see §4 |
+| 3 | D- | GPIO19 / USB D- |
+| 4 | D+ | GPIO20 / USB D+ |
+| 5 | GND | Ground |
+| 6 | 3V3 | 3.3 V output (max 800 mA from the ME6217 LDO, shared with the board) |
+| 7 | SCL | GPIO10 — I2C only, not a regular GPIO |
+| 8 | SDA | GPIO11 — I2C only, not a regular GPIO |
+| 9 | TXD | GPIO43 / UART0 TX — or a regular GPIO |
+| 10 | RXD | GPIO44 / UART0 RX — or a regular GPIO |
+| 11 | IO18 | **GPIO18 — used for LED data in this build** |
+| 12 | IO15 | **GPIO15 — free** |
+
+There is **no CH343P** on SKU 27690; USB-C is wired straight to the ESP32-S3's native USB
+(GPIO19/20). The CH343P belongs to the 2.8C board. **[TO VERIFY]** which console route the
+firmware build uses (`idf.py menuconfig`), because that decides whether logs appear on USB-C,
+the UART header, or both.
+
+### Truly free pins
+
+After the LED data line takes **GPIO18**, the free pins are:
+
+* **GPIO15** — 12-pin header pin 12.
+* **GPIO43 / GPIO44** — TXD/RXD on the 12-pin header pins 9-10 and the 4-pin UART header.
+  They are "UART transmit/receive data or as GPIO" in the wiki table, so they work as ordinary
+  GPIO. The cost is the UART0 header: no boot log or UART console on those pins, and any
+  external UART wiring must be removed. Because this board has no CH343P, USB-C native USB
+  (GPIO19/20) is unaffected. If a bridge chip *were* on those lines (as on the 2.8C), it would
+  drive GPIO44 and listen on GPIO43, so the bridge and any external circuit would fight over
+  the pins; that does not apply here.
+* GPIO19/20 are on the header but are the native USB pair — using them as GPIO gives up USB-C.
+* GPIO10/11 are I2C-only per the wiki and cannot be regular GPIO.
+* Not spare: 0 (BOOT), 6/7 (power), 8 (battery ADC), 9 (RTC INT), 12/13 (IMU INT),
+  14/16/17/21 (SD), 1-5 (touch/LCD), 38/47/48 (audio), 39-42/45/46 (LCD).
+* Source caveat: the schematic GPIO table also shows alternate SD_D2 / SD_D1 routes on IO15
+  and IO18. The wiki TF table lists SD_D1 and SD_D2 as **NC**, the wiki 12-pin table calls
+  IO15/IO18 "spare pinout", and the demo mounts 1-bit SD (`SD_MMC.h` lines 19-20). The
+  firmware therefore treats both as free. [TO VERIFY] on the real board if the card slot is
+  ever put in a wider mode.
 
 ---
 
-## 5. Firmware
+## 3. Buttons — PENDING DIRECTOR RULING
+
+**Do not solder buttons yet.** The Director has not decided the button count. This section
+reports the budget and the options; it does not pick one.
+
+The budget is **3 direct GPIO pins** at most: GPIO15, GPIO43, GPIO44. The existing BOOT
+button (GPIO0) already works as the firmware's fallback A / hold-START button. The firmware
+today reads **BOOT and the MCP23017 expander at 0x20 only**; extra direct GPIO buttons would
+need firmware work after the ruling.
+
+| Option | Pins | What it costs | Notes |
+|---|---|---|---|
+| A — 1 direct button | GPIO15 | None | Keeps the UART0 header and its console. Simplest prototype: one game button plus BOOT |
+| B — up to 3 direct buttons | GPIO15, GPIO43, GPIO44 | UART0 header console lost | All active-low to GND with internal pull-ups. No extra parts |
+| C — I2C expander | GPIO10/11 (SDA/SCL, shared bus) | An expander board (e.g. MCP23017 at 0x20) and wiring | Required for **more than 3 buttons** (for example a 6-9 button gamepad). The firmware already probes MCP23017 at 0x20 and supports up to 9 buttons |
+
+**Wiring style for direct buttons:** each switch between the GPIO and GND, active-low, GPIO
+input with the ESP32-S3 internal pull-up enabled; no external resistors. Only use pins that
+are free (§2), never a strapping pin (0 is the existing BOOT button) and never GPIO6/7.
+
+**Recommendation for the Director:** decide the count first. If 1-3 buttons are enough,
+option B is the cheapest and uses no extra parts; if the console keeps a 6-9 button layout,
+option C (MCP23017 expander on the shared I2C bus) is required because only three spare pins
+exist. Do not mix an expander with button work on GPIO43/44 unless the UART console is not
+needed.
+
+---
+
+## 4. LED data path and 5 V power
+
+```
+GPIO18 (J8 pin 11) ──► SN74AHCT125N 1A (pin 2)
+                       SN74AHCT125N 1Y (pin 3) ──► 330-470 Ω ──► strip DIN
+strip 5 V ◄── 5 V rail (J8 pin 2 VBus, USB only)  ──► also SN74AHCT125N VCC (pin 14)
+GND common: board GND, shifter pin 7, strip GND, 5 V supply GND
+```
+
+### Why a level shifter
+
+* WS2812B data input high threshold is **VIH = 0.7 x VDD**: at 5 V that is **3.5 V**
+  (VIL = 0.3 x VDD = 1.5 V). Source: Worldsemi WS2812B datasheet. A 3.3 V GPIO is below
+  3.5 V, so the ECO strip gets the 5 V push from the SN74AHCT125N.
+* SN74AHCT125N: recommended VCC **4.5-5.5 V**; input VIH **2 V** min (TTL compatible), so a
+  3.3 V output drives it. Unused inputs must be held at VCC or GND. Source: TI SNx4AHCT125
+  datasheet.
+* A 3.3 V LED data arrangement is **not** this build; the ECO strip is 5 V only.
+
+### SN74AHCT125N wiring (DIP-14, exact pins)
+
+| Pin | Name | Connect to |
+|---|---|---|
+| 1 | 1OE | **GND** (gate 1 always enabled) |
+| 2 | 1A | **GPIO18** (12-pin header pin 11) |
+| 3 | 1Y | **330-470 Ω series resistor** -> strip DIN |
+| 4 | 2OE | VCC (gate 2 disabled) |
+| 5 | 2A | GND |
+| 6 | 2Y | not connected |
+| 7 | GND | **common ground** (board, strip, 5 V source) |
+| 8 | 3Y | not connected |
+| 9 | 3A | GND |
+| 10 | 3OE | VCC |
+| 11 | 4Y | not connected |
+| 12 | 4A | GND |
+| 13 | 4OE | VCC |
+| 14 | VCC | **5 V** — the same 5 V rail that feeds the strip; 100 nF decoupling to GND close to this pin |
+
+Only one gate is used. VCC must be 5 V: 3.3 V is below the AHCT125's 4.5 V minimum. The
+300-500 Ω series resistor on the data line is standard WS2812B practice (Adafruit NeoPixel
+guide; 330-470 Ω is inside that range).
+
+### Where 5 V comes from — the important truth
+
+From schematic page 1:
+
+* **12-pin header pin 2 (VBus) is the net `USB_5V`**, straight from the USB-C connector:
+  **USB-only**. On battery-only power it is **0 V**.
+* The battery path is J1 pin 1 (`BAT`) -> Q1 AO3401 -> Q2 AO3401 -> `VCC`, a back-to-back
+  P-MOSFET switch (Q2 gate on `USB_5V` with R29 100K pulldown; Q1 gate held off by R2 100K
+  to `BAT` and pulled low by T2 8050 from `BAT_Control` GPIO7 through R9 1K, or by the power
+  key through D4). `VCC` feeds the 3.3 V LDO U4 ME6217C33 and, through R8 0R, the `5V_PCM`
+  rail (PCM5101 and APA2068 supply).
+* **There is no boost converter.** U1 ETA6098 is a 5 V-input switching Li-ion **charger**
+  only (up to 2.5 A charge, VIN `USB_5V`, BAT; STAT drives the red LED1 through R6 3K). On
+  battery, `VCC` and `5V_PCM` sit at about the cell voltage **3.7-4.2 V**, not 5 V.
+* Therefore the board has **no 5 V current budget from the battery path**. On USB, 5 V is
+  limited only by the USB source and cable: CC1/CC2 have 5.1K pull-downs R4/R10 (USB-C sink,
+  no PD negotiation) and the board publishes no 5 V output rating. A USB 2.0 port guarantees
+  **500 mA**; a USB-C charger or 5 V supply rated 1.5-2 A can give more. The board's own
+  current draw is unmeasured. **[TO VERIFY]**
+
+**Open decision for the Director:** the strip + shifter need 5 V, so on battery they are
+dead unless an external 5 V boost from the battery is added (not in the parts list). Options:
+(A) strip runs on USB 5 V only; (B) add an external 5 V boost for battery use. Recorded in
+`docs/DECISIONS_LEDGER.md` as UNASSIGNED. Do not wire the strip to 3V3 or to `5V_PCM` on
+battery.
+
+### Strip current budget (8-16 LEDs)
+
+Assumed worst case: **60 mA per LED at full white** (20 mA per channel; WS2812B datasheet /
+Adafruit NeoPixel guide). Note: the BTF-Lighting WS2812B-ECO listing gives 60 LEDs/m max
+11 W/m, about **36.7 mA per LED**; and a mixed-colour animation averages about **20 mA per
+LED**. Use 60 mA for sizing the supply.
+
+| LEDs | 60 mA/LED (size the supply) | 36.7 mA/LED (ECO listing) | 20 mA/LED (mixed animation) | 60 mA/LED with firmware cap 128/255 |
+|---|---|---|---|---|
+| 8 | 0.48 A | 0.29 A | 0.16 A | 0.24 A |
+| 12 | 0.72 A | 0.44 A | 0.24 A | 0.36 A |
+| 16 | 0.96 A | 0.59 A | 0.32 A | 0.48 A |
+
+Firmware brightness cap default is 128 of 255 (`CONFIG_MB_LED_BRIGHTNESS_CAP`), which halves
+the per-channel duty; the last column is the worst case with that cap.
+
+**Safe segment lengths:**
+
+* **On battery:** none, without an external 5 V boost (no 5 V exists on the board).
+* **USB 2.0 port (500 mA guarantee):** no segment at full white — 8 LEDs alone are 0.48 A,
+  leaving ~20 mA for the board. With cap 128, **8 LEDs** leaves real margin; 12 is marginal;
+  16 (0.48 A) is not safe. Do not run a full-white test on a 500 mA port.
+* **5 V source rated 1.5 A:** **8 or 12 LEDs** at full white (0.48 / 0.72 A) with room for
+  the board; 16 (0.96 A) leaves only ~0.5 A for the board.
+* **5 V source rated 2 A:** **16 LEDs** at full white (0.96 A) is within budget. [TO VERIFY]
+  that the source really delivers 5 V at that current.
+
+**GPIO18 is free:** the wiki 12-pin table lists IO18 as "spare pinout"; schematic, wiki and
+demo agree it is not used by LCD, touch, IMU, RTC, SD (1-bit), USB, UART, audio or power
+(only the schematic's alternate SD_D1 label exists, unused as above). Firmware uses GPIO18
+only for `PIN_LED_DATA`.
+
+**Known gap:** the firmware's LED API drives **4 LEDs** (`MB_NUM_LEDS` = 4 in
+`core/mb_config.h`). On an 8-16 LED segment only the first four addresses get data; the rest
+stay off after power-up. [TO VERIFY] on hardware. Changing the LED count is feature work
+and is not part of Round 29.
+
+---
+
+## 5. Cutting and soldering the WS2812B ECO strip
+
+* 60 LEDs/m means about **16.7 mm per LED**; an 8-16 LED segment is about 133-267 mm.
+  [TO VERIFY] the actual pitch and cut marks on the spool.
+* **Cut only at the marked copper pad between two LEDs**, in the direction of the arrow
+  printed on the strip. Cutting through a pad or between the wrong pads kills the chain.
+* Data flows **DIN -> DOUT**: the controller connects to the DIN end of the segment; DOUT is
+  the end that feeds the next LED. Mark the DIN end before cutting.
+* Tin the 5 V, GND and DIN pads first (solder paste or a tinned iron with a short touch),
+  then solder the wires. Keep heat short — the ECO strip is flexible PCB.
+* Wire the segment: 5 V to 5 V, GND to GND, DIN through the 330-470 Ω resistor to the
+  SN74AHCT125N pin 3. DIN -> DOUT -> DIN stays on the strip; do not connect DOUT to anything
+  on a single segment.
+* Double-check polarity and 5 V before power. A reversed strip gets hot.
+
+---
+
+## 6. Battery, charging and battery boot
+
+* **Header:** J1, MX1.25 2-pin (schematic footprint PH1.25 2P), for a 3.7 V lithium battery.
+  Schematic pin 1 is `BAT` (+), pin 2 is `GND`. **Check the cell's plug wiring against the
+  board before plugging it in** — a reversed cell can vent or catch fire. [TO VERIFY]
+  silkscreen polarity on the board in hand.
+* **Battery:** 3.7 V 1000 mAh LiPo, loose on the bench, no case. Fit the battery **last**,
+  after the USB-only board checks.
+* **Charging is onboard hardware only.** U1 ETA6098 charges from USB-C (up to 2.5 A, set by
+  R7 82K); there is **no software charge flag and no charging code**. The red charge LED
+  (LED1 via R6 3K) is **on while charging and off when full**; Waveshare notes its state is
+  uncertain when no battery is connected. [TO VERIFY] the LED behaviour on the bench.
+* **Manual charge check (no software task):** with a battery fitted and USB-C plugged in,
+  look at the red charge LED — on means charging; when it goes off the charger has finished
+  (or the battery is full). If it never lights, unplug and check the cell polarity and
+  connection. Never leave a charging battery unattended.
+* **Black start on battery:** hold the power key (GPIO6, `Key_BAT`, active low) while the
+  board starts. The firmware follows Waveshare's demo `PWR_Init` (`PWR_Key/PWR_Key.c` lines
+  50-58): GPIO6 input, GPIO7 output low, wait 100 ms, and if GPIO6 is still low drive GPIO7
+  high to latch battery power. On USB the board is powered through D3 regardless of the key.
+  This is a **power hold only** — no shutdown, long-press menu, sleep or deep-sleep.
+  [TO VERIFY] on the board.
+* **Battery voltage in the firmware:** the boot log shows `battery <n> mV`; the diag cart's
+  FACTS page shows `BATTERY <n> mV` or `NOT PRESENT` when the reading is 0. `NOT PRESENT`
+  reflects a 0 reading only — with USB plugged in the charger node can read battery-like
+  voltage with no cell fitted, so it does **not** reliably detect an absent battery. The
+  reading is GPIO8 / ADC1 channel 7 through R5 200K / R11 100K: `adc_mv * 3.0 / 0.9945`
+  (Waveshare demo `BAT_Driver/BAT_Driver.h` lines 13-16, `BAT_Driver.c` line 113).
+
+---
+
+## 7. Firmware build and first power-on
+
+Build on any PC with ESP-IDF v5.5.x:
 
 ```
 cd firmware
@@ -127,86 +329,66 @@ idf.py build
 idf.py -p <PORT> flash monitor
 ```
 
-ESP-IDF v5.5.4 or newer. If flashing fails, hold BOOT while pressing RESET.
+If flashing fails, hold BOOT, press RESET, try again. USB-C is native USB (GPIO19/20, no
+CH343P) — check the port appears as a serial device; if the firmware console is on UART0
+instead, use the UART header. [TO VERIFY] which console route this build uses.
 
-The first power-on has its own checklist: **`docs/BRINGUP.md`**. Print it and write on it. It is written to
-catch the things that are wrong on paper - screen orientation, byte order, which pin the audio is on - and it
-expects you to find at least one.
+**First power-on checklist** — the full long form is `docs/BRINGUP.md`; the printable bench
+page is `docs/BRINGUP_ONE_PAGE.pdf`.
 
----
-
-## 6. Carts
-
-Packing a cart needs `moonboy-emu`, which is a desktop program, not part of the firmware. This page does not
-build it - the README does, in one command:
-
-```
-cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build-linux
-```
-
-Games go on the SD card in a folder called `carts`, as `.mbc` files. Pack one on a PC:
-
-```
-build-linux/emu/moonboy-emu --pack mygame.mbc path/to/cart-folder
-```
-
-The launcher and the **DIAGNOSTICS** cart are system carts built into the firmware. Games are never
-built into the firmware: they load from the SD card only (Director ruling, 2026-12-16). The sample
-games **MOON SLOPE** and **STORM** are SDK samples, packed and distributed on the SD card like
-any other game; they are no longer embedded in the firmware. Write your own against `docs/API.md`, or hand `docs/LLM_GUIDE.md`
-to a language model and have it write one.
-
----
-
-## 7. Using it
-
-* **START held 3 seconds** closes whatever is running and returns to the home screen.
-* Settings holds volume, brightness, the LED strip, the system palette (50 of them) and the system font
-  (8 of them). Everything is remembered across a power cycle.
-* The splash waits for a button press. It never advances on its own.
+1. **Before any power:** measure the board. Waveshare lists **73.06 x 50.54 mm**; record what
+   you actually measure: ____ x ____ mm. [TO VERIFY]
+2. **Fit nothing first:** no LED strip and no buttons for the first run. The firmware works
+   without them (BOOT = A, hold BOOT = START).
+3. **STOP conditions (do not pass these):**
+   * PSRAM reads **0** in the boot report (`PSRAM <n> free of <n>`), or diag page 6 says
+     `NONE FOUND` -> STOP. The build is not configured for the 8 MB part. Nothing below this
+     means anything until it is fixed.
+   * **Neither 0x1A nor 0x58** answers on the touch bus (`touch bus: nothing answered`) ->
+     STOP touch testing. The buttons and BOOT still work, so the board runs.
+4. **Boot report to write down:** firmware version; touch chip (CST328 at 0x1A for V1, or
+   CST3530 at 0x58 for V2); PSRAM free/total; SD mount or `no usable SD card`; `ST7789
+   ready, landscape 320x240, orientation A`; `I2S -> PCM5101 ... data out on GPIO47`;
+   I2C scan (expect 0x51 RTC and 0x6B IMU; 0x20 only if a button expander is fitted);
+   `battery <n> mV` and the `battery power hold` line.
+5. **Diag cart:** page 1 SCREEN (TOP arrow at top, orange/green/blue/white bars), page 2
+   BUTTONS, page 3 TOUCH (cross under finger, far corner 319,239), page 4 PALETTES, page 5
+   SOUND, page 6 FACTS (photograph it; it includes the BATTERY row).
+6. **Battery boot check:** with the battery fitted, unplug USB, hold the power key, confirm
+   the board stays on after release. On USB it boots without the key.
+7. **LED strip (only after the board boots on USB):** wire 5 V from **J8 pin 2 (VBus, USB
+   only)** or a separate 5 V supply of the rating in §4, common ground with the board, and
+   GPIO18 -> SN74AHCT125N -> 330-470 Ω -> DIN. Start with 8 LEDs if the source is a 500 mA
+   USB 2.0 port.
+8. **Buttons:** do not fit until the Director rules on the count (see §3).
+9. **Manual charge check:** see §6.
 
 ---
 
-## 8. Open questions
+## 8. Open questions / measurement asks
 
-Nobody knows the answers to these yet. The first person to build one finds out.
-
-1. **Frame rate.** On paper the screen transfer eats about 15 ms of a 16.7 ms frame. Whether 60 fps survives
-   on real hardware is unknown.
-2. ~~**The 5 V LED problem.**~~ **Answered 2026-12-01 from the WS2812B-V6 datasheet**: the V6 runs on 3.3 V
-   with a 3.3 V data line, so there is nothing to shift and nothing extra to buy. Unverified on hardware like
-   everything else here, but it is a datasheet answer rather than a guess.
-3. **Battery and the power key.** Waveshare's own behaviour here is not documented well enough to copy. Do not
-   leave a charging battery unattended.
-4. **Button feel.** 6 mm tactile switches under a printed d-pad may be awful. Untried.
-5. **Shell fit.** Printed clearances are guesses, as above.
-6. ~~**Audio pin.**~~ **Answered by the move to the S3 board.** There is no codec to address: audio is plain
-   I2S to a PCM5101 DAC on BCLK GPIO48, LRCK GPIO38, DOUT GPIO47. Nothing to select in `menuconfig`.
-7. **Cart size limit on the device.** A game cart from the SD card may be up to **5 MB**
-   (`MB_CART_MAX_BYTES`) and at most 80 files. The 5 MB ceiling and the 2 MB Lua heap are one decision
-   and move together - see `docs/DECISIONS_LEDGER.md`. Games are never built into the firmware and load
-   from the SD card only; the embedded carts are system software (launcher and diagnostics cart).
-   Unmeasured on hardware.
-8. **Which touch controller you got.** V1 boards carry a CST328 at 0x1A, V2 boards (since 5 June 2026) a
-   CST3530 at 0x58. The firmware probes for both and uses whichever answers, so you do not need to know -
-   but if touch does not work, bring-up tells you which one was found.
-9. **The shell against the new board outline.** Every opening on the face - screen window, buttons, LEDs,
-   speaker, logo patch - is unchanged, because the panel is the same 2.8 inch 240 x 320 part. **The USB-C
-   opening, the microSD slot, the edge buttons and the antenna keep-out were positioned against the C6
-   board's outline and have not been re-measured against the S3's 73.06 x 50.54 mm.** Offer the board up to a
-   printed front before you print anything else.
+1. **Board dimensions:** expected 73.06 x 50.54 mm (Waveshare wiki Specifications). Measure
+   and record; this is the prototype measurement ask.
+2. **Strip power on battery:** no 5 V exists without an external boost — Director ruling
+   requested (USB-only vs add a 5 V boost).
+3. **Button count and wiring:** PENDING DIRECTOR RULING (§3); firmware currently reads BOOT
+   and MCP23017 only.
+4. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
+5. **LED count:** firmware drives 4 LEDs; prototype segment is 8-16 — [TO VERIFY] and note
+   the gap; changing it is out of scope for Round 29.
+6. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
+   current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
 
 ---
 
 ## 9. Safety
 
-This is the part that matters when other people build one.
-
-* Lithium batteries: **this board does not come with one.** If you fit a battery, use a protected 3.7 V LiPo
-  with the right MX1.25 plug and the correct polarity for Waveshare's header - check it against their
-  documentation, because a reversed cell can vent or catch fire. Charge it as Waveshare says, never leave it
-  unattended while charging, and never run a damaged or swollen cell.
-* Do not enclose the battery against the antenna keep-out or under the speaker magnet.
-* Check your LED wiring twice before power-up; a NeoPixel stick wired backwards gets hot.
-* The board is the only part carrying mains-derived power, through USB. Nothing in this build opens a mains
-  supply, and nothing here should be modified to.
+* **Lithium battery:** use a protected 3.7 V LiPo with the correct MX1.25/PH1.25 plug and
+  the right polarity for J1. Check it against the board before plugging in. Charge it from
+  USB-C as above; never leave it charging unattended; never use a damaged or swollen cell.
+* The battery is loose on the bench in this prototype. Do not short the cell or its leads.
+* **LED strip:** check polarity and 5 V twice before power; a reversed strip gets hot. Do
+  not power a 5 V strip from 3V3 or from the battery rail.
+* **Common ground:** the 5 V supply, the shifter, the strip and the board must share GND.
+* The board is powered from USB 5 V only for the LED strip in this prototype; nothing in
+  this build opens or modifies a mains supply.

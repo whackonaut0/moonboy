@@ -85,11 +85,14 @@ goal is that somebody else can build one from a parts list and a guide, not fabr
 | Sound | PCM5101 DAC — a real audio chip, not a buzzer |
 | Size | 73.06 × 50.54 mm |
 
-**What you add:** an MCP23017 expander for the nine buttons, four addressable LEDs under the screen,
-a speaker, a battery, and the printed shell. The build guide is `docs/BUILD.md`; the parts list and
-the first-power-on checklist are `docs/BRINGUP_ONE_PAGE.pdf`.
+**What you add:** a short 5 V WS2812B ECO LED segment (8-16 LEDs) with an SN74AHCT125N level
+shifter, a 3.7 V lithium battery, and a button set whose count is pending a Director ruling. The
+speaker comes with the board. This is a bench prototype for now: no case. The build guide is
+`docs/BUILD.md`; the first-power-on checklist is `docs/BRINGUP_ONE_PAGE.pdf`.
 
-**Buttons:** D-pad, A, B, X, Y, START — nine in total, read through the expander at 0x20.
+**Buttons:** the count and wiring are pending a Director ruling. The board leaves at most three
+direct GPIO pins for buttons (GPIO15, GPIO43, GPIO44); a larger layout needs an I2C expander (the
+firmware probes an MCP23017 at 0x20). Until buttons are fitted, BOOT stands in for A / START.
 
 ### How it compares
 
@@ -253,7 +256,7 @@ end
 `sfx` `music` `inote` `silence` `sfx_playing` `music_playing` `instrument_name` `instrument_keys`
 
 **Lights**
-`led` `ledall` — the four LEDs under the screen.
+`led` `ledall` — the four LEDs the firmware drives (`led` index 0..3).
 
 **Saving**
 `savedata` `loaddata` — 4 KB per cart.
