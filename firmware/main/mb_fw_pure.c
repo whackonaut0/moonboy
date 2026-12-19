@@ -65,10 +65,11 @@ uint32_t mbfw_buttons_from_mcp(uint8_t gpioa, uint8_t gpiob)
     return m;
 }
 
-uint32_t mbfw_battery_mv(uint32_t raw)
+uint32_t mbfw_battery_mv(uint32_t adc_mv)
 {
-    if (raw > 1023) return 0;
-    return (raw * 9900u + 511u) / 1023u;   /* raw * 3.3 / 1023 * 3 V, in mV, rounded */
+    if (adc_mv > 3300u) return 0;
+    /* adc_mv * 3.0 / 0.9945 = adc_mv * 2000 / 663, rounded to the nearest mV. */
+    return (adc_mv * 2000u + 331u) / 663u;
 }
 
 void mbfw_leds_to_grb(const uint8_t rgb[MB_NUM_LEDS][3], int cap, uint8_t out[MB_NUM_LEDS * 3])

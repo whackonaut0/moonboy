@@ -39,12 +39,11 @@ int mbfw_system_cart_check(unsigned long size, unsigned limit_kb, char *err, siz
  * Pin assignment is the PROPOSED map from the working document (section 5, "Button map"). */
 uint32_t mbfw_buttons_from_mcp(uint8_t gpioa, uint8_t gpiob);
 
-/* Battery voltage in millivolts from a 0..1023 ADC raw value.
- * HISTORY: this served the C6 board's CH32V003 helper chip. The S3 board has no such chip and
- * hal_panel_battery_mv reports ESP_ERR_NOT_SUPPORTED, so nothing calls this now but its test. Kept
- * because a battery reading on this board is an open question, not a closed one.
- * Formula as documented by Waveshare: raw * 3.3 / 1023 * 3 volts. Returns 0 for out-of-range input. */
-uint32_t mbfw_battery_mv(uint32_t raw);
+/* Battery voltage in millivolts from the calibrated ADC pin voltage in millivolts (0..3300).
+ * Waveshare's ESP-IDF demo for this board reads GPIO8 / ADC1 channel 7 through the R5 200K / R11
+ * 100K divider (ratio 3) and divides by Measurement_offset 0.9945: BAT_Driver.h line 13 and
+ * BAT_Driver.c line 113. Returns 0 for out-of-range input. */
+uint32_t mbfw_battery_mv(uint32_t adc_mv);
 
 /* LED data for 4 x WS2812B: RGB (as the core provides) to GRB byte order, each channel scaled by cap/255. */
 void mbfw_leds_to_grb(const uint8_t rgb[MB_NUM_LEDS][3], int cap, uint8_t out[MB_NUM_LEDS * 3]);

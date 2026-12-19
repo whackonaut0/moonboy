@@ -17,10 +17,10 @@ Walk in with eyes open; record surprises instead of explaining them away.
    mode is unknown; card brand/variant may change it. The board has no card-detect line, so
    removal is only noticed by a read error/timeout (not implemented in the design's streaming
    path yet). Contact quality on a hand-built shell/card slot could surprise the bench.
-5. **Power draw, battery life, charging, heat and the power key are unmeasured.** This board
-   has no battery-reading helper chip (`ESP_ERR_NOT_SUPPORTED`); battery/power-key questions
-   remain open with Waveshare (O-1..O-5, O-9). No current meter or thermal measurement is in
-   the day-one equipment list.
+5. **Power draw, battery life, charging, heat and the power key are unmeasured.** Battery voltage
+   is readable directly on GPIO8 (ADC1 channel 7, 3:1 divider); charging is hardware-only and its
+   status is the red LED, not an MCU pin. Battery/power-key questions remain open with Waveshare
+   (O-1..O-5, O-9). No current meter or thermal measurement is in the day-one equipment list.
 6. **Screen timing and 60 fps are assumptions.** Sending a full 320 x 240 RGB565 frame
    (~153.6 KB) over SPI at 80 MHz is calculated at about 15 ms against a 16.7 ms 60 fps frame.
    Whether the panel holds 60 fps, tears, or shows PWM/backlight switching noise is unknown.

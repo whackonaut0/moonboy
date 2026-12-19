@@ -94,10 +94,13 @@ static void hardware_report(void)
     else if (hal_i2c_tp_probe(I2C_ADDR_CST3530) == ESP_OK) ESP_LOGI(TAG, "touch bus: CST3530 at 0x58 (V2 board)");
     else                                                   ESP_LOGW(TAG, "touch bus: nothing answered");
 
-    int mv;
-    if (hal_battery_mv(&mv) == ESP_OK) {
+    int mv = 0;
+    esp_err_t be = hal_battery_mv(&mv);
+    if (be == ESP_OK && mv > 0) {
         g_batt_mv = (uint32_t)mv;
         ESP_LOGI(TAG, "battery %u mV", (unsigned)g_batt_mv);
+    } else if (be == ESP_OK) {
+        ESP_LOGI(TAG, "battery not present (0 mV)");
     } else {
         ESP_LOGI(TAG, "no battery reading on this board (see hal_panel.c)");
     }
@@ -151,7 +154,7 @@ static void battery_task(void *arg)
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(5000));
         int raw_mv;
-        if (hal_battery_mv(&raw_mv) != ESP_OK) continue;   /* no divider on this board yet */
+        if (hal_battery_mv(&raw_mv) != ESP_OK) continue;   /* ADC not available */
         uint32_t mv = (uint32_t)raw_mv;
         g_batt_mv = mv;
         /* [PROP] LED cut-off with 100 mV hysteresis, so the strip never flickers around the threshold. */

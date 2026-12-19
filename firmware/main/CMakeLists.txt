@@ -4,5 +4,5 @@ idf_component_register(
     INCLUDE_DIRS "."
     EMBED_FILES "carts/system.mbc" "carts/diag.mbc"
     REQUIRES moonboy_core esp_driver_gpio esp_driver_i2c esp_driver_spi esp_driver_i2s esp_driver_rmt esp_lcd
-             nvs_flash fatfs sdmmc esp_driver_sdmmc vfs esp_timer esp_driver_ledc
+             esp_adc nvs_flash fatfs sdmmc esp_driver_sdmmc vfs esp_timer esp_driver_ledc
 )

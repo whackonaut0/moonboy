@@ -107,16 +107,19 @@ int main(void)
     CHECK(mbfw_buttons_from_mcp(0x00, 0x00) == ((1u << MB_BTN_COUNT) - 1));
     CHECK(mbfw_buttons_from_mcp(0xFF, 0x80) == ((1u << MB_Y) | (1u << MB_START)));
 
-    /* battery formula: raw * 3.3 / 1023 * 3 */
+    /* Battery formula from the board's own demo: calibrated ADC pin mV * 3.0 / 0.9945.
+     * ESP-IDF demo BAT_Driver.c line 113; the divider is R5 200K over R11 100K (ratio 3). */
     CHECK(mbfw_battery_mv(0) == 0);
-    CHECK(mbfw_battery_mv(1023) == 9900);
-    CHECK(mbfw_battery_mv(1024) == 0);
-    for (uint32_t r = 0; r <= 1023; r++) {
-        double ref = r * 3.3 / 1023.0 * 3.0 * 1000.0;
-        double got = (double)mbfw_battery_mv(r);
+    CHECK(mbfw_battery_mv(1000) == 3017);
+    CHECK(mbfw_battery_mv(1392) == 4199);
+    CHECK(mbfw_battery_mv(3300) == 9955);
+    CHECK(mbfw_battery_mv(3301) == 0);
+    for (uint32_t mv = 0; mv <= 3300; mv++) {
+        double ref = mv * 3.0 / 0.9945;
+        double got = (double)mbfw_battery_mv(mv);
         if (got < ref - 0.6 || got > ref + 0.6) { CHECK(0); break; }
     }
-    CHECK(mbfw_battery_mv(424) == 4103);                    /* 424 * 3.3 / 1023 * 3 = 4.1032 V */
+    CHECK(mbfw_battery_mv(424) == 1279);                    /* 424 * 3 / 0.9945 = 1.2790 V */
 
     /* LED byte order and cap */
     uint8_t rgb[MB_NUM_LEDS][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};

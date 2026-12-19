@@ -129,7 +129,7 @@ be built and ordered before this row can be measured; do not substitute a stopwa
 
 | What | How | Expected / threshold | On fail / note |
 |---|---|---|---|
-| I2C scan, battery, LEDs | Boot report I2C scan; battery line; LED strip if fitted. | 0x51 RTC and 0x6B IMU expected; 0x20 only if the expander is fitted; battery `battery <n> mV` or `no battery reading on this board`; LEDs off unless fitted. | Record unknown addresses. Battery/power-key questions remain open with Waveshare (O-1..O-5, O-9); LED current limit open (O-13). No fallback decided for the battery reading. |
+| I2C scan, battery, LEDs | Boot report I2C scan; battery line; LED strip if fitted. | 0x51 RTC and 0x6B IMU expected; 0x20 only if the expander is fitted; battery `battery <n> mV` or `battery not present (0 mV)` (`no battery reading on this board` if the ADC fails); LEDs off unless fitted. | Record unknown addresses. Battery/power-key questions remain open with Waveshare (O-1..O-5, O-9); LED current limit open (O-13). No fallback decided for the battery reading. |
 
 ## Boot-time memory report verification (3D squeeze deleted)
 

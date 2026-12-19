@@ -40,7 +40,7 @@ The firmware prints a hardware report between `---- hardware report ----` lines.
 | ...with `0x6B  (QMI8658 IMU, expected)` | [ ] | |
 | ...and **no** `0x20 (MCP23017 button expander, ours)` yet - the expander is not attached for the first run | [ ] | |
 | `touch bus: CST328 at 0x1A (V1 board)` **or** `CST3530 at 0x58 (V2 board)` | [ ] | which: __________ |
-| `battery <n> mV`, or `no battery reading on this board` if nothing is fitted | [ ] | reads ____ mV (multimeter: ____ mV) |
+| `battery <n> mV`, or `battery not present (0 mV)` if nothing is fitted (or `no battery reading on this board` if the ADC fails to start) | [ ] | reads ____ mV (multimeter: ____ mV) |
 | `ST7789 ready, landscape 320x240, orientation A` | [ ] | |
 | `I2S -> PCM5101 at <rate> Hz, data out on GPIO47, volume <n>` | [ ] | rate ____ volume ____ |
 | `no usable SD card (...)` or `SD card mounted: ...` | [ ] | card in slot? Y / N |

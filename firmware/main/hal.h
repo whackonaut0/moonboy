@@ -54,6 +54,7 @@ extern "C" {
 #define PIN_BOOT        GPIO_NUM_0    /* strapping pin, readable as a button after boot */
 #define PIN_LED_DATA    GPIO_NUM_18   /* [PROP] spare IO on the 12-pin header, WS2812B-V6 chain */
 #define PIN_SPARE_IO    GPIO_NUM_15   /* [PROP] the other spare on the header, unassigned */
+#define PIN_BAT_ADC     GPIO_NUM_8    /* [SCH] [WS] BAT_ADC: R5 200K / R11 100K divider, 3:1 */
 
 #define I2C_ADDR_MCP23017   0x20      /* [PROP] button expander, A2:A0 = 000 */
 #define I2C_ADDR_QMI8658    0x6B      /* [WS] IMU */
@@ -83,13 +84,13 @@ esp_err_t hal_i2c_tp_write_reg32(uint8_t addr, uint32_t reg, const uint8_t *data
  * The C6 board put these behind a CH32V003 helper chip on I2C. This board brings them out as plain pins, so
  * the whole shim is gone: the backlight is an LEDC channel and the resets are GPIOs.
  *
- * Battery voltage is the open question. Waveshare's page lists a charging manager but names no ADC divider,
- * so hal_battery_mv returns ESP_ERR_NOT_SUPPORTED until the board is in hand and the schematic says
- * otherwise. The launcher treats that as "no battery reading" rather than "empty". */
+ * Battery voltage is read from GPIO8 (ADC1 channel 7) through the schematic's R5 200K / R11 100K
+ * divider. Read-only: the ETA6098 charger is handled in hardware and its STAT pin drives the red
+ * charge LED only, so there is no charge-active flag for firmware to read. */
 esp_err_t hal_panel_init(void);                               /* backlight off, reset lines released */
 esp_err_t hal_backlight(int percent);                         /* 0..100, LEDC on PIN_LCD_BL */
 esp_err_t hal_panel_reset(int pin);                           /* 10 ms low, 10 ms high */
-esp_err_t hal_battery_mv(int *mv);                            /* ESP_ERR_NOT_SUPPORTED until bring-up says otherwise */
+esp_err_t hal_battery_mv(int *mv);                            /* battery mV, 0 when absent; ESP_ERR_NOT_SUPPORTED if the ADC will not start */
 
 /* ---- shared SPI bus --------------------------------------------------------------------------------------------- */
 esp_err_t hal_spi_init(void);

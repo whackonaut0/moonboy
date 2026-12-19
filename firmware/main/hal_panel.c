@@ -1,17 +1,20 @@
-/* Backlight and the panel's reset lines.
+/* Backlight, the panel's reset lines, and the battery sense input.
  *
  * On the ESP32-C6 board these hung off a CH32V003 helper chip on I2C, and this file used to be a
  * shim that talked to it. The ESP32-S3-Touch-LCD-2.8 brings all three out as ordinary pins, so the
  * helper chip, its register map and its I2C round trips are gone: the backlight is one LEDC channel
  * and the resets are two GPIOs.
  *
- * Battery voltage is the one thing lost in the swap. The C6 board's helper chip had an ADC on the
- * battery; Waveshare's page for this board lists a charging manager but names no divider or ADC pin
- * for reading the cell. Rather than guess a pin and report a confident wrong number, hal_battery_mv
- * says it cannot, and the launcher shows no battery figure instead of a false one. Settle it against
- * the schematic at bring-up: docs/BRINGUP.md, section A. */
+ * Battery voltage is read from GPIO8 (ADC1 channel 7) through the R5 200K / R11 100K divider.
+ * Waveshare's schematic page 1 names the net BAT_ADC; the ESP-IDF demo reads ADC_CHANNEL_7 with
+ * 12 dB attenuation (BAT_Driver.h line 13). Charging is hardware-only and the ETA6098 STAT pin
+ * drives the red charge LED, not an MCU pin: there is no charge-active flag to read. */
 #include "hal.h"
+#include "mb_fw_pure.h"
 #include "driver/ledc.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
@@ -25,6 +28,13 @@ static const char *TAG = "hal_panel";
 #define BL_FREQ_HZ  20000                      /* above hearing, so a dimmed screen does not whine */
 
 static bool s_ready;
+
+/* Battery sense: one ADC unit and calibration handle, created once on the first read. Steady state
+ * holds no extra heap beyond these handles. */
+#define BAT_ADC_CHAN  ADC_CHANNEL_7            /* GPIO8 */
+static adc_oneshot_unit_handle_t s_bat_adc;
+static adc_cali_handle_t         s_bat_cali;
+static bool                      s_bat_adc_tried;
 
 esp_err_t hal_panel_init(void)
 {
@@ -73,8 +83,58 @@ esp_err_t hal_panel_reset(int pin)
     return ESP_OK;
 }
 
+static void battery_adc_init(void)
+{
+    if (s_bat_adc_tried) return;
+    s_bat_adc_tried = true;
+    const adc_oneshot_unit_init_cfg_t unit = { .unit_id = ADC_UNIT_1 };
+    if (adc_oneshot_new_unit(&unit, &s_bat_adc) != ESP_OK) {
+        s_bat_adc = NULL;
+        ESP_LOGW(TAG, "battery ADC unit would not start");
+        return;
+    }
+    const adc_oneshot_chan_cfg_t chan = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT };
+    if (adc_oneshot_config_channel(s_bat_adc, BAT_ADC_CHAN, &chan) != ESP_OK) {
+        ESP_LOGW(TAG, "battery ADC channel would not configure");
+        adc_oneshot_del_unit(s_bat_adc);
+        s_bat_adc = NULL;
+        return;
+    }
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t cf = {
+        .unit_id = ADC_UNIT_1, .chan = BAT_ADC_CHAN,
+        .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    if (adc_cali_create_scheme_curve_fitting(&cf, &s_bat_cali) != ESP_OK) s_bat_cali = NULL;
+#endif
+#if ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    if (!s_bat_cali) {
+        adc_cali_line_fitting_config_t lf = {
+            .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT,
+        };
+        if (adc_cali_create_scheme_line_fitting(&lf, &s_bat_cali) != ESP_OK) s_bat_cali = NULL;
+    }
+#endif
+    ESP_LOGI(TAG, "battery sense on GPIO%d (ADC1 channel 7), %s", PIN_BAT_ADC,
+             s_bat_cali ? "calibrated" : "uncalibrated");
+}
+
 esp_err_t hal_battery_mv(int *mv)
 {
-    (void)mv;
-    return ESP_ERR_NOT_SUPPORTED;              /* see the note at the top of this file */
+    if (!mv) return ESP_ERR_INVALID_ARG;
+    battery_adc_init();
+    if (!s_bat_adc) return ESP_ERR_NOT_SUPPORTED;
+    int raw = 0;
+    esp_err_t e = adc_oneshot_read(s_bat_adc, BAT_ADC_CHAN, &raw);
+    if (e != ESP_OK) return e;
+    int adc_mv = 0;
+    if (s_bat_cali) {
+        e = adc_cali_raw_to_voltage(s_bat_cali, raw, &adc_mv);
+        if (e != ESP_OK) return e;
+    } else {
+        adc_mv = raw * 3300 / 4095;            /* uncalibrated fallback, still 12-bit */
+    }
+    if (adc_mv < 0) adc_mv = 0;
+    *mv = (int)mbfw_battery_mv((uint32_t)adc_mv);
+    return ESP_OK;
 }
