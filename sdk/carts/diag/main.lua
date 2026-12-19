@@ -16,7 +16,8 @@
 --   3 TOUCH     The cross must sit exactly under the finger and the numbers must reach 319,239 in
 --               the far corner. If it is mirrored: CONFIG_MB_TOUCH_MIRROR_X / _Y.
 --   4 PALETTES  All 50 console palettes as columns, then one at a time, five shades each. Looking
---               for a column that is black, or shades that do not run dark to light.
+--               for a column that is black, or shades in an unexpected order (most run dark to
+--               light; some keep the artist's listed order).
 --   5 SOUND     A plays twelve notes at once (every voice of the mixer), B sweeps the keyboard.
 --               This cart carries its own soundfont, so it also shows that the swap happened.
 --   6 FACTS     What the firmware measured at boot: memory, PSRAM, which touch controller answered.
@@ -155,8 +156,8 @@ end
 function page_palettes()
   palette(GREY)
   center("ALL " .. PALETTES .. " CONSOLE PALETTES, FIVE SHADES EACH", 16, 4)
-  -- Every palette at once, as columns. A column that is black, or whose shades do not climb from
-  -- dark at the bottom to light at the top, is the thing to look for.
+  -- Every palette at once, as columns. A column that is black is the thing to look for; most
+  -- palettes climb from dark at the bottom to light at the top, but some keep the artist's order.
   local cw = W // PALETTES
   local x0 = (W - cw * PALETTES) // 2
   for p = 0, PALETTES - 1 do
@@ -184,7 +185,7 @@ function page_palettes()
   end
   palette(GREY)
   center("LEFT / RIGHT STEP   A HOLDS THE WALK", 206, 2)
-  foot("SHADES MUST RUN DARK (1) TO LIGHT (5)")
+  foot("MOST DARK-TO-LIGHT; SOME ARTIST ORDER")
 end
 
 -- ---------------------------------------------------------------- 5 SOUND
