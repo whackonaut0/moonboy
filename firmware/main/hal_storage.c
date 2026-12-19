@@ -1,6 +1,6 @@
 /* Storage: NVS for save data (always available) and the microSD card for cartridges.
- * The SD card shares the SPI bus with the LCD (CS on GPIO23, no card-detect line) [SCH][WS]; mount parameters are
- * the ones Waveshare's BSP uses (20 MHz, no formatting on failure) [WS]. */
+ * The SD card is on the SDMMC peripheral in 1-bit mode (CLK GPIO14, CMD GPIO17, D0 GPIO16; D1/D2 NC, D3/CS GPIO21
+ * unused; no card-detect line) [SCH][WS]; mount parameters are the ones Waveshare's demo uses (no formatting on failure) [WS]. */
 #include <stdio.h>
 #include "hal.h"
 #include "nvs_flash.h"

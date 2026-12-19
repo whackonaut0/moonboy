@@ -44,16 +44,15 @@ extern "C" {
 #define PIN_LCD_CS      GPIO_NUM_42
 #define PIN_LCD_RST     GPIO_NUM_39   /* [WS] a real pin on this board, not a port expander bit */
 #define PIN_LCD_BL      GPIO_NUM_5    /* [WS] backlight, driven by LEDC rather than a helper chip */
-#define PIN_SD_CLK      GPIO_NUM_14   /* [WS] SD mode, not SPI */
-#define PIN_SD_CMD      GPIO_NUM_17
-#define PIN_SD_D0       GPIO_NUM_16
-#define PIN_SD_D1       GPIO_NUM_21
+#define PIN_SD_CLK      GPIO_NUM_14   /* [WS] SDMMC 1-bit: CLK */
+#define PIN_SD_CMD      GPIO_NUM_17   /* [WS] SDMMC 1-bit: CMD/MOSI */
+#define PIN_SD_D0       GPIO_NUM_16   /* [WS] SDMMC 1-bit: D0/MISO; D1/D2 NC, D3/CS is GPIO21 and is unused in 1-bit mode */
 #define PIN_I2S_LRCK    GPIO_NUM_38   /* [WS] PCM5101 DAC: output only, no codec to configure */
 #define PIN_I2S_DOUT    GPIO_NUM_47
 #define PIN_I2S_BCLK    GPIO_NUM_48
 #define PIN_BOOT        GPIO_NUM_0    /* strapping pin, readable as a button after boot */
-#define PIN_LED_DATA    GPIO_NUM_18   /* [PROP] spare IO on the 12-pin header, WS2812B-V6 chain */
-#define PIN_SPARE_IO    GPIO_NUM_15   /* [PROP] the other spare on the header, unassigned */
+#define PIN_LED_DATA    GPIO_NUM_18   /* [PROP] 12-pin header J8 pin 11; WS2812B ECO data via SN74AHCT125N, 5 V */
+#define PIN_SPARE_IO    GPIO_NUM_15   /* [PROP] 12-pin header J8 pin 12; free (schematic alternate SD_D2 label unused in 1-bit SD) */
 #define PIN_BAT_ADC     GPIO_NUM_8    /* [SCH] [WS] BAT_ADC: R5 200K / R11 100K divider, 3:1 */
 #define PIN_PWR_KEY     GPIO_NUM_6    /* [WS] [SCH] PWR_KEY_Input, power key (active low): demo PWR_Key.h line 4 */
 #define PIN_PWR_HOLD    GPIO_NUM_7    /* [WS] [SCH] PWR_Control, holds battery power through T2: demo PWR_Key.h line 5 */

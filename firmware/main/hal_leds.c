@@ -1,9 +1,9 @@
-/* 4 x WS2812B-V6 on PIN_LED_DATA (GPIO18 on this board) through the RMT peripheral. [PROP]: the LEDs are not on the Waveshare board; this is the
- * Moonboy proposal from the working document (data on header J4 pin 7, 3V3 supply, firmware brightness cap).
+/* 4 LEDs (MB_NUM_LEDS = 4; the cart API drives four) on PIN_LED_DATA (GPIO18, 12-pin header J8 pin 11) through the RMT
+ * peripheral. [PROP]: the LEDs are not on the Waveshare board. On the prototype the 3.3 V GPIO18 drives an SN74AHCT125N
+ * level shifter (VCC 5 V) and a short WS2812B ECO 5 V strip segment; firmware applies the brightness cap.
  *
- * Bit timing is chosen inside the WS2812B-V6 datasheet ranges quoted in the working document:
- *   T0H 0.3 us (220..380 ns), T0L 0.9 us (580 ns..1 us), T1H 0.9 us (580 ns..1 us), T1L 0.6 us (580 ns..1 us),
- *   reset 300 us.
+ * Bit timing for 800 kHz WS2812B (GRB order):
+ *   T0H 0.3 us, T0L 0.9 us, T1H 0.9 us, T1L 0.6 us, reset 300 us.
  * The RMT encoder structure follows Espressif's ESP-IDF example examples/peripherals/rmt/led_strip (Apache-2.0). */
 #include <string.h>
 #include "hal.h"
