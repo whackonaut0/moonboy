@@ -210,6 +210,14 @@ static void sys_set(void *u, int k, int v)
 }
 static int sys_battery(void *u) { (void)u; return g_fake_batt_mv; }
 static const mb_sys_host_t g_syshost = { sys_cart_count, sys_cart_info, sys_launch, sys_get, sys_set, sys_battery, NULL };
+/* hwinfo().battery_mv follows the same --battery value as sys.battery(). The emulator is not a
+   board, so this callback returns 0 and only the always-present battery field is filled. */
+static int hwinfo_emu(void *u, mb_hwinfo_t *out)
+{
+    (void)u;
+    out->battery_mv = g_fake_batt_mv > 0 ? (uint32_t)g_fake_batt_mv : 0;
+    return 0;
+}
 
 /* Start the home screen. Returns 0, or -1 with a message (the caller then falls back to the plain list). */
 static int enter_home(char *msg, size_t msgsz)
@@ -1472,6 +1480,7 @@ int main(int argc, char **argv)
     mb_host_t host = {0};
     host.millis = h_millis; host.log = h_log; host.led_write = h_led; host.save_read = h_save_read; host.save_write = h_save_write;
     host.audio_lock = h_lock; host.audio_unlock = h_unlock;
+    host.hwinfo = hwinfo_emu;
     g_mb = mb_new(&host);
     if (!g_mb) { fprintf(stderr, "out of memory\n"); return 2; }
 

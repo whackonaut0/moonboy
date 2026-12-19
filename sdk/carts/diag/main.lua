@@ -250,6 +250,10 @@ function page_facts()
   fact(130, "THIS CART",  kb(h.cart_bytes))
   fact(142, "LUA HEAP",   kb(h.lua_used) .. " OF " .. kb(h.lua_limit))
   fact(154, "SCREEN",     h.screen_w .. "X" .. h.screen_h .. " AT " .. h.fps .. "FPS")
+  -- NOT PRESENT means a 0 reading only. It does not prove no cell is fitted: with USB plugged
+  -- in, the charger node can read battery-like voltage with no battery connected.
+  fact(166, "BATTERY",    h.battery_mv > 0 and (h.battery_mv .. " mV") or "NOT PRESENT",
+            h.battery_mv > 0 and 5 or 2)
   palette(GREY)
   center("THESE ARE THE SAME NUMBERS THE SERIAL LOG PRINTS", 190, 2)
   center("SEE docs/BRINGUP.md FOR WHAT STOPS THE DAY", 202, 2)

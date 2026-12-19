@@ -1330,6 +1330,7 @@ static int hw_stub(void *u, mb_hwinfo_t *out)
     out->sram_flat   = 77777;
     out->psram_total = 8388608;
     out->psram_free  = 5242880;
+    out->battery_mv  = 3972;
     snprintf(out->touch, sizeof out->touch, "CST3530");
     snprintf(out->board, sizeof out->board, "esp32s3");
     return 1;
@@ -1358,10 +1359,11 @@ static const char *HW_SRC =
     "  print('free=' .. tostring(h.sram_free) .. ' flat=' .. tostring(h.sram_flat))\n"
     "  print('pt=' .. tostring(h.psram_total) .. ' pf=' .. tostring(h.psram_free))\n"
     "  print('touch=' .. tostring(h.touch) .. ' board=' .. tostring(h.board))\n"
+    "  print('batt=' .. tostring(h.battery_mv))\n"
     /* Writing to the table must change nothing: the next call builds a fresh one. */
-    "  h.sram_free = 999 ; h.board = 'HACKED'\n"
+    "  h.sram_free = 999 ; h.board = 'HACKED' ; h.battery_mv = 1\n"
     "  local g = hwinfo()\n"
-    "  print('again=' .. tostring(g.sram_free) .. ' ' .. tostring(g.board))\n"
+    "  print('again=' .. tostring(g.sram_free) .. ' ' .. tostring(g.board) .. ' batt=' .. tostring(g.battery_mv))\n"
     "end\n";
 
 static void test_hwinfo(void)
@@ -1376,6 +1378,7 @@ static void test_hwinfo(void)
     CHECK_STR_HAS(g_log, "free=123456 flat=77777");
     CHECK_STR_HAS(g_log, "pt=8388608 pf=5242880");
     CHECK_STR_HAS(g_log, "touch=CST3530 board=esp32s3");
+    CHECK_STR_HAS(g_log, "batt=3972");
     /* The cart's own facts, checked against what the console says rather than against a written-down
        number, so this case does not need editing the day a default moves. */
     snprintf(want, sizeof want, "sw=%d sh=%d fps=%d", mb_screen_w(mb), mb_screen_h(mb), mb_fps(mb));
@@ -1383,7 +1386,7 @@ static void test_hwinfo(void)
     snprintf(want, sizeof want, "cart=%zu limit=%zu", g_imglen, mb_mem_limit(mb));
     CHECK_STR_HAS(g_log, want);
     /* A cart cannot write through it: the second call is a fresh table, not the one it just edited. */
-    CHECK_STR_HAS(g_log, "again=123456 esp32s3");
+    CHECK_STR_HAS(g_log, "again=123456 esp32s3 batt=3972");
     CHECK(g_hw_calls == 2);                        /* asked once per hwinfo() call, never cached */
     mb_free(mb);
 
@@ -1393,12 +1396,14 @@ static void test_hwinfo(void)
     CHECK_STR_HAS(g_log, "hardware=false");
     CHECK_STR_HAS(g_log, "free=nil flat=nil");
     CHECK_STR_HAS(g_log, "touch=nil board=nil");
+    CHECK_STR_HAS(g_log, "batt=0");              /* always present; 0 = absent or unknown */
     mb_free(mb);
 
     /* 3. A desktop host, which has no callback at all: the same, and the cart's own facts still work. */
     mb = run_cart_hw(HW_SRC, NULL, 1);
     CHECK_STR_HAS(g_log, "hardware=false");
     CHECK_STR_HAS(g_log, "pt=nil pf=nil");
+    CHECK_STR_HAS(g_log, "batt=0");
     snprintf(want, sizeof want, "cart=%zu", g_imglen);
     CHECK_STR_HAS(g_log, want);
     mb_free(mb);

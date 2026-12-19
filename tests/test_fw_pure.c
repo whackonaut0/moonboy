@@ -121,6 +121,11 @@ int main(void)
     }
     CHECK(mbfw_battery_mv(424) == 1279);                    /* 424 * 3 / 0.9945 = 1.2790 V */
 
+    /* Boot-time battery power latch: Waveshare demo PWR_Init (PWR_Key.c lines 50-58) holds power
+     * only when the power key (GPIO6, active low) is still low after the 100 ms delay. */
+    CHECK(mbfw_battery_latch_on(0) == 1);                   /* key held low at boot: drive hold high */
+    CHECK(mbfw_battery_latch_on(1) == 0);                   /* key released: leave hold low */
+
     /* LED byte order and cap */
     uint8_t rgb[MB_NUM_LEDS][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
     uint8_t grb[MB_NUM_LEDS * 3];

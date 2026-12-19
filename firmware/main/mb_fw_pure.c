@@ -72,6 +72,11 @@ uint32_t mbfw_battery_mv(uint32_t adc_mv)
     return (adc_mv * 2000u + 331u) / 663u;
 }
 
+int mbfw_battery_latch_on(int pwr_key_level)
+{
+    return pwr_key_level == 0;             /* power key is active low: low = held at boot */
+}
+
 void mbfw_leds_to_grb(const uint8_t rgb[MB_NUM_LEDS][3], int cap, uint8_t out[MB_NUM_LEDS * 3])
 {
     if (cap < 0) cap = 0;

@@ -34,6 +34,39 @@ seq_in="6-7:X;12-13:X;18-19:X;24-25:X;30-31:X;36-37:X;42-43:Y;48-49:Y"
 out="$("$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 90 --input "$seq_in" 2>&1 || true)"
 echo "$out" | grep -q "state=running" || { echo "FAIL: diag did not survive a walk through its pages:" >&2; echo "$out" >&2; exit 1; }
 
+# 1b. hwinfo().battery_mv follows --battery (the same input sys.battery() uses), and the diag
+#     FACTS page draws a battery row: BATTERY <n> mV, or NOT PRESENT when the reading is 0.
+BT="$T/battcart"; mkdir -p "$BT"
+printf 'function _update()\n  print("bt=" .. hwinfo().battery_mv)\nend\n' > "$BT/main.lua"
+out="$("$EMU" "$(winpath "$BT")" --headless --frames 2 --battery 3710 2>&1 || true)"
+echo "$out" | grep -q "bt=3710" || { echo "FAIL: hwinfo().battery_mv did not follow --battery 3710:" >&2; echo "$out" >&2; exit 1; }
+out="$("$EMU" "$(winpath "$BT")" --headless --frames 2 --battery 0 2>&1 || true)"
+echo "$out" | grep -q "bt=0" || { echo "FAIL: hwinfo().battery_mv was not 0 for --battery 0:" >&2; echo "$out" >&2; exit 1; }
+# The FACTS page is the sixth page: five X presses from the start.
+"$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 60 --battery 3710 --png-scale 1 \
+    --input "6-7:X;12-13:X;18-19:X;24-25:X;30-31:X" --png "$(winpath "$T/facts_bat.png")" >/dev/null 2>&1
+"$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 60 --battery 0 --png-scale 1 \
+    --input "6-7:X;12-13:X;18-19:X;24-25:X;30-31:X" --png "$(winpath "$T/facts_none.png")" >/dev/null 2>&1
+python3 -I - "$(winpath "$T/facts_bat.png")" "$(winpath "$T/facts_none.png")" <<'PY'
+import sys
+from PIL import Image
+a = Image.open(sys.argv[1]).convert('RGB')
+b = Image.open(sys.argv[2]).convert('RGB')
+if a.size != (320, 240):
+    sys.exit("FAIL: FACTS screenshot is %s, expected 320x240" % (a.size,))
+# The battery row is the fact row at y=166, label at x=14 and value at x=150. Check the value
+# column itself has ink in both cases, so a value drawn in the background shade cannot pass.
+box = (150, 165, 310, 178)
+ra, rb = a.crop(box), b.crop(box)
+if len(set(ra.getdata())) < 2:
+    sys.exit("FAIL: no battery value drawn on the FACTS page with --battery 3710")
+if len(set(rb.getdata())) < 2:
+    sys.exit("FAIL: no battery value drawn on the FACTS page with --battery 0")
+if ra.tobytes() == rb.tobytes():
+    sys.exit("FAIL: the FACTS battery value did not change between 3710 mV and 0")
+print("diag FACTS battery row: shown for 3710 mV, different for 0")
+PY
+
 # 2. Twelve voices. Page 5 is four X presses away; A is the twelve-note chord.
 "$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 120 \
     --input "6-7:X;12-13:X;18-19:X;24-25:X;40-41:A" --wav "$(winpath "$T/chord.wav")" >/dev/null 2>&1

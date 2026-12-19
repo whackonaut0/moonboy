@@ -36,6 +36,7 @@ typedef struct {
     int32_t  sram_flat;      /* internal SRAM left after the sheet and one framebuffer; may be negative */
     uint32_t psram_total;    /* 0 = no PSRAM found */
     uint32_t psram_free;
+    uint32_t battery_mv;     /* battery voltage, millivolts; 0 = absent or unknown */
     char     touch[16];      /* the touch controller that answered: "CST328", "CST3530", "" = neither */
     char     board[24];      /* "esp32s3", "" = unknown */
 } mb_hwinfo_t;

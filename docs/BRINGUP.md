@@ -13,7 +13,8 @@ need to know before you start; the firmware works it out.
 
 ## Safety first
 
-* This checklist does not cover the battery. **No battery comes with this board.** If you fit one, use a protected 3.7 V LiPo with the correct MX1.25 plug and polarity for Waveshare's header, checked against their documentation - a reversed cell can vent or catch fire. The power-key and battery behaviour is still an open question to Waveshare (O-1 to O-5, O-9).
+* This checklist does not cover the battery. **No battery comes with this board.** If you fit one, use a protected 3.7 V LiPo with the correct MX1.25 plug and polarity for Waveshare's header, checked against their documentation - a reversed cell can vent or catch fire. Power-key and battery behaviour is still an open question to Waveshare (O-1 to O-5, O-9).
+* **Booting on battery:** hold the power key (GPIO6, active low) while the board starts. After 100 ms the firmware latches battery power by driving GPIO7 high (Waveshare demo `PWR_Init`, `PWR_Key.c` lines 50-58). On USB the board stays powered regardless. This is a boot-time power hold only: no shutdown, no long-press menu, no sleep or deep-sleep, and no charge logic.
 * Do not attach the LED strip or the button expander for the first run. The firmware works without them (BOOT button = A).
 * Do not leave a charging battery unattended during bring-up.
 
@@ -41,6 +42,7 @@ The firmware prints a hardware report between `---- hardware report ----` lines.
 | ...and **no** `0x20 (MCP23017 button expander, ours)` yet - the expander is not attached for the first run | [ ] | |
 | `touch bus: CST328 at 0x1A (V1 board)` **or** `CST3530 at 0x58 (V2 board)` | [ ] | which: __________ |
 | `battery <n> mV`, or `battery not present (0 mV)` if nothing is fitted (or `no battery reading on this board` if the ADC fails to start) | [ ] | reads ____ mV (multimeter: ____ mV) |
+| `battery power hold on (power key level 0)` on battery, or `battery power hold off` when booted without holding the key | [ ] | |
 | `ST7789 ready, landscape 320x240, orientation A` | [ ] | |
 | `I2S -> PCM5101 at <rate> Hz, data out on GPIO47, volume <n>` | [ ] | rate ____ volume ____ |
 | `no usable SD card (...)` or `SD card mounted: ...` | [ ] | card in slot? Y / N |

@@ -83,6 +83,24 @@ esp_err_t hal_panel_reset(int pin)
     return ESP_OK;
 }
 
+/* Battery power hold at boot, the minimum from Waveshare's PWR_Init (PWR_Key.c lines 50-58): the
+ * board stays on from battery only if GPIO7 (PWR_Control) is driven high after the power key on
+ * GPIO6 is seen held (active low) at boot. No loop, no long-press, no shutdown, no sleep. */
+esp_err_t hal_battery_power_hold(void)
+{
+    gpio_reset_pin(PIN_PWR_KEY);
+    gpio_set_direction(PIN_PWR_KEY, GPIO_MODE_INPUT);
+    gpio_reset_pin(PIN_PWR_HOLD);
+    gpio_set_direction(PIN_PWR_HOLD, GPIO_MODE_OUTPUT);
+    gpio_set_level(PIN_PWR_HOLD, 0);
+    vTaskDelay(pdMS_TO_TICKS(100));            /* time to hold the power key at boot */
+    int key = gpio_get_level(PIN_PWR_KEY);
+    int hold = mbfw_battery_latch_on(key);
+    if (hold) gpio_set_level(PIN_PWR_HOLD, 1);
+    ESP_LOGI(TAG, "battery power hold %s (power key level %d)", hold ? "on" : "off", key);
+    return ESP_OK;
+}
+
 static void battery_adc_init(void)
 {
     if (s_bat_adc_tried) return;

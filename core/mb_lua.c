@@ -502,6 +502,8 @@ static int f_mem(lua_State *L) { lua_pushnumber(L, (lua_Number)getmb(L)->mem_use
  *     lua_used    Lua heap in use, bytes          lua_limit  the heap this cart is allowed
  *     screen_w    screen_h    fps
  *     hardware    true only on a real board
+ *     battery_mv  battery voltage, millivolts; 0 = absent or unknown (always present, also on a
+ *                 desktop host that has a battery flag)
  *
  * Only when hardware is true, from the firmware:
  *     sram_free   free internal SRAM, bytes
@@ -528,6 +530,7 @@ static int f_hwinfo(lua_State *L)
     memset(&hw, 0, sizeof hw);
     int have = mb->host.hwinfo ? mb->host.hwinfo(mb->host.user, &hw) : 0;
     lua_pushboolean(L, have != 0); lua_setfield(L, -2, "hardware");
+    HW_INT("battery_mv", hw.battery_mv);   /* always present; 0 = absent or unknown */
     if (have) {
         /* Terminate defensively: a host that filled these with strncpy may have left them unterminated,
            and this string goes straight into Lua. */

@@ -45,6 +45,12 @@ uint32_t mbfw_buttons_from_mcp(uint8_t gpioa, uint8_t gpiob);
  * BAT_Driver.c line 113. Returns 0 for out-of-range input. */
 uint32_t mbfw_battery_mv(uint32_t adc_mv);
 
+/* Boot-time battery power latch decision, from Waveshare's ESP-IDF demo PWR_Init (PWR_Key.c lines
+ * 50-58): after the control pin is driven low and held for 100 ms, turn the hold on only if the
+ * power key (GPIO6) still reads low (pressed, active low). Returns 1 to drive the hold pin high.
+ * This is a boot-time power-hold only, not power management. */
+int mbfw_battery_latch_on(int pwr_key_level);
+
 /* LED data for 4 x WS2812B: RGB (as the core provides) to GRB byte order, each channel scaled by cap/255. */
 void mbfw_leds_to_grb(const uint8_t rgb[MB_NUM_LEDS][3], int cap, uint8_t out[MB_NUM_LEDS * 3]);
 

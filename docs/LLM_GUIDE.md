@@ -473,6 +473,7 @@ Always present, because the console knows them wherever it is running:
 | `lua_used`, `lua_limit` | Lua heap in use and allowed, in bytes |
 | `screen_w`, `screen_h`, `fps` | the screen this cart asked for, and its frame rate |
 | `hardware` | **true only on a real Moonboy board** |
+| `battery_mv` | battery voltage in millivolts; **0 = absent or unknown**. Read-only; it may be 0 on a board with no battery fitted, and a non-zero reading with USB power does not prove a cell is connected |
 
 Present **only when `hardware` is true**, filled in by the firmware:
 

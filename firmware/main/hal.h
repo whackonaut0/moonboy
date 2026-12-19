@@ -55,6 +55,8 @@ extern "C" {
 #define PIN_LED_DATA    GPIO_NUM_18   /* [PROP] spare IO on the 12-pin header, WS2812B-V6 chain */
 #define PIN_SPARE_IO    GPIO_NUM_15   /* [PROP] the other spare on the header, unassigned */
 #define PIN_BAT_ADC     GPIO_NUM_8    /* [SCH] [WS] BAT_ADC: R5 200K / R11 100K divider, 3:1 */
+#define PIN_PWR_KEY     GPIO_NUM_6    /* [WS] [SCH] PWR_KEY_Input, power key (active low): demo PWR_Key.h line 4 */
+#define PIN_PWR_HOLD    GPIO_NUM_7    /* [WS] [SCH] PWR_Control, holds battery power through T2: demo PWR_Key.h line 5 */
 
 #define I2C_ADDR_MCP23017   0x20      /* [PROP] button expander, A2:A0 = 000 */
 #define I2C_ADDR_QMI8658    0x6B      /* [WS] IMU */
@@ -91,6 +93,10 @@ esp_err_t hal_panel_init(void);                               /* backlight off, 
 esp_err_t hal_backlight(int percent);                         /* 0..100, LEDC on PIN_LCD_BL */
 esp_err_t hal_panel_reset(int pin);                           /* 10 ms low, 10 ms high */
 esp_err_t hal_battery_mv(int *mv);                            /* battery mV, 0 when absent; ESP_ERR_NOT_SUPPORTED if the ADC will not start */
+/* Boot-time battery power hold only, copied from Waveshare's PWR_Init (PWR_Key.c lines 50-58):
+ * GPIO6 input, GPIO7 output low, wait 100 ms, drive GPIO7 high only if GPIO6 is still low.
+ * This is a power-hold, NOT power management: no long-press menu, no shutdown, no sleep. */
+esp_err_t hal_battery_power_hold(void);
 
 /* ---- shared SPI bus --------------------------------------------------------------------------------------------- */
 esp_err_t hal_spi_init(void);

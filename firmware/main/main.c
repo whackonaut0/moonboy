@@ -143,6 +143,7 @@ static int fw_hwinfo(void *user, mb_hwinfo_t *out)
     out->sram_free   = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     out->psram_total = (uint32_t)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
     out->psram_free  = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    out->battery_mv  = g_batt_mv;                         /* 0 = absent or unknown, as read at boot and every 5 s */
     snprintf(out->touch, sizeof out->touch, "%s", hal_touch_kind());
     snprintf(out->board, sizeof out->board, "%s", CONFIG_IDF_TARGET);
     return g_hw_boot_ok ? 1 : 0;      /* 0 before hardware_report() has run: say nothing rather than zeros */
@@ -426,6 +427,7 @@ static void  fw_bulk_free(void *p) { heap_caps_free(p); }
 void app_main(void)
 {
     ESP_LOGI(TAG, "Moonboy firmware %s", MB_VERSION_STR);
+    hal_battery_power_hold();             /* boot-time hold only: keep battery power if the power key is held */
     {
         static const mb_allocators_t A = { fw_fast, fw_fast_free, fw_bulk, fw_bulk_free };
         mb_set_allocators(&A);
