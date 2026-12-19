@@ -7,7 +7,7 @@ console and which a game may not change. The console carries three - Concert Har
 Vibraphone (20) - because that is what its own menus need. Everything a game plays travels with the
 game, in its cart, as `bank.mbsf`.
 
-This file lists `data/soundfonts/default.mbsf`, the soundfont Moonside Editor starts every project with.
+This file lists `data/soundfonts/default.mbsf`, the soundfont Moon Studio starts every project with.
 On export the editor trims it in C to the instruments the project's sounds use, keeping their original
 numbers, and writes that as the cart's `bank.mbsf` (a project with no sounds writes none). The full
 set is 1,108 KB of a 5 MB cart, and a game needing twelve instruments should not carry forty-eight.

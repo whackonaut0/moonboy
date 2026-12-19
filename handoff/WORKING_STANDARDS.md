@@ -79,7 +79,7 @@ The cart format's contract. The exporter omits zero values to save space; the en
 field as zero. Never `nil`, never an error.
 
 The engine broke this in exactly one line — a walk speed read without a fallback — and a hand-written
-minimal project died on frame one. Nothing in the editor could ever have shown it, because Apollo
+minimal project died on frame one. Nothing in the editor could ever have shown it, because Moon Studio
 writes all ~1,300 fields whenever it saves. **Only a minimal project reaches those paths**, which is
 why `sdk/examples/hello` exists and is tested.
 
@@ -96,7 +96,7 @@ written down at all.
 
 ## 9. Ship the build
 
-When Apollo, the emulator or the firmware changes, the director should not have to ask for the
+When Moon Studio, the emulator or the firmware changes, the director should not have to ask for the
 current version. Version numbers on every build. Documents as printable PDFs.
 
 ## 10. Never hand-edit a generated file

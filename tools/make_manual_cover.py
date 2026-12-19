@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the manual's cover page: docs/manual/cover.png.
 
-A4 at 150 dpi. Night sky, the Moonboy mark, the Apollo editor icon, and a row of Moon of the Dead's
+A4 at 150 dpi. Night sky, the Moonboy mark, the Moon Studio icon, and a row of Moon of the Dead's
 own sprites along the bottom, so the cover is made of the project's real art and nothing invented.
 """
 import math, os, random, sys
@@ -93,10 +93,10 @@ def build():
     # --- title block
     centred(d, 'THE MANUAL', 690, font('Bold', 70), MINT, track=10)
     d.rectangle([(W - 380) // 2, 800, (W + 380) // 2, 802], fill=MINT_D)
-    centred(d, 'Console  ·  Firmware  ·  SDK  ·  Moonside Editor', 834, font('Light', 29), MUTED)
+    centred(d, 'Console  ·  Firmware  ·  SDK  ·  Moon Studio', 834, font('Light', 29), MUTED)
 
-    # --- the Moonside editor icon
-    ap = trimmed(os.path.join(M, 'logo-apollo.png'))
+    # --- the Moon Studio editor icon
+    ap = trimmed(os.path.join(M, 'logo-moonstudio.png'))
     aw = 440
     ap = ap.resize((aw, int(ap.height * aw / ap.width)), Image.LANCZOS)
     img.paste(ap, ((W - aw) // 2, 920), ap)

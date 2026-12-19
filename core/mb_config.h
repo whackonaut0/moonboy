@@ -95,7 +95,7 @@
 
 /* ---- cart / save ---------------------------------------------------- */
 /* Six files make a cart, plus one per map: maps are loaded one at a time so the console holds one
-   map's ground rather than every map's at once, and Apollo allows 64 maps. A file entry is a name,
+   map's ground rather than every map's at once, and Moon Studio allows 64 maps. A file entry is a name,
    a pointer and a length - 40 bytes - so this ceiling costs under 4 KB of the device's memory. */
 #define MB_CART_MAX_FILES   80
 /* A cart was capped at 512 KB when carts were expected to live in RAM alongside the engine, then

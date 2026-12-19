@@ -5,7 +5,7 @@
 # It also checks the two budgets that are invisible until the hardware says no: the 256-tile sheet and the
 # console's 512 x 512 pixel map. A map that is too big must be REFUSED with a message, not quietly cut.
 set -e
-APOLLO="$1"; EMU="$2"
+MOONSTUDIO="$1"; EMU="$2"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 
@@ -37,9 +37,9 @@ PY
 # (A block of four probes lived here that ran the same export with different imports, to find which
 # input was to blame for the Windows fault. The answer was none of them - they failed in an
 # alternating pattern no input explains - so they have been taken out again. See the note above the
-# _Exit in apollo2.c for where that search ended up.)
+# _Exit in moonstudio.c for where that search ended up.)
 set +e
-"$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt" 2> "$T/err.txt"
+"$MOONSTUDIO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart" "$T/p.moon" > "$T/report.txt" 2> "$T/err.txt"
 rc=$?
 set -e
 if [ "$rc" -ne 0 ]; then
@@ -50,7 +50,7 @@ if [ "$rc" -ne 0 ]; then
   else
     echo "  --- backtrace ---" >&2
     gdb -batch -ex run -ex "bt full" -ex quit --args \
-      "$APOLLO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart2" "$T/p.moon" 2>&1 \
+      "$MOONSTUDIO" --import "$T/tiles.png" --import "$T/hero.png" --paint --export "$T/cart2" "$T/p.moon" 2>&1 \
       | tail -40 | sed 's/^/  /' >&2 || echo "  (gdb produced nothing)" >&2
   fi
   exit 1
@@ -99,7 +99,7 @@ echo "ok   holds ${live}B, peaked at ${peak}B, of the ${cap}B this cart is allow
 # have chosen a player sprite, written a line of dialogue or made a single enemy. That cart has to
 # run. It did not: an unset sprite left a bare "D." in data.lua, which is a syntax error, so the
 # whole cart failed to load and the error pointed at the wrong line.
-"$APOLLO" --import "$T/tiles.png" --paint --export "$T/first" "$T/first.moon" > /dev/null 2>&1
+"$MOONSTUDIO" --import "$T/tiles.png" --paint --export "$T/first" "$T/first.moon" > /dev/null 2>&1
 [ -f "$T/first/data.lua" ] || { echo "FAIL: a first export produced no data.lua" >&2; exit 1; }
 "$EMU" --pack "$T/first.mbc" "$T/first" > /dev/null 2>&1
 first=$("$EMU" "$T/first.mbc" --headless --frames 60 2>&1 || true)
@@ -129,7 +129,7 @@ open(d + "/ob.moon.world", "w").write(
     "[tileset]\nsheet = 0\n\n[map 0]\nname = Over\nsize = %d %d\nlayer 0\n%s\n" % (W, H, rows))
 OBPY
 set +e
-obmsg=$("$APOLLO" --import "$T/noise.png" --export "$T/overbudget" "$T/ob.moon" 2>&1)
+obmsg=$("$MOONSTUDIO" --import "$T/noise.png" --export "$T/overbudget" "$T/ob.moon" 2>&1)
 obrc=$?
 set -e
 [ $obrc -ne 0 ] || { echo "FAIL: a project past the tile budget was accepted" >&2; exit 1; }
@@ -138,7 +138,7 @@ printf '%s' "$obmsg" | grep -q "too many" || { echo "FAIL: the over-budget messa
 echo "ok   a project past the tile budget is refused, without crashing"
 
 # a map the console cannot hold must be refused, with a message that says what to do
-"$APOLLO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
+"$MOONSTUDIO" --import "$T/tiles.png" --paint --export "$T/toobig" "$T/big.moon" >/dev/null 2>&1 || true
 python3 - "$T" "$ROOT/core/mb_config.h" << 'PY'
 import sys, subprocess, os, re
 d = sys.argv[1]
@@ -153,7 +153,7 @@ open(d + "/big.moon.world", "w").write(
             for l in range(5)))
 PY
 set +e
-msg=$("$APOLLO" --import "$T/tiles.png" --export "$T/toobig" "$T/big.moon" 2>&1)
+msg=$("$MOONSTUDIO" --import "$T/tiles.png" --export "$T/toobig" "$T/big.moon" 2>&1)
 rc=$?
 set -e
 [ $rc -ne 0 ] || { echo "FAIL: a map one tile past the ceiling was accepted; the console cannot hold it" >&2; exit 1; }
@@ -164,7 +164,7 @@ echo "ok   an oversized map is refused, and the message says the limit"
 # every behaviour standing in the room - the exporter's actor loop and the engine's actor code both
 # run zero times without them, so the test would pass while neither of them worked.
 if [ -n "$EMU" ]; then
-  # The cart Apollo itself packed, not one re-packed here: this is the path from the export button to
+  # The cart Moon Studio itself packed, not one re-packed here: this is the path from the export button to
   # the emulator, which is the whole claim the editor makes.
   [ -f "$T/cart.mbc" ] || { echo "FAIL: the export produced no .mbc to play" >&2; exit 1; }
   out=$("$EMU" "$T/cart.mbc" --headless --frames 300 2>&1 || true)
@@ -173,5 +173,5 @@ if [ -n "$EMU" ]; then
   # the actors live in the map files now, one map to a file, not in data.lua
   n=$(cat "$T/cart"/map*.lua 2>/dev/null | grep -o "who={[^}]" | wc -l)
   [ "$n" -ge 1 ] || { echo "FAIL: nothing was placed, so the actor path was never exercised" >&2; exit 1; }
-  echo "ok   the .mbc Apollo packed plays, with actors on the map"
+  echo "ok   the .mbc Moon Studio packed plays, with actors on the map"
 fi

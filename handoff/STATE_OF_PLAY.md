@@ -11,7 +11,7 @@
 | **Core console** | works. Drawing, sprites, maps, input, sound, save |
 | **Emulator** | works, bit-identical to the console by design |
 | **Firmware** | builds; **never flashed to a board** |
-| **Apollo** | 23 tabs, authoring works end to end for top-down games and side-on platformers |
+| **Moon Studio** | 23 tabs, authoring works end to end for top-down games and side-on platformers |
 | **Engine (`engine2.lua`)** | top-down games and side-on platformers work end to end (player physics; actors stay top-down in side-on — see below) |
 | **Launcher** | works, 320 × 240 |
 | **Sound** | works. 3 console instruments, carts bring their own |
@@ -33,12 +33,12 @@ cover cell are reported-only (Phase 2 findings #3 and #4), and no slopes, ladder
 or new cart API were added.
 
 **20 authorable fields are not read by the engine.** Each is listed with a reason in
-`name_unread_reason()` in `apollo/apollo2.c`, the guard matches whole field names (it no longer
+`name_unread_reason()` in `moonstudio/moonstudio.c`, the guard matches whole field names (it no longer
 lets `gravity` hide behind `gravity_on` or comments, and `gravity_on` is explicitly required), and
 **the build fails if anyone adds a new unread field without giving a reason.** The five parked
 platformer entries are gone; `title` and `move` were exposed as genuinely unread by the fixed guard.
 
-**There is no LED action in Apollo.** The console drives its four LEDs from Lua, but the editor has
+**There is no LED action in Moon Studio.** The console drives its four LEDs from Lua, but the editor has
 no event for them, so a game made entirely in the editor cannot light them. In the ledger as
 UNASSIGNED.
 
@@ -70,11 +70,11 @@ folding ~22 state variables into one table.
 it fire, because in Lua only `nil` and `false` are falsy. **The exporter must omit blank refs, not
 write them.** This nearly shipped: every trigger would have demanded a nonexistent item.
 
-### Apollo writes every field when it saves
+### Moon Studio writes every field when it saves
 
 ~1,300 lines, whether you set them or not. Consequences:
 
-* Comments you put in a `.apollo` file disappear on the first save. Explanations go in a README beside it.
+* Comments you put in a `.moonstudio` file disappear on the first save. Explanations go in a README beside it.
 * **Code paths that handle missing fields are never exercised by a saved project.** Only a
   hand-written minimal one reaches them. That is what `sdk/examples/hello` is for.
 
@@ -91,7 +91,7 @@ working perfectly on a laptop. **If both the emulator and the console need it, i
 
 ### Windows CI runs MSYS2 with native binaries
 
-`moonboy-emu` and `apollo2` are native Windows programs; the shell is MSYS. A `/tmp/...` path means
+`moonboy-emu` and `moonstudio` are native Windows programs; the shell is MSYS. A `/tmp/...` path means
 nothing to them. `tools/_winpath.sh` translates — use it for every path handed to a native binary.
 `cygpath` is **not** present in that shell, so the `pwd -W` fallback is the one that actually works.
 
@@ -107,7 +107,7 @@ with the arithmetic.
 
 | | |
 |---|---|
-| Error sound, sfx 8 | reserved and deliberately unwritten — **the director is writing it himself** in Apollo. Leave it alone |
+| Error sound, sfx 8 | reserved and deliberately unwritten — **the director is writing it himself** in Moon Studio. Leave it alone |
 | Boot chime | a placeholder. The director is rewriting it. **Do not "improve" it on your own initiative** |
 | Placeholder sprite spec | written (`claude/placeholder-art-spec.md`), art not yet delivered |
 | NPC dialogue step list | proposed, never selected |

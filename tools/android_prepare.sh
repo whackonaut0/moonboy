@@ -19,16 +19,16 @@ done
 
 # Moon of the Dead, built from its project the same way the Windows package builds it, so the phone
 # and the desktop ship the same games. Without this the APK carried three diagnostics and no game.
-APOLLO=""
-for p in "$ROOT/build/apollo/apollo2" "$ROOT/build-linux/apollo/apollo2"; do
-  [ -x "$p" ] && APOLLO="$p" && break
+MOONSTUDIO=""
+for p in "$ROOT/build/moonstudio/moon-studio" "$ROOT/build-linux/moonstudio/moon-studio"; do
+  [ -x "$p" ] && MOONSTUDIO="$p" && break
 done
 # A missing Pillow or a broken export must not cost everyone the APK, so this whole step is allowed
 # to fail and only says so.
-if [ -n "$APOLLO" ] && command -v python3 > /dev/null 2>&1; then
+if [ -n "$MOONSTUDIO" ] && command -v python3 > /dev/null 2>&1; then
   DEMO="$(mktemp -d)"
   if python3 "$ROOT/tools/make_demo.py" "$DEMO" > /dev/null 2>&1 &&
-     ( cd "$DEMO" && "$APOLLO" --export cart moon-of-the-dead.moon > /dev/null 2>&1 ) &&
+     ( cd "$DEMO" && "$MOONSTUDIO" --export cart moon-of-the-dead.moon > /dev/null 2>&1 ) &&
      [ -f "$DEMO/cart.mbc" ]; then
     cp "$DEMO/cart.mbc" "$ASSETS/moon-of-the-dead.mbc"
     echo "moon-of-the-dead.mbc" >> "$ASSETS/index.txt"
@@ -37,6 +37,6 @@ if [ -n "$APOLLO" ] && command -v python3 > /dev/null 2>&1; then
   fi
   rm -rf "$DEMO"
 else
-  echo "note: no Apollo build found, so Moon of the Dead is not in this APK" >&2
+  echo "note: no Moon Studio build found, so Moon of the Dead is not in this APK" >&2
 fi
 echo "done: now run  cd android && ./gradlew assembleDebug"

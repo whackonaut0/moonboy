@@ -21,7 +21,7 @@ cmake -S "$ROOT" -B "$ROOT/build-win" -G Ninja \
   -DCMAKE_PREFIX_PATH="$SDL" \
   -DMB_BUILD_TESTS=OFF
 cmake --build "$ROOT/build-win" -j"$(nproc)"
-for f in apollo/apollo2.exe emu/moonboy-emu.exe; do
+for f in moonstudio/Moon Studio.exe emu/moonboy-emu.exe; do
   [ -f "$ROOT/build-win/$f" ] || { echo "FAIL: $f was not built as a Windows binary" >&2; exit 1; }
 done
-echo "ok   Windows build in build-win/  (Apollo: build-win/apollo/apollo2.exe)"
+echo "ok   Windows build in build-win/  (Moon Studio: build-win/moonstudio/Moon Studio.exe)"

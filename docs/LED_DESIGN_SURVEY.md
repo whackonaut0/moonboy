@@ -3,13 +3,13 @@
 **Round 20, Order 2. Survey only: facts with file and line citations, no design decisions.**
 Date: 2026-12-18 (UTC).
 
-The Director's ruling is recorded in `docs/DECISIONS_LEDGER.md`: LED strip behavior in Moonside
+The Director's ruling is recorded in `docs/DECISIONS_LEDGER.md`: LED strip behavior in Moon Studio
 Editor becomes a product priority once the editor can make full games; behavior is menu-programmed;
 the console-side Lua calls (`led()` and `ledall()`) already exist. Hardware note: the strip is still
 `[PROP]` and LED brightness is in AWAITING HARDWARE, so everything here is emulator-verified until
 hardware day.
 
-## 1. Engine hooks in `apollo/engine2.lua` today
+## 1. Engine hooks in `moonstudio/engine2.lua` today
 
 There is **no event bus, no callback table and no generic "hook" API** in the engine. The points
 below are ordinary code locations where a game event happens. To carry an LED response, a new call
@@ -17,7 +17,7 @@ or event record would have to be added at these points (or in the editor/export 
 them). `led()` and `ledall()` are global cart Lua calls (`core/mb_lua.c:369-385`, registered at
 `core/mb_lua.c:725`); the engine does not call them anywhere today.
 
-| Director's event | Hook point in `apollo/engine2.lua` | What exists there | What it carries |
+| Director's event | Hook point in `moonstudio/engine2.lua` | What exists there | What it carries |
 |---|---|---|---|
 | Spawn | `spawn_actors` 949; `spawn_at` 1981-1997; action spawn enemy/NPC in `do_action` 2325-2331 | Actors are created from the map (on `load_map`, 1705-1710) or by a trigger action (kind 13/14) | Position, enemy/NPC id, count. No outward signal |
 | Spawn (projectiles/effects) | `shot_spawn` 1130-1143; `fx_spawn` 242-250; `split_actor` 1296-1312; `st_turn_actor` 1629-1637 | Projectiles, one-shot effects, split deaths, status turn-into | Position, id. `fx_spawn` also plays its sound and sets shake/light (`U.shake_*`, `U.light_*`) |
@@ -34,9 +34,9 @@ them). `led()` and `ledall()` are global cart Lua calls (`core/mb_lua.c:369-385`
 
 ### Trigger "when" collision — STOP-AND-REPORT
 
-The editor's "When" dropdown offers eight labels (`apollo/gamedata.c:713-716`, field range 0..7 at
-`apollo/gamedata.c:855`) and `apollo/export.c:663-668` writes `when` straight through. The engine
-reads only four values (`apollo/engine2.lua:2443-2448`):
+The editor's "When" dropdown offers eight labels (`moonstudio/gamedata.c:713-716`, field range 0..7 at
+`moonstudio/gamedata.c:855`) and `moonstudio/export.c:663-668` writes `when` straight through. The engine
+reads only four values (`moonstudio/engine2.lua:2443-2448`):
 
 - `when == 0` → inside box (matches label 0, "The player steps in")
 - `when == 1` → inside and `btnp(A)` (label 1 is "The player leaves"; label 2 is press button)
@@ -46,11 +46,11 @@ reads only four values (`apollo/engine2.lua:2443-2448`):
   meanings) have no branch in the engine.
 
 So the editor labels for indices 1-7 do not match what the engine does, and "a variable changes",
-"an actor here dies" and "the player touches it" do not fire at all in `apollo/engine2.lua`. This is
+"an actor here dies" and "the player touches it" do not fire at all in `moonstudio/engine2.lua`. This is
 a pre-existing trigger defect, not an LED feature, and is reported here only because the survey
 relies on trigger behavior as a possible carrier for discrete LED events.
 
-**Resolved in Round 21 (2026-12-18, UTC).** `apollo/engine2.lua` now honors all eight labels in
+**Resolved in Round 21 (2026-12-18, UTC).** `moonstudio/engine2.lua` now honors all eight labels in
 the editor's order: 0 The player steps in (inside the box), 1 The player leaves (inside-to-outside
 edge), 2 The player presses the button here (`inside and btnp(A)`), 3 The map starts, 4 A timer,
 over and over, 5 A variable changes, 6 An actor here dies, 7 The player touches it. The existing
@@ -62,9 +62,9 @@ condition, repeat and delay gates still apply. Red and green proofs are in `test
 |---|---|---|---|
 | "a sprite acts" | Player attack `player_attack` 1366-1428; actor attack `update_actors` 1519-1545; projectile hit/miss `update_shots` 1158-1248; spawn `spawn_at` 1981; action points in `do_action` 2305-2380 | No action or event exposes these to a menu rule; the engine has no generic actor-action event | Yes: a defined event (or continuous state) and an LED action/rule that reads it |
 | "an enemy approaches" | Distances computed in `notices` 422-450, `update_actors` 1468-1474 and 1519-1545; trigger boxes `update_triggers` 2429-2476 | No. Trigger boxes are discrete/repeat entry tests, not distance or approach state. Trigger "when" mapping is also mismatched (see collision above) | Yes: continuous proximity state (e.g. nearest-enemy distance or an `approaching` flag) evaluated each frame, with no editor field today |
-| "a monster evolves" | Status expiry `st_tick` 229-235 (`on_end == 2` with `becomes`) calls `st_turn_actor` 1629-1637; status `on_end`/`becomes` fields are `apollo/gamedata.c:633-634` | The code point exists and is authorable through a status record, but the engine emits no event; an editor trigger cannot listen for it | Yes: wire the turn-into point to an LED rule or event |
+| "a monster evolves" | Status expiry `st_tick` 229-235 (`on_end == 2` with `becomes`) calls `st_turn_actor` 1629-1637; status `on_end`/`becomes` fields are `moonstudio/gamedata.c:633-634` | The code point exists and is authorable through a status record, but the engine emits no event; an editor trigger cannot listen for it | Yes: wire the turn-into point to an LED rule or event |
 | Spawn | `spawn_actors` 949, `spawn_at` 1981, `do_action` 2325-2331, `shot_spawn` 1130, `fx_spawn` 242 | Only through triggers/actions, and only the actions listed above exist | Yes for an LED response |
-| Hit / HP change | `hit_actor` 1314, `hurt_player` 1270, status/tile/item paths listed above | No event; statuses/effects can play a sound today (`status_t` sounds `apollo/gamedata.c:629-630`, `effect_t` sound 598, projectile sounds 579-583) | Yes |
+| Hit / HP change | `hit_actor` 1314, `hurt_player` 1270, status/tile/item paths listed above | No event; statuses/effects can play a sound today (`status_t` sounds `moonstudio/gamedata.c:629-630`, `effect_t` sound 598, projectile sounds 579-583) | Yes |
 | Pickup | `update_drops` 1094-1108, `U.picked` 1102, `inv_add` 1001 | No event; only a HUD message field `U.picked` | Yes |
 | Death | `hit_actor` 1334-1341, `update_death` 2957-2980, game over 2358 | No event | Yes |
 | Transition | `do_action` 2333-2341, `load_map` 1705-1712, `_init` 1714 | Trigger action "Go to another map" exists; no event out | Yes for an LED response |
@@ -77,41 +77,41 @@ emitted and the editor has no LED action or rule.
 
 ## 3. How editor actions are authored today (the pattern an LED action can fit)
 
-- **Tabs are data-driven.** `apollo/apollo2.c:95-104` defines the 23 tab names, including SOUNDS
-  (14), MUSIC (15), TRIGGERS (16), ACTIONS (17); `apollo/apollo2.c:107-116` puts them in groups
+- **Tabs are data-driven.** `moonstudio/moonstudio.c:95-104` defines the 23 tab names, including SOUNDS
+  (14), MUSIC (15), TRIGGERS (16), ACTIONS (17); `moonstudio/moonstudio.c:107-116` puts them in groups
   (LOGIC holds triggers, actions, talk; SOUND holds sounds, music). The empty-tab text for triggers
-  and actions is `apollo/apollo2.c:79-83`.
-- **Records and forms come from schema tables.** `apollo/gamedata.c` declares each record's fields
-  once; the form is drawn by `ui_form(T[d].s, tbl_sel(&T[d].t))` (`apollo/apollo2.c:2887`), and the
-  exporter writes the same records through the schema (`apollo/export.c:640-653`).
+  and actions is `moonstudio/moonstudio.c:79-83`.
+- **Records and forms come from schema tables.** `moonstudio/gamedata.c` declares each record's fields
+  once; the form is drawn by `ui_form(T[d].s, tbl_sel(&T[d].t))` (`moonstudio/moonstudio.c:2887`), and the
+  exporter writes the same records through the schema (`moonstudio/export.c:640-653`).
 - **An action is one "What happens" dropdown plus fields shown by kind.** `ACTION_F`
-  (`apollo/gamedata.c:766-812`) has `what` as an enum of 29 choices, `WHAT[0..28]`
-  (`apollo/gamedata.c:722-736`):
-  - index 9 = "Play a sound" (`apollo/gamedata.c:728`); its field is `sound`, an `F_REF` to the
-    `sound` table shown only when `what == 9` via `W_SOUND` (`apollo/gamedata.c:752`,
-    field at 784). The engine runs it at `apollo/engine2.lua:2318` (`sfx(a.sound)`).
-  - index 10/11 = "Play music"/"Stop the music" (`apollo/gamedata.c:728`), engine 2319-2320.
-  - index 12 = "Show an effect here" (`apollo/gamedata.c:729`), engine 2321-2324; effects have
-    their own sound field (`apollo/gamedata.c:598`).
-  - index 13/14 = spawn enemy/NPC (`apollo/gamedata.c:729-730`), engine 2325-2331.
-  - index 16 = "Go to another map" (`apollo/gamedata.c:731`), fields `target_map`, `tx`, `ty`,
-    `transition` (`apollo/gamedata.c:792-795`), engine 2333-2341.
+  (`moonstudio/gamedata.c:766-812`) has `what` as an enum of 29 choices, `WHAT[0..28]`
+  (`moonstudio/gamedata.c:722-736`):
+  - index 9 = "Play a sound" (`moonstudio/gamedata.c:728`); its field is `sound`, an `F_REF` to the
+    `sound` table shown only when `what == 9` via `W_SOUND` (`moonstudio/gamedata.c:752`,
+    field at 784). The engine runs it at `moonstudio/engine2.lua:2318` (`sfx(a.sound)`).
+  - index 10/11 = "Play music"/"Stop the music" (`moonstudio/gamedata.c:728`), engine 2319-2320.
+  - index 12 = "Show an effect here" (`moonstudio/gamedata.c:729`), engine 2321-2324; effects have
+    their own sound field (`moonstudio/gamedata.c:598`).
+  - index 13/14 = spawn enemy/NPC (`moonstudio/gamedata.c:729-730`), engine 2325-2331.
+  - index 16 = "Go to another map" (`moonstudio/gamedata.c:731`), fields `target_map`, `tx`, `ty`,
+    `transition` (`moonstudio/gamedata.c:792-795`), engine 2333-2341.
   Adding an LED action would be a new index in `WHAT` plus its parameter fields with a bitmask,
-  plus a branch in `do_action` (`apollo/engine2.lua:2305-2380`). The schema drives the form; fields
-  in `action_t` (`apollo/gamedata.h:267-280`) must match the schema.
-- **Triggers choose actions in a list.** `TRIGGER_F` (`apollo/gamedata.c:853-893`) has `when`,
+  plus a branch in `do_action` (`moonstudio/engine2.lua:2305-2380`). The schema drives the form; fields
+  in `action_t` (`moonstudio/gamedata.h:267-280`) must match the schema.
+- **Triggers choose actions in a list.** `TRIGGER_F` (`moonstudio/gamedata.c:853-893`) has `when`,
   `repeat`, `every_sec`, `delay`, map box, `by_who`, item/variable conditions, and   `act1..act16` as `F_REF` to `action`; `TRIGGER_S` marks `act1` as a 16-step script list
-  (`apollo/gamedata.c:894-896`). Conversations also reference actions (`talk_t` `act1..act3`,
-  `apollo/gamedata.h:305-306`, fields `apollo/gamedata.c:839-845`).
-- **Sfx themselves are records on the SOUNDS tab.** `sound_t` fields (`apollo/gamedata.c:518-547`)
+  (`moonstudio/gamedata.c:894-896`). Conversations also reference actions (`talk_t` `act1..act3`,
+  `moonstudio/gamedata.h:305-306`, fields `moonstudio/gamedata.c:839-845`).
+- **Sfx themselves are records on the SOUNDS tab.** `sound_t` fields (`moonstudio/gamedata.c:518-547`)
   include shape sliders and a piano roll; the SOUNDS tab renders `shape_bar` and the optional piano
-  roll above the form (`apollo/apollo2.c:2843-2860`). Other tables point at a sound through
+  roll above the form (`moonstudio/moonstudio.c:2843-2860`). Other tables point at a sound through
   `F_REF` fields (status start/end 629-630, effect 598, projectile 579-583, meter low 686, action
   784).
 - **Noise is a separate stealth concept, not a sound record.** The game settings have
-  `noise_walk`, `noise_run`, `noise_shot` in tiles (`apollo/gamedata.c:433-435`), weapons have a
-  `noise` enum (`apollo/gamedata.c:142`), and mounts have `noise` (`apollo/gamedata.c:497`). The
-  engine computes `make_noise` (`apollo/engine2.lua:395-397`) from movement/splash (587-593,
+  `noise_walk`, `noise_run`, `noise_shot` in tiles (`moonstudio/gamedata.c:433-435`), weapons have a
+  `noise` enum (`moonstudio/gamedata.c:142`), and mounts have `noise` (`moonstudio/gamedata.c:497`). The
+  engine computes `make_noise` (`moonstudio/engine2.lua:395-397`) from movement/splash (587-593,
   853-862), gunshots (1388-1389) and mounts (2707-2708); enemies check it in `notices`
   (442-447). It is not an editor action and has no sound-event hook.
 
@@ -145,8 +145,8 @@ The strip is **already drawn on screen** in the emulator's shell view. Measured 
   Those firmware-side limits are **not** simulated in the emulator. The strip hardware itself is
   `[PROP]` (four WS2812B-V6 on GPIO18, `firmware/main/hal_leds.c:1-2`), and LED brightness is an
   AWAITING HARDWARE row in the ledger.
-- The editor itself has no live LED preview and no LED strings (`apollo/` has no LED references);
-  its test run opens the exported cart in `moonboy-emu` (`apollo/apollo2.c:259-261`).
+- The editor itself has no live LED preview and no LED strings (`moonstudio/` has no LED references);
+  its test run opens the exported cart in `moonboy-emu` (`moonstudio/moonstudio.c:259-261`).
 
 ## Memo candidates (taste calls, not decided here)
 
@@ -165,5 +165,5 @@ These are listed for the Director, not decided by this survey:
 ## STOP-AND-REPORT
 
 - **Trigger "when" labels 1-7 do not match engine behavior** (see the collision note in section 1).
-  This is a pre-existing defect in `apollo/engine2.lua` against `apollo/gamedata.c`; fixed in
+  This is a pre-existing defect in `moonstudio/engine2.lua` against `moonstudio/gamedata.c`; fixed in
   Round 21 (2026-12-18, UTC).

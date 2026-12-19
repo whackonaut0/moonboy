@@ -19,8 +19,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "apollo" / "engine2.lua"
-EXPORT = ROOT / "apollo" / "export.c"
+ENGINE = ROOT / "moonstudio" / "engine2.lua"
+EXPORT = ROOT / "moonstudio" / "export.c"
 
 # The 33 KEEP sites that stay, the 4 FOOTGUN sites that stay documented, and the fps
 # engine read (fixed in the exporter). 38 occurrences in all.

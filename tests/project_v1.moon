@@ -1,5 +1,5 @@
-# Moonboy project. Written by Apollo. Safe to read and to keep in version control.
-# Opening this in a different Apollo is fine: unknown lines are skipped, missing ones default.
+# Moonboy project. Written by Moon Studio. Safe to read and to keep in version control.
+# Opening this in a different Moon Studio is fine: unknown lines are skipped, missing ones default.
 format = 1
 
 [gameplay 0]

@@ -103,9 +103,9 @@ if(MB_BUILD_EMU)
   add_subdirectory(emu)
 endif()
 
-option(MB_BUILD_APOLLO "Build the Apollo editor" ON)
-if(MB_BUILD_APOLLO)
-  add_subdirectory(apollo)
+option(MB_BUILD_MOONSTUDIO "Build the Moon Studio editor" ON)
+if(MB_BUILD_MOONSTUDIO)
+  add_subdirectory(moonstudio)
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   add_test(NAME bank_pitch COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_bank_pitch.sh $<TARGET_FILE:moonboy-emu>)
   # The cart you look at on hardware day: every page drawn, every voice sounding, soundfont in step
@@ -127,27 +127,27 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   # A doc that points at a missing file is worse than one that says nothing.
   add_test(NAME doc_paths COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_doc_paths.sh)
   # The beginner's example must export AND run - exporting alone hid a frame-one crash.
-  if(TARGET apollo2)
-    add_test(NAME example_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_example_cart.sh $<TARGET_FILE:apollo2> $<TARGET_FILE:moonboy-emu>)
+  if(TARGET moonstudio)
+    add_test(NAME example_cart COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_example_cart.sh $<TARGET_FILE:moonstudio> $<TARGET_FILE:moonboy-emu>)
     # The day-one sample suite - slope, storm, hello, dots, tiles, coroutine, cover - run headless so
     # they cannot silently rot. hello is exported by the editor first, then the cart is run.
-    add_test(NAME sample_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_examples.sh $<TARGET_FILE:moonboy-emu> $<TARGET_FILE:apollo2>)
+    add_test(NAME sample_carts COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_examples.sh $<TARGET_FILE:moonboy-emu> $<TARGET_FILE:moonstudio>)
   endif()
   # The launcher with zero, one, two and many games, a corrupt cart, and a cart that fails to start.
   add_test(NAME launcher_edges COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_launcher_edges.sh $<TARGET_FILE:moonboy-emu> ${CMAKE_SOURCE_DIR}/system)
   if(Python3_Interpreter_FOUND)
     add_test(NAME topdown_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_topdown_trace.py
              --emu $<TARGET_FILE:moonboy-emu>)
-    if(TARGET apollo2)
+    if(TARGET moonstudio)
       add_test(NAME runtime_platformer COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_platformer.py
-               --emu $<TARGET_FILE:moonboy-emu> --apollo $<TARGET_FILE:apollo2>)
+               --emu $<TARGET_FILE:moonboy-emu> --moonstudio $<TARGET_FILE:moonstudio>)
     endif()
   else()
     add_test(NAME topdown_trace COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_topdown_trace.py
              --emu $<TARGET_FILE:moonboy-emu>)
-    if(TARGET apollo2)
+    if(TARGET moonstudio)
       add_test(NAME runtime_platformer COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_platformer.py
-               --emu $<TARGET_FILE:moonboy-emu> --apollo $<TARGET_FILE:apollo2>)
+               --emu $<TARGET_FILE:moonboy-emu> --moonstudio $<TARGET_FILE:moonstudio>)
     endif()
   endif()
 endif()

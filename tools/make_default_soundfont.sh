@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the soundfont Apollo starts a new project with, from the archived full VCSL bank.
+# Builds the soundfont Moon Studio starts a new project with, from the archived full VCSL bank.
 #
 # The bank left the console but not the project: the console carries three instruments for its own
 # menus, and this is what a game composes with until it brings its own.

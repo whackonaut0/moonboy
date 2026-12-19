@@ -7,11 +7,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EMU="${MB_EMU:-$ROOT/build/emu/moonboy-emu.exe}"
 [ -x "$EMU" ] || EMU="$ROOT/build/emu/moonboy-emu"
 [ -x "$EMU" ] || EMU="$ROOT/build-linux/emu/moonboy-emu"
-APOLLO="${MB_APOLLO:-$ROOT/build/apollo/apollo2.exe}"
-[ -x "$APOLLO" ] || APOLLO="$ROOT/build/apollo/apollo2"
-[ -x "$APOLLO" ] || APOLLO="$ROOT/build-linux/apollo/apollo2"
+MOONSTUDIO="${MB_MOONSTUDIO:-$ROOT/build/moonstudio/Moon Studio.exe}"
+[ -x "$MOONSTUDIO" ] || MOONSTUDIO="$ROOT/build/moonstudio/moon-studio"
+[ -x "$MOONSTUDIO" ] || MOONSTUDIO="$ROOT/build-linux/moonstudio/moon-studio"
 [ -x "$EMU" ] || { echo "build moonboy-emu first" >&2; exit 1; }
-[ -x "$APOLLO" ] || { echo "build apollo2 first (needed to export hello)" >&2; exit 1; }
+[ -x "$MOONSTUDIO" ] || { echo "build moonstudio first (needed to export hello)" >&2; exit 1; }
 . "$ROOT/tools/_winpath.sh"
 
 OUT="${1:-$ROOT/build/day_one_card}"
@@ -26,8 +26,8 @@ pack() {  # pack <source dir> <name>
 pack "$ROOT/sdk/carts/slope" slope
 pack "$ROOT/sdk/carts/storm" storm
 
-# The hello example is a project, so export it with Moonside Editor.
-( cd "$TMP" && "$APOLLO" "$(winpath "$ROOT/sdk/examples/hello/hello.apollo")" --export "$(winpath "$TMP/hello")" >/dev/null 2>&1 )
+# The hello example is a project, so export it with Moon Studio.
+( cd "$TMP" && "$MOONSTUDIO" "$(winpath "$ROOT/sdk/examples/hello/hello.moonstudio")" --export "$(winpath "$TMP/hello")" >/dev/null 2>&1 )
 [ -f "$TMP/hello.mbc" ] || { echo "hello export produced no cart" >&2; exit 1; }
 cp "$TMP/hello.mbc" "$OUT/carts/hello.mbc"
 

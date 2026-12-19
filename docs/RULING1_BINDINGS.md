@@ -18,7 +18,7 @@ ratified the scheme as-is on 2026-12-17 (UTC).
 - Phase 1 (`5b92970`) put side-on movement behind `view = 1` and hard-coded **A** as the jump
   button. Top-down input was hard-coded **A** talk/attack, **B** run/crouch, **X** use/quick slot,
   **Y** quick slot/facing lock.
-- `git show 866e021^:apollo/gamedata.c` has no `btn_*` fields, no `players_remap` field and no
+- `git show 866e021^:moonstudio/gamedata.c` has no `btn_*` fields, no `players_remap` field and no
   button enum. The only button-related text in it is unrelated help text.
 - Phase 2 (`03ad22a`) kept those hard-coded buttons. Ruling 1's stop clause said any side-on
   binding decision must come back to the Director, because top-down talks/attacks on A while A
@@ -35,12 +35,12 @@ ratified the scheme as-is on 2026-12-17 (UTC).
 | `btn_slots` | Quick slots | same 0..8 | Y (7) | 7 (Y) |
 | `players_remap` | Players can change the buttons | 0/1 | off (0) | 0 |
 
-- Engine defaults and loader: `apollo/engine2.lua` (`U.bind_setting`, `U.load_binds`), added in
+- Engine defaults and loader: `moonstudio/engine2.lua` (`U.bind_setting`, `U.load_binds`), added in
   `866e021`. `U.bind_setting` returns the view's default for a missing or out-of-range value.
-- Export: `apollo/export.c` adds the five `btn_*` fields to the keep-zero presence-bit rule
-  (`GP_SEEN_BTN_*` in `apollo/gamedata.h`), so an explicit authored 0 survives export.
-- Editor: `apollo/gamedata.c` adds the **Buttons** section and the field definitions;
-  `apollo/apollo2.c` seeds the values, tracks changes and moves the seeded action button off A
+- Export: `moonstudio/export.c` adds the five `btn_*` fields to the keep-zero presence-bit rule
+  (`GP_SEEN_BTN_*` in `moonstudio/gamedata.h`), so an explicit authored 0 survives export.
+- Editor: `moonstudio/gamedata.c` adds the **Buttons** section and the field definitions;
+  `moonstudio/moonstudio.c` seeds the values, tracks changes and moves the seeded action button off A
   when the view switches to Side-on.
 - Player remap menu: when `players_remap = 1`, the START/menu log gains a **CONTROLS** list for the
   five actions. UP/DOWN chooses a row; LEFT/RIGHT cycles the eight face and direction buttons

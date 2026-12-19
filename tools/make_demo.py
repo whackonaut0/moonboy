@@ -139,8 +139,8 @@ def rec(kind, n, fields):
         out.append("%s = %s" % (k, v))
     return "\n".join(out) + "\n"
 
-P = ["# Moonboy project. Written by Moonside Editor. Safe to read and to keep in version control.",
-     "# Opening this in a different Moonside Editor is fine: unknown lines are skipped, missing ones default.",
+P = ["# Moonboy project. Written by Moon Studio. Safe to read and to keep in version control.",
+     "# Opening this in a different Moon Studio is fine: unknown lines are skipped, missing ones default.",
      "format = 1", ""]
 
 P.append(rec("gameplay", 0, {
@@ -234,9 +234,9 @@ P.append(rec("trigger", 1, {"name": "Her shop", "when": 1, "repeat": 2, "delay":
                             "act1": 3, "act2": -1, "act3": -1, "act4": -1,
                             "act5": -1, "act6": -1, "act7": -1, "act8": -1}))
 
-# Which art the project uses, so opening it in Moonside Editor brings the sheets back without importing them
+# Which art the project uses, so opening it in Moon Studio brings the sheets back without importing them
 # by hand. Paths are relative to the project, and a copy sits in the -art folder beside it as the
-# fallback Moonside Editor itself writes when you save.
+# fallback Moon Studio itself writes when you save.
 import shutil
 COPY = os.path.join(OUT, "moon-of-the-dead-art")
 os.makedirs(COPY, exist_ok=True)

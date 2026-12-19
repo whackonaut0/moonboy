@@ -1,8 +1,8 @@
 # Task #79 — fallback inventory (Phase A) and Phase B record
 
-**Status:** Phase A inventory complete; **Phase B complete** (Order 3): the 60 SAFE sites are fixed in two batches, `fps` and faction `start` are fixed, the 35 KEEP sites are documented below as intended behaviour, the 4 FOOTGUN sites are documented in the editor's field help and below, and `tools/check_fallbacks.py` is registered as ctest `apollo_engine2_fallbacks` so no unsafe non-zero fallback returns to a swept site.
+**Status:** Phase A inventory complete; **Phase B complete** (Order 3): the 60 SAFE sites are fixed in two batches, `fps` and faction `start` are fixed, the 35 KEEP sites are documented below as intended behaviour, the 4 FOOTGUN sites are documented in the editor's field help and below, and `tools/check_fallbacks.py` is registered as ctest `moonstudio_engine2_fallbacks` so no unsafe non-zero fallback returns to a swept site.
 
-**Source:** `apollo/engine2.lua` (2,803 lines at the time of the Phase A inventory). **Line numbers in the table are Phase A baseline line numbers.** The 60 SAFE fixes and `f.mood` -> `f.start` have moved lines since; `tools/check_fallbacks.py` keys the remaining 38 sites by field name and fallback, not by line number.
+**Source:** `moonstudio/engine2.lua` (2,803 lines at the time of the Phase A inventory). **Line numbers in the table are Phase A baseline line numbers.** The 60 SAFE fixes and `f.mood` -> `f.start` have moved lines since; `tools/check_fallbacks.py` keys the remaining 38 sites by field name and fallback, not by line number.
 
 ## Phase B outcome
 
@@ -11,7 +11,7 @@
 | Batch 1 — sprites, statuses, items, weapons, projectiles, effects, enemies, spawn | `d5fed6f` | 31 SAFE sites clamped/defaulted; red cart `/c/tmp/r13_b1_red.log`, green `/c/tmp/r13_b1_green.log` |
 | Batch 2 — game rules, quests, actions, triggers, recipes, crops, HUD, save, slots | `bab976c` | 29 SAFE sites clamped/defaulted; red `/c/tmp/r13_b2_red.log`, green `/c/tmp/r13_b2_green.log` |
 | `fps` and centurion `f.mood` | `2c3c442` | exporter writes explicit `fps=0` (30 fps) and faction `start=0` (Hostile); engine reads faction `start` (missing = Neutral 2); red `/c/tmp/r13_fps_red.log`, `/c/tmp/r13_mood_red.log`, green `/c/tmp/r13_fps_green.log`, `/c/tmp/r13_mood_green.log`, `/c/tmp/r13_fps_none_green.log` |
-| Regression check | this commit | `tools/check_fallbacks.py` (ctest `apollo_engine2_fallbacks`) expects exactly the 33 KEEP + 4 FOOTGUN + fps engine-read sites (38 occurrences) and checks the exporter's two explicit-zero pass-throughs |
+| Regression check | this commit | `tools/check_fallbacks.py` (ctest `moonstudio_engine2_fallbacks`) expects exactly the 33 KEEP + 4 FOOTGUN + fps engine-read sites (38 occurrences) and checks the exporter's two explicit-zero pass-throughs |
 
 ### KEEP sites: intended behaviour (no code change)
 
@@ -47,7 +47,7 @@ The zero-rule contract is **not changed**: a field that is not set still reads a
 
 | Column | Meaning |
 |---|---|
-| Line | Line in `apollo/engine2.lua` |
+| Line | Line in `moonstudio/engine2.lua` |
 | Field / read | Author field (or internal value) being read |
 | Missing -> | The non-zero fallback the engine uses today when the key is absent (which includes an exported author 0) |
 | 0 plausible? | Whether 0 is plausibly a legitimate author choice for this field |
@@ -196,6 +196,6 @@ Each batch is one commit, verified by reintroducing the trap (minimal cart with 
 
 ## Method
 
-Extracted every `field or <number>` read from `apollo/engine2.lua` with a regex over non-comment code, kept non-zero numeric defaults, and dropped duplicate reads of the same field on the same line (line 1289 reads `e.hp` twice). The extraction matched 100 read occurrences, 99 unique line+field sites, on 95 lines. The same extraction found 224 `field or 0` reads, which are the contract baseline and are not in the table.
+Extracted every `field or <number>` read from `moonstudio/engine2.lua` with a regex over non-comment code, kept non-zero numeric defaults, and dropped duplicate reads of the same field on the same line (line 1289 reads `e.hp` twice). The extraction matched 100 read occurrences, 99 unique line+field sites, on 95 lines. The same extraction found 224 `field or 0` reads, which are the contract baseline and are not in the table.
 
 *Phase A ends here. Phase B waits for the Director after this inventory reaches the relay.*

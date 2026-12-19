@@ -11,7 +11,7 @@ for a git clone and for the source zip inside the bundle, but not for the downlo
 | | Distribution bundle (`Moonboy-<version>/`) | Source tree (git clone, or the bundle's source zip unpacked) |
 |---|---|---|
 | What it is | Ready to run. No compiler needed | Everything needed to build |
-| What it holds | `windows/` (`Apollo.exe`, `moonboy-emu.exe`, `SDL2.dll`, `default.mbsf`, `carts/`), `linux/` (`apollo2`, `moonboy-emu`, `default.mbsf`, `carts/`), `docs/`, `examples/hello/`, `CHANGELOG.md`, `VERSION`, `READ-ME-FIRST.txt`, and `source/moonboy-source-<version>.zip` | `CMakeLists.txt`, `core/`, `emu/`, `apollo/`, `firmware/`, `sdk/`, `docs/`, `data/`, `tools/`, `tests/` |
+| What it holds | `windows/` (`Moon Studio.exe`, `moonboy-emu.exe`, `SDL2.dll`, `default.mbsf`, `carts/`), `linux/` (`moon-studio`, `moonboy-emu`, `default.mbsf`, `carts/`), `docs/`, `examples/hello/`, `CHANGELOG.md`, `VERSION`, `READ-ME-FIRST.txt`, and `source/moonboy-source-<version>.zip` | `CMakeLists.txt`, `core/`, `emu/`, `moonstudio/`, `firmware/`, `sdk/`, `docs/`, `data/`, `tools/`, `tests/` |
 | Does it have a `build-linux/` folder? | No | No |
 | To run a game | Use the binaries in `windows/` or `linux/` | Build first, then use `build-linux/emu/moonboy-emu` |
 | To build | Unpack `source/moonboy-source-<version>.zip` into a new folder, then follow the source steps below | Follow the source steps below |
@@ -45,7 +45,7 @@ No build is needed. Run these from the top folder of the unpacked bundle.
 
 ```
 windows\moonboy-emu.exe windows\carts\diag.mbc
-windows\Apollo.exe examples\hello\hello.apollo
+windows\Moon Studio.exe examples\hello\hello.moonstudio
 ```
 
 Keep `SDL2.dll` and `default.mbsf` beside the two `.exe` files. The editor looks for `default.mbsf`
@@ -55,17 +55,17 @@ beside itself; without it there are no instruments to compose with.
 
 ```
 linux/moonboy-emu linux/carts/diag.mbc
-linux/apollo2 examples/hello/hello.apollo
+linux/moon-studio examples/hello/hello.moonstudio
 ```
 
 To export the hello example and run the cart without opening the editor window:
 
 ```
-windows\Apollo.exe examples\hello\hello.apollo --export out_hello
+windows\Moon Studio.exe examples\hello\hello.moonstudio --export out_hello
 windows\moonboy-emu.exe out_hello.mbc
 ```
 
-Linux uses the same command with `linux/apollo2` and `linux/moonboy-emu`. `--export out_hello`
+Linux uses the same command with `linux/moon-studio` and `linux/moonboy-emu`. `--export out_hello`
 writes the loose files to `out_hello/` and the cart to `out_hello.mbc`.
 
 ## First day from source
@@ -106,11 +106,11 @@ build-linux/emu/moonboy-emu.exe sdk/carts/diag
 To try the hello example from the command line after a build:
 
 ```
-build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo --export out_hello
+build-linux/moonstudio/moon-studio sdk/examples/hello/hello.moonstudio --export out_hello
 build-linux/emu/moonboy-emu out_hello.mbc
 ```
 
-On Windows the two binaries end in `.exe` (`build-linux/apollo/apollo2.exe`).
+On Windows the two binaries end in `.exe` (`build/moonstudio/Moon Studio.exe` and `build/emu/moonboy-emu.exe`).
 
 ## Windows: why ctest shows fewer tests than Linux
 
@@ -148,15 +148,15 @@ same commands.
 On 2026-12-17 these commands were run from fresh extractions on Windows under MSYS2 UCRT64:
 
 - The bundle's prebuilt `windows/moonboy-emu.exe` ran `carts/diag.mbc` headless for 60 frames
-  (`state=running`), the bundle's `windows/Apollo.exe` exported `examples/hello/hello.apollo` to
+  (`state=running`), the bundle's `windows/Moon Studio.exe` exported `examples/hello/hello.moonstudio` to
   `out_hello.mbc`, and the emulator ran that cart (`state=running`). The README build command run
   from the bundle root failed as described above.
 - The bundle's `source/moonboy-source-0.22.0.zip` was extracted into a new folder, built into
   `build-linux/` with the MSYS2 commands above, and all 30 registered tests passed.
 - A fresh archive of the Round 14 tip was extracted the same way. All 32 tests then registered
   passed, including `bringup_onepage`, which now uses the Python interpreter CMake finds. The
-  current tree adds `topdown_trace`, `runtime_platformer`, `apollo_platformer_e2e`, `sample_carts`,
-  `launcher_edges` and `apollo_cli_args`, so Windows registers 38 of 45 tests (measured 2026-12-18).
+  current tree adds `topdown_trace`, `runtime_platformer`, `moonstudio_platformer_e2e`, `sample_carts`,
+  `launcher_edges` and `moonstudio_cli_args`, so Windows registers 38 of 45 tests (measured 2026-12-18).
 - The seven UNIX-gated tests were run by hand under MSYS2 and all seven passed.
 
 The Linux commands are the same commands the Linux CI job runs. They were not run on a Linux host

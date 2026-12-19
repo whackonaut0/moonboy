@@ -10,7 +10,7 @@ before any engine change; see section 8 for the Phase 3 outcome.
 **Scope:** the side-on half of the engine. Top-down games work end to end today and must keep
 working without a single changed frame.
 
-**Evidence of the gap:** `apollo/engine2.lua` never reads the player's gravity, jump, fall-speed,
+**Evidence of the gap:** `moonstudio/engine2.lua` never reads the player's gravity, jump, fall-speed,
 jump-count, grace or variable-jump settings. The editor asks every one of those questions and
 exports them; the engine ignores them. `docs/DECISIONS_LEDGER.md` has the zero rule ("a field that
 is not set reads as zero") and the editor's `name_unread_reason()` list names five of the parked
@@ -61,7 +61,7 @@ collide:
    no-jump games are not expressible in an exported cart; a hand-written `data.lua` can still set
    explicit zeros because an explicit `0` is truthy in Lua. This keeps the zero rule literally in
    the engine (`or 0` then clamp) and matches Phase B's safe-default bucket.
-2. **Add the side-on fields to the exporter's `keepzero` rule** (one small `apollo/export.c` change,
+2. **Add the side-on fields to the exporter's `keepzero` rule** (one small `moonstudio/export.c` change,
    same shape as `fps` and faction `start`), and make the engine read `nil` as the default while
    honouring an explicit `0`. This makes "off" expressible in editor-authored carts. It changes
    the exporter's contract for seven fields and needs a `tools/check_fallbacks.py` update.
@@ -98,7 +98,7 @@ if the Director wants it authored. The DOC stops here until this is ruled on.
 ## 2. The parked fields, mapped to proposed engine behavior
 
 The editor reveals these fields under the "Gravity and jumping" heading when **Camera angle** is
-`Side-on` (`view = 1`, from `GAMEPLAY_F` in `apollo/gamedata.c`):
+`Side-on` (`view = 1`, from `GAMEPLAY_F` in `moonstudio/gamedata.c`):
 
 | Field | Editor label | Type and editor range | Exported today | Read by engine today |
 |---|---|---|---|---|
@@ -110,14 +110,14 @@ The editor reveals these fields under the "Gravity and jumping" heading when **C
 | `coyote` | Grace after a ledge | int 0..20 frames | when non-zero | no |
 | `var_jump` | Taller jump if held | bool 0/1 | only when 1 | no |
 
-`name_unread_reason()` in `apollo/apollo2.c` lists five of these — `jump`, `jumps`, `fall_max`,
+`name_unread_reason()` in `moonstudio/moonstudio.c` lists five of these — `jump`, `jumps`, `fall_max`,
 `coyote`, `var_jump` — as "side-on, parked until top-down is finished". `gravity` is not on the list
 because the engine source contains the substring `gravity` in the projectile code (`r.gravity`), and
 `gravity_on` is not caught because the selftest seeds it as 0 so it is not written to `data.lua`.
 That is a hole in the name guard, not a read: no player code uses any of the seven.
 
 The eighth editor-authored side-on item is **ground behaviour**: the tile-kind `Ledge` (`TT_LEDGE =
-8` in `apollo/world.h`) is exported in every map's `kf` byte string but `T_LEDGE` is declared in
+8` in `moonstudio/world.h`) is exported in every map's `kf` byte string but `T_LEDGE` is declared in
 `engine2.lua` and never tested anywhere. The other tile kinds exist and are read in top-down code;
 their side-on meaning is proposed in section 2.2.
 
@@ -144,7 +144,7 @@ half the real-time speed for the same numbers, as top-down already does.
 ### 2.2 Ground behaviour: the tile kinds in a side-on world
 
 The map stores one kind byte per 8 px cell (`kf`, values `TT_FLOOR..TT_DOOR`) and a sparse value
-table (`kv`). The editor's ten behaviours are in `apollo/world.c`. In side-on logic:
+table (`kv`). The editor's ten behaviours are in `moonstudio/world.c`. In side-on logic:
 
 | Kind | Value | Top-down behavior today | Proposed side-on behavior | Value range |
 |---|---|---|---|---|
@@ -262,12 +262,12 @@ be a separate decision.
 | Map storage | Ground in the console's C map via `map()`, `kf` behaviour bytes, `kv` sparse values, `kind_at()`/`flag_value()`, out-of-bounds = Solid | Reads the same tile kinds; no format change |
 | Top-down movement | 8-way walk/run, accel/friction, `diagonals`, axis-separated `free_box` collision, knockback | The untouched else-branch; side-on adds a parallel branch |
 | Tile behaviors | Floor, Solid, Water, Deep, Hurt, Heal, Slow, Cover, Ledge, Door already painted and exported | All ten get a side-on meaning; Ledge is currently declared but unused |
-| Gravity-like code | Projectile `r.gravity` (line 866 of `apollo/engine2.lua`) and falling effects; nothing on the player | Reuse the projectile's per-frame vertical integration idea, not its code path |
+| Gravity-like code | Projectile `r.gravity` (line 866 of `moonstudio/engine2.lua`) and falling effects; nothing on the player | Reuse the projectile's per-frame vertical integration idea, not its code path |
 | Camera | Follow/deadzone/room/locked/edge, x and y, clamped to map | Works for side-on with no change |
 | Statuses and meters | `speed_pct` multipliers, HP, hurt/heal, statuses, forced movement | Side-on speed uses the same multipliers; knockback keeps its fields |
 | Actions, triggers, save/load | Action queue, triggers, `start_x`/`start_y` in tiles, save string `MB1` | Starting position and respawn work as authored; no save format change |
 | Sample carts | `sdk/carts/slope` (MOON SLOPE) is hand-written Lua with its own scrolling, heading and jump timer; `storm` is weather; `diag` is hardware checks. `sdk/examples/hello` and `sdk/examples/tiles` show data-driven carts. None uses the platformer fields | MOON SLOPE is not engine support and needs no change. It proves the screen scrolls well at 30 fps, not that the engine has a platformer |
-| Editor and guards | "Gravity and jumping" fields already in `apollo/gamedata.c`; `apollo2 --selftest` checks every authorable field changes the cart and is named in the engine; `tools/check_fallbacks.py` guards the 38 documented fallback sites; `docs/DECISIONS_LEDGER.md` records the zero rule | The platformer work has a ready guard to extend, not a new pipeline to invent |
+| Editor and guards | "Gravity and jumping" fields already in `moonstudio/gamedata.c`; `moonstudio --selftest` checks every authorable field changes the cart and is named in the engine; `tools/check_fallbacks.py` guards the 38 documented fallback sites; `docs/DECISIONS_LEDGER.md` records the zero rule | The platformer work has a ready guard to extend, not a new pipeline to invent |
 
 "Slopes" in the current tree means the MOON SLOPE sample game (skier heading and downhill speed)
 and the one-way `Ledge` tile; there is no slope geometry in the map format or engine.
@@ -282,7 +282,7 @@ Follow the Phase B pattern: each proof is a minimal cart directory built by a te
 
 - `data.lua`: only the fields under test, hand-written (so missing fields are exercised);
 - `map0.lua`: a small map with the exact tiles needed;
-- `main.lua`: `apollo/engine2.lua` plus a short appended probe that records player position,
+- `main.lua`: `moonstudio/engine2.lua` plus a short appended probe that records player position,
   `vy`, `on_ground` and HP, prints one line, and raises `error("FAIL: ...")` on a wrong value;
 - run the real emulator headless:
   `moonboy-emu --headless --frames N --input "10-40:RIGHT;50:A" <cart>` and read the output.
@@ -309,14 +309,14 @@ the fix and a green run after, with logs kept.
 | 9 | One-way Ledge | Ledge row `kf=8` above the player, Solid floor below | Jump up through the Ledge: the player crosses from below and lands on top. Walk sideways past its edge: no block. If drop-through is ordered: DOWN + A drops through |
 | 10 | Tile effects side-on | Slow/Water cell, Hurt and Heal cells with `kv`, Deep cell, Cover cell with `stealth=1` | Slow/Water: horizontal distance over 60 frames halves. Hurt/Heal: HP changes by value per second. Deep: x stops at the edge. Cover: stealth hides in it |
 | 11 | Top-down unchanged | Existing `runtime_combat` suite, plus a scripted top-down cart (view absent, and `view=0`) with right/diagonal moves, wall slide, knockback, a 30 fps cart | Every existing test stays green. New trace probe records player x/y, camera and HP over 120 scripted frames before and after the change: the traces must be byte-identical |
-| 12 | Editor-authored end-to-end | A `.apollo` project made by editor actions only: choose Genre = Platformer, Camera angle = Side-on, keep or set the seeded Gravity and Jump values, paint a Solid floor and a Ledge platform on the Map tab, place the player start, save and export | See 5.3 |
+| 12 | Editor-authored end-to-end | A `.moonstudio` project made by editor actions only: choose Genre = Platformer, Camera angle = Side-on, keep or set the seeded Gravity and Jump values, paint a Solid floor and a Ledge platform on the Map tab, place the player start, save and export | See 5.3 |
 
 ### 5.3 End-to-end editor-authored platformer export test
 
 The acceptance bar is: **a creator who never opens a script gets a working platformer from editor
 clicks alone.** The test therefore must drive the editor, not write a project file by hand.
 
-Proposed ctest `apollo_platformer_export`, built on the existing synthetic-click pattern in
+Proposed ctest `moonstudio_platformer_export`, built on the existing synthetic-click pattern in
 `tests/ui_test.c` and the export/run checks in `tools/check_export.sh`:
 
 1. Start a new project through the editor shell, switch to the GAMEPLAY tab, set Genre = Platformer
@@ -324,7 +324,7 @@ Proposed ctest `apollo_platformer_export`, built on the existing synthetic-click
    gravity fields: the seeded values must already be a playable default. Switch to the MAP tab and
    paint a Solid floor row, a wall, and a Ledge platform using the tile-behaviour dropdown. Set the
    player start. Save the project file.
-2. Export with the editor's own export path (`apollo2 --export`) and run the resulting `.mbc`
+2. Export with the editor's own export path (`moonstudio --export`) and run the resulting `.mbc`
    under `moonboy-emu --headless --frames 120` three ways: idle, with `RIGHT` held, and with `A`
    pressed. Assert every run ends `state=running` (no Lua error) and that the idle, walk and jump
    runs produce different frame CRCs (the picture changed because the player moved and jumped).
@@ -346,7 +346,7 @@ Nothing here is decided by this document. Each item needs the Director before or
 
 | # | Item | What it touches | Why it needs a ruling | Options |
 |---|---|---|---|---|
-| 1 | Missing field vs explicit zero for the seven side-on fields | DECIDED row "A field that is not set reads as zero"; `apollo/export.c` `keepzero`; `tools/check_fallbacks.py` | An exported explicit 0 is dropped, so "no jump", "no gravity", "no grace" cannot reach the engine unless the exporter preserves them; minimal carts need safe defaults at the same time | Section 1, Blocker A (options 1/2/3) |
+| 1 | Missing field vs explicit zero for the seven side-on fields | DECIDED row "A field that is not set reads as zero"; `moonstudio/export.c` `keepzero`; `tools/check_fallbacks.py` | An exported explicit 0 is dropped, so "no jump", "no gravity", "no grace" cannot reach the engine unless the exporter preserves them; minimal carts need safe defaults at the same time | Section 1, Blocker A (options 1/2/3) |
 | 2 | Jump button | Top-down input behavior for A; no editor field exists | A currently talks/attacks; a side-on jump has no button, and A is only safe because the side-on branch is behind `view = 1` | Section 1, Blocker B (A, X, or authored field) |
 | 3 | `view` versus `genre` as the switch | Editor preset behavior; `genre = Platformer` is editor enum 1 | The side-on fields are shown by `view`; a project with Genre = Platformer but Camera angle left Top-down must be defined (proposal: physics follows `view` only; genre stays a preset) | Switch on `view` only, or have genre also set the view in the editor |
 | 4 | Ledge tile becomes real in side-on | Ground behavior `TT_LEDGE`; top-down currently ignores it | Giving Ledge one-way behavior is new engine behavior; top-down must keep treating it as floor (proposal does) | Side-on only (proposal), or add a top-down meaning separately |
@@ -354,7 +354,7 @@ Nothing here is decided by this document. Each item needs the Director before or
 | 6 | Pits and map bottom | Out-of-bounds is Solid today; no kill plane or fall-out rule | A platformer usually needs a pit to be dangerous; adding one changes what "outside the map" means | Keep the boundary solid and let authors paint Hurts/Deep water (narrow), or add a ruled pit/fall response |
 | 7 | Slow tile percent | Existing top-down ignores the authored value and always halves speed | Side-on consistency must not quietly change the top-down effect | Keep ×0.5 on both views (proposal), or fix Slow for both as a separate decision |
 | 8 | `fps` and physics time | DECIDED `fps` behavior (30/60 updates per second) | Gravity and jump are per-frame values like `walk`; at 30 fps real-time motion halves. Rescaling would change existing top-down behavior | Keep per-frame (proposal); any time-based rescale is a separate decision |
-| 9 | Unread-field guard and docs | `name_unread_reason()` in `apollo/apollo2.c`; `docs/MANUAL.md`, `handoff/STATE_OF_PLAY.md` say 24 unread fields; selftest | Five lines leave the allowlist; `gravity`'s substring collision with projectile gravity and the unwritten `gravity_on` should be fixed in the guard, not left as a false pass | Fix the guard to match whole names and list `gravity_on` explicitly; update the unread count and docs in the same commit |
+| 9 | Unread-field guard and docs | `name_unread_reason()` in `moonstudio/moonstudio.c`; `docs/MANUAL.md`, `handoff/STATE_OF_PLAY.md` say 24 unread fields; selftest | Five lines leave the allowlist; `gravity`'s substring collision with projectile gravity and the unwritten `gravity_on` should be fixed in the guard, not left as a false pass | Fix the guard to match whole names and list `gravity_on` explicitly; update the unread count and docs in the same commit |
 | 10 | Side-on art and animations | Editor player animation fields (16 frames: up/right/down/left walking) | There are no side-on jump/fall frames; a minimal platformer can reuse the existing frames, but the look is not authored | Reuse existing frames in phase 1; new side-on animation fields only if separately ordered |
 | 11 | Regression checks and test counts | `tests/engine_test.c`, new ctest entries, `docs/NEWCOMER.md`, CI all four jobs | New tests change the Windows/Linux test counts and must pass on all four CI jobs | Update counts and docs in the same commit as each test |
 | 12 | No new cart API | DECIDED row "No other new cart API without asking first" | This design adds no cart-facing Lua call: it uses existing data fields and controls only | Keep as designed (no API change) |
@@ -385,9 +385,9 @@ logs and a green tree, so the Director can stop after any phase and still have a
    `runtime_combat` plus a byte-identical top-down frame trace, full CI on all four jobs.
 3. **Tunnelling at high fall speeds.** `fall_max` can reach 20 px/frame against 8 px tiles. Fix:
    4 px substeps in the side-on path and the fall_max = 20 one-tile-floor test.
-4. **Lua local limit and heap.** `apollo/engine2.lua` is a single chunk with a 200-local limit and
+4. **Lua local limit and heap.** `moonstudio/engine2.lua` is a single chunk with a 200-local limit and
    the cart has a 2 MB Lua heap; `engine2_data.c` must be regenerated. Fix: fold side-on state into
-   the existing `U` table, rebuild through `tools/gen_engine2.py`, run `apollo_engine2_current` and
+   the existing `U` table, rebuild through `tools/gen_engine2.py`, run `moonstudio_engine2_current` and
    `--selftest`.
 5. **Control and animation expectations.** A jumping for the first time in side-on, and no jump
    sprite frame, can make a working game look wrong. Fix: Director ruling on Blocker B; document
@@ -417,7 +417,7 @@ logs and a green tree, so the Director can stop after any phase and still have a
 * **Seeded defaults:** a brand-new project switched to Side-on gets gravity on and jump 3 tiles
   (plus coyote, variable jump, fall cap, gravity and button defaults), playable without per-field
   fixing.
-* **Editor acceptance test:** `apollo_platformer_e2e` (C synthetic clicks plus
+* **Editor acceptance test:** `moonstudio_platformer_e2e` (C synthetic clicks plus
   `tools/check_platformer_e2e.py`) selects Genre=Platformer, Camera angle=Side-on, paints Solid
   floor and a Ledge platform, places start, exports, and runs headless: state=running, idle vs RIGHT
   vs A `fb_crc` all differ, loose `data.lua` shows `view=1` and the exported fields, and the old

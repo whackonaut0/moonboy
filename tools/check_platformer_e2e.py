@@ -36,14 +36,14 @@ def run_emu(emu, cart, save_dir, frames, script=""):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--apollo", required=True)
+    ap.add_argument("--moonstudio", required=True)
     ap.add_argument("--emu", required=True)
     ap.add_argument("--art", required=True)
     a = ap.parse_args()
 
-    work = tempfile.mkdtemp(prefix="apollo_platformer_e2e_")
+    work = tempfile.mkdtemp(prefix="moonstudio_platformer_e2e_")
     try:
-        rc, out = run([a.apollo, "--check-platformer-e2e", a.art, work])
+        rc, out = run([a.moonstudio, "--check-platformer-e2e", a.art, work])
         print(out.rstrip())
         if rc != 0:
             print("FAIL: synthetic-click editor authoring failed")

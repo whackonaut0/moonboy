@@ -6,7 +6,7 @@
 
 Moonboy is a handheld games console you build yourself, and the tools to make games for it. This
 manual covers all three pieces: the **console** (hardware and firmware), the **SDK** (what a game
-can do), and **Moonside Editor**, the editor you make games in.
+can do), and **Moon Studio**, the editor you make games in.
 
 > **Nothing in this manual has been run on real hardware yet.** Everything described here works in
 > the emulator and is built from the firmware source, but the first board has not been assembled.
@@ -24,7 +24,7 @@ full of grey boxes teaches nothing.
 3. [The firmware](#3-the-firmware)
 4. [The cart](#4-the-cart)
 5. [The SDK: what a game can do](#5-the-sdk-what-a-game-can-do)
-6. [Moonside Editor: the editor](#6-moonside-editor-the-editor)
+6. [Moon Studio: the editor](#6-moonstudio-editor-the-editor)
 7. [Making a game, start to finish](#7-making-a-game-start-to-finish)
 8. [Sound](#8-sound)
 9. [Running and testing](#9-running-and-testing)
@@ -43,7 +43,7 @@ made for it lives inside the same ones.
 | | What it is | Where it runs |
 |---|---|---|
 | **The console** | an ESP32-S3 dev board in a printed shell, 320 × 240 screen | in your hands |
-| **Moonside Editor** | the editor — maps, sprites, sound, game logic, no code required | your computer |
+| **Moon Studio** | the editor — maps, sprites, sound, game logic, no code required | your computer |
 | **The SDK** | the Lua API a cart can call, for people who do want code | inside a cart |
 
 ### The one rule that shapes everything
@@ -62,7 +62,7 @@ On 2026-12-19 (UTC) the palette roster was amended and the palettes were reorder
 ### What the three names mean
 
 * **Moonboy** — the console.
-* **Moonside Editor** — the editor. (It was called Lunar Base early on, then Apollo Editor. Same thing.)
+* **Moon Studio** — the editor.
 * **Moon of the Dead** — the game being made to prove the whole chain works. Its art is in this manual.
 
 ---
@@ -167,9 +167,9 @@ a folder called `carts`. Games load from the SD card only and are never built in
 | `meta.txt` | title, id, author, screen size, icon |
 | `sheet.png` | the sprite and tile art |
 | `map0.lua` … | the maps |
-| `data.lua` | everything Moonside Editor authored — enemies, items, triggers, dialogue |
+| `data.lua` | everything Moon Studio authored — enemies, items, triggers, dialogue |
 | `bank.mbsf` | the game's own instruments (see [Sound](#8-sound)) |
-| `cover.png` | optional cover art, at most 64 x 96, shown on the cart's panel in the launcher carousel (same art rules as `sheet.png`). Without one the panel shows a clean placeholder; a cart without a cover works unchanged. Make it look good — it is what players see when they browse their games. Moonside Editor copies a `cover.png` kept beside the project on export. |
+| `cover.png` | optional cover art, at most 64 x 96, shown on the cart's panel in the launcher carousel (same art rules as `sheet.png`). Without one the panel shows a clean placeholder; a cart without a cover works unchanged. Make it look good — it is what players see when they browse their games. Moon Studio copies a `cover.png` kept beside the project on export. |
 
 ### The limits
 
@@ -293,14 +293,14 @@ rather than a zero that looks like a measurement.
 
 ---
 
-## 6. Moonside Editor: the editor
+## 6. Moon Studio: the editor
 
-Moonside Editor is where games get made. You can build a complete Moonboy game in it without writing a line
+Moon Studio is where games get made. You can build a complete Moonboy game in it without writing a line
 of code — and if you want code, the Lua is right there underneath.
 
 ### How it is laid out
 
-Moonside Editor has **23 tabs**, which would be an obstacle as one long row. They are grouped into **seven
+Moon Studio has **23 tabs**, which would be an obstacle as one long row. They are grouped into **seven
 families** along the top. Pick a family, and its tabs appear on the second row.
 
 ```
@@ -527,25 +527,25 @@ trigger at a glance without opening anything.
 ### The smallest thing that works
 
 `sdk/examples/hello/` is a complete game in about **25 lines** of project file, against the ~1,300
-Moonside Editor writes when it saves. It is small because **a field that is not there takes its default**.
+Moon Studio writes when it saves. It is small because **a field that is not there takes its default**.
 
 ```
 sdk/examples/hello/
-  hello.apollo          the project — open this in Moonside Editor
-  hello.apollo.world    the maps — Moonside Editor finds it by name, beside the project
+  hello.moonstudio          the project — open this in Moon Studio
+  hello.moonstudio.world    the maps — Moon Studio finds it by name, beside the project
   README.md             every line of it explained
 ```
 
 Try it without the editor at all:
 
 ```
-build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo --export /tmp/hello
+build-linux/moonstudio/moon-studio sdk/examples/hello/hello.moonstudio --export /tmp/hello
 build-linux/emu/moonboy-emu /tmp/hello.mbc
 ```
 
 ![The hello example running](manual/console-hello.png)
 
-> The first time you press **save**, Moonside Editor rewrites the project at full length and any comments in
+> The first time you press **save**, Moon Studio rewrites the project at full length and any comments in
 > the file disappear. That is expected — explanations belong in a README beside it, not inside it.
 
 ### The nine steps
@@ -590,7 +590,7 @@ in flash. It is deliberately small: it exists for the launcher's boot chime and 
 your game.
 
 **Your game brings its own.** A cart can carry a `bank.mbsf` file with its own instruments, and
-Moonside Editor writes a trimmed copy of the default 48-instrument soundfont in every cart it
+Moon Studio writes a trimmed copy of the default 48-instrument soundfont in every cart it
 exports: only the instruments the project's sounds use, with their original numbers kept. A cart
 whose project has no sounds has no `bank.mbsf` and uses the console's three.
 
@@ -672,11 +672,11 @@ Needs CMake, a C compiler, SDL2, and Python 3 with Pillow. **45 tests must pass*
 Firmware: `cd firmware && idf.py set-target esp32s3 && idf.py build`, then
 `idf.py -p <PORT> flash monitor`.
 
-### Moonside Editor on the command line
+### Moon Studio on the command line
 
 | Flag | What it does |
 |---|---|
-| `<project.apollo>` | open a project |
+| `<project.moonstudio>` | open a project |
 | `--export DIR` | export a cart and quit |
 | `--import FILE.png` | import art |
 | `--tab N` / `--skin N` | open on a tab / with a skin |
@@ -693,7 +693,7 @@ There is no `--help`; running it with no arguments opens the editor.
 | `core/` | the console — portable C, no platform code |
 | `firmware/` | ESP32-S3 firmware |
 | `emu/` | the desktop emulator |
-| `apollo/` | the editor |
+| `moonstudio/` | the editor |
 | `sdk/carts/` | diag, slope, storm |
 | `sdk/examples/hello/` | the smallest game |
 | `system/` | the launcher, itself a cart |
@@ -714,4 +714,4 @@ There is no `--help`; running it with no arguments opens the editor.
 
 Moonboy is built for it. `docs/LLM_GUIDE.md` is written to be pasted into a model's context — it
 holds the limits, the palette rules, the API and the traps. The intended workflow is copy and paste
-between you and whichever model you like, not a plugin and not a local model wired into Moonside Editor.
+between you and whichever model you like, not a plugin and not a local model wired into Moon Studio.

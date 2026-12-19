@@ -1,5 +1,5 @@
 /* Host-side sound data tools: sfx.txt / music.txt <-> the binary sfx.bin / music.bin that go into a cart.
- * Used by the packer, the emulator and (later) Apollo Editor. Not used on the device. */
+ * Used by the packer, the emulator and (later) Moon Studio. Not used on the device. */
 #ifndef MB_SOUND_H
 #define MB_SOUND_H
 #include <stddef.h>

@@ -5,19 +5,19 @@ A handheld games console you build yourself, and the tools to make games for it.
 Everything here is free.
 
 START WITH docs/MANUAL.pdf. It is the whole system with pictures - the console, the
-firmware, the SDK, and a tab-by-tab tour of the Apollo editor.
+firmware, the SDK, and a tab-by-tab tour of the Moon Studio.
 
 
 WHAT IS IN HERE
 ---------------
 
-  windows/        Apollo.exe          the editor - double-click it
+  windows/        Moon Studio.exe          the editor - double-click it
                   moonboy-emu.exe     the console, on your computer
                   SDL2.dll            needed by both; keep it beside them
-                  default.mbsf        the 48 instruments Apollo composes with
+                  default.mbsf        the 48 instruments Moon Studio composes with
                   carts/              sample games
 
-  linux/          apollo2             the editor
+  linux/          moon-studio            the editor
                   moonboy-emu         the console
                   default.mbsf        same as above
                   carts/              sample games
@@ -30,7 +30,7 @@ WHAT IS IN HERE
                   BUILD.md                building the physical console
                   DECISIONS_LEDGER.md     what is settled and what is not
 
-  examples/hello/ the smallest possible game - open hello.apollo in Apollo
+  examples/hello/ the smallest possible game - open hello.moonstudio in Moon Studio
 
   source/         the complete source, exactly as committed
 
@@ -52,8 +52,8 @@ forward a page, Y back.
 
 TO MAKE A GAME
 
-Open Apollo, or open examples/hello/hello.apollo in it. Section 7 of the manual
-walks through it in nine steps. Keep default.mbsf beside Apollo or there will be
+Open Moon Studio, or open examples/hello/hello.moonstudio in it. Section 7 of the manual
+walks through it in nine steps. Keep default.mbsf beside Moon Studio or there will be
 no instruments to compose with.
 
 

@@ -11,7 +11,7 @@ launcher sees the carts.
 tools/make_day_one_card.sh
 ```
 
-The script writes `build/day_one_card/` (ignored by git) using the built emulator and Moonside
+The script writes `build/day_one_card/` (ignored by git) using the built emulator and Moon Studio
 Editor. The result is ready to copy: `build/day_one_card/carts/` plus a short `README.txt`.
 On hardware day, copy `carts/` to the card root.
 
@@ -21,7 +21,7 @@ On hardware day, copy `carts/` to the card root.
 |---|---|---|---|
 | `carts/slope.mbc` | `sdk/carts/slope` | **MOON SLOPE**, SD-distributed sample (not embedded) | 141,423 B |
 | `carts/storm.mbc` | `sdk/carts/storm` | **STORM**, SD-distributed sample (not embedded); 12-voice/music sample | 2,048 B |
-| `carts/hello.mbc` | `sdk/examples/hello/hello.apollo` exported by `build/apollo/apollo2.exe` | the smallest game, with its trimmed soundfont | 283,867 B |
+| `carts/hello.mbc` | `sdk/examples/hello/hello.moonstudio` exported by `build/moonstudio/Moon Studio.exe` | the smallest game, with its trimmed soundfont | 283,867 B |
 | `carts/cover.mbc` | `sdk/examples/cover` | **COVER SAMPLE**: a tiny cart carrying `cover.png` (64 x 96, five guide greys) so the launcher carousel shows real cover art | 4,027 B |
 | `carts/dots.mbc` | `sdk/examples/dots` | teaching example; also saves its best score (`savedata`/`loaddata`), useful for the save-persistence check | 1,200 B |
 | `carts/tiles.mbc` | `sdk/examples/tiles` | teaching example (sprites and tile map) | 1,391 B |

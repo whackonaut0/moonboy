@@ -27,18 +27,18 @@ for c in "$ROOT"/sdk/carts/*/; do
   n=$(basename "$c"); "$EMU" --pack "$TMP/carts/$n.mbc" "$c" >/dev/null
 done
 [ -d "$ROOT/system" ] && "$EMU" --pack "$TMP/carts/system.mbc" "$ROOT/system" >/dev/null 2>&1 || true
-# The hello example has to be exported from Apollo rather than packed, because it is a project.
-if [ -x "$ROOT/build-linux/apollo/apollo2" ]; then
-  (command -v xvfb-run >/dev/null 2>&1 && xvfb-run -a "$ROOT/build-linux/apollo/apollo2" \
-       "$ROOT/sdk/examples/hello/hello.apollo" --export "$TMP/hello" >/dev/null 2>&1) || true
+# The hello example has to be exported from Moon Studio rather than packed, because it is a project.
+if [ -x "$ROOT/build-linux/moonstudio/moon-studio" ]; then
+  (command -v xvfb-run >/dev/null 2>&1 && xvfb-run -a "$ROOT/build-linux/moonstudio/moon-studio" \
+       "$ROOT/sdk/examples/hello/hello.moonstudio" --export "$TMP/hello" >/dev/null 2>&1) || true
   [ -f "$TMP/hello.mbc" ] && cp "$TMP/hello.mbc" "$TMP/carts/hello.mbc"
 fi
 cp "$TMP"/carts/*.mbc "$D/windows/carts/" 2>/dev/null || true
 cp "$TMP"/carts/*.mbc "$D/linux/carts/"   2>/dev/null || true
 
 # --- Windows
-if [ -f "$ROOT/build-win/apollo/apollo2.exe" ]; then
-  cp "$ROOT/build-win/apollo/apollo2.exe" "$D/windows/Apollo.exe"
+if [ -f "$ROOT/build-win/moonstudio/Moon Studio.exe" ]; then
+  cp "$ROOT/build-win/moonstudio/Moon Studio.exe" "$D/windows/Moon Studio.exe"
   cp "$ROOT/build-win/emu/moonboy-emu.exe" "$D/windows/moonboy-emu.exe"
   cp "$ROOT/data/soundfonts/default.mbsf" "$D/windows/"
   for dll in /tmp/sdlwin/SDL2-*/x86_64-w64-mingw32/bin/SDL2.dll; do
@@ -49,10 +49,10 @@ else
 fi
 
 # --- Linux
-cp "$ROOT/build-linux/apollo/apollo2"   "$D/linux/apollo2"
+cp "$ROOT/build-linux/moonstudio/moon-studio"   "$D/linux/moon-studio"
 cp "$ROOT/build-linux/emu/moonboy-emu"  "$D/linux/moonboy-emu"
 cp "$ROOT/data/soundfonts/default.mbsf" "$D/linux/"
-chmod +x "$D/linux/apollo2" "$D/linux/moonboy-emu"
+chmod +x "$D/linux/moon-studio" "$D/linux/moonboy-emu"
 
 # --- documents
 for f in MANUAL.pdf BRINGUP_ONE_PAGE.pdf API.md LLM_GUIDE.md BUILD.md DECISIONS_LEDGER.md; do

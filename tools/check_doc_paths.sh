@@ -12,7 +12,7 @@ bad=0
 # Only paths under directories we own, so prose like "path/to/cart-folder" is not mistaken for one.
 for f in README.md CONSTITUTION.md docs/*.md handoff/*.md; do
   [ -f "$f" ] || continue
-  grep -oE '(^|[^A-Za-z0-9_/.-])(sdk|tools|docs|hardware|data|core|firmware|emu|apollo|host|assets)/[A-Za-z0-9_./-]+' "$f" \
+  grep -oE '(^|[^A-Za-z0-9_/.-])(sdk|tools|docs|hardware|data|core|firmware|emu|moonstudio|host|assets)/[A-Za-z0-9_./-]+' "$f" \
   | sed -E 's/^[^A-Za-z]//; s/[.,:;)]*$//' | sort -u | while read -r p; do
       # A path ending in a directory name is fine if the directory exists.
       [ -e "$p" ] && continue

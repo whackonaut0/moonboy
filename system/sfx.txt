@@ -34,7 +34,7 @@ sfx 7 inst=20 speed=10
 
 ; ---------------------------------------------------------------------------------------------------
 ; sfx 8 is RESERVED for the error sound, and is deliberately left unwritten: the director is writing it
-; himself in Apollo's SOUND tab. Nothing else may take this number. If you are adding a system sound,
+; himself in Moon Studio's SOUND tab. Nothing else may take this number. If you are adding a system sound,
 ; start at 9.
 ;
 ; It has no definition here on purpose. sfx(8) until then does nothing, which is the right behaviour for

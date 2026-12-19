@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.PATCH`. Before 1.0 the minor number moves whenever a build
 adds or changes something you would notice; the patch number moves for fixes alone.
-Every binary prints its version and build date (`moonboy-emu --version`), Apollo shows
+Every binary prints its version and build date (`moonboy-emu --version`), Moon Studio shows
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
@@ -35,7 +35,7 @@ six places.
 
 ## 0.20.0 - 2026-12-14
 
-**Sound works at all.** Apollo never started SDL's audio subsystem, so every
+**Sound works at all.** Moon Studio never started SDL's audio subsystem, so every
 attempt to open an audio device failed, and the one line that opened it threw
 the result away. The play buttons worked, the piano roll worked, the meters
 moved, and the room stayed quiet. It had never worked on any build.
@@ -47,7 +47,7 @@ numbers are not renumbered: 6, 19 and 20 are what they always were, so a cart
 asking for 19 gets a Marimba or a clear error, never a different instrument.
 
 Nothing was thrown away. The 48-instrument VCSL set is now `default.mbsf`, the
-soundfont Apollo starts you with and writes into every cart it exports - 1,108
+soundfont Moon Studio starts you with and writes into every cart it exports - 1,108
 KB, about 14% of a cart. It is a plain file beside the editor, so you can
 replace it, and a game that needs twelve instruments rather than forty-eight
 should ship a smaller one.
@@ -126,7 +126,7 @@ palette's name seven characters to say "Sadness" in.
 
 ## 0.17.0 - 2026-12-14
 
-Apollo starts behaving like a game editor rather than a set of tables.
+Moon Studio starts behaving like a game editor rather than a set of tables.
 
 **A trigger's steps are a list you write.** Saying "the door creaks, someone
 speaks, you go inside" used to mean going to the ACTIONS tab, making a record,
@@ -163,7 +163,7 @@ Three things the editor was asking you for and then throwing away.
 **Every variable you made was deleted on export.** Variables are the switches and
 counters a game is built on - has the player got the key, how many crystals, is the
 gate open. The exporter looked them up under the wrong name, found nothing, wrote an
-empty list, and said nothing. Every game built in Apollo shipped with no memory of
+empty list, and said nothing. Every game built in Moon Studio shipped with no memory of
 anything that had happened in it.
 
 **Every projectile went the same way**, for the same reason. Anything that fires,
@@ -193,7 +193,7 @@ layers, the actors and the palette - the control you reach for most, below the f
 wraps. Animation previews are captioned "as it will look" rather than repeating the name
 of the thing, and the empty preview no longer has the word "no" sitting in it. An export
 that stops for a reason it has already written down says that reason instead of "Could
-not write into <dir>". Apollo was reporting the wrong version number in its corner.
+not write into <dir>". Moon Studio was reporting the wrong version number in its corner.
 
 ## 0.15.0 - 2026-12-08
 
@@ -235,11 +235,11 @@ of the 8 MB allowed.
 
 The cart format changed: tile numbers need two bytes. `map.bin`, the ground strings and
 the decoration lists all carry two bytes a tile now, and an old cart is refused by size
-rather than loaded wrongly. Re-export from Apollo.
+rather than loaded wrongly. Re-export from Moon Studio.
 
 ## 0.14.0 - 2026-12-08
 
-The last four top-down systems that were tabs in Apollo with nothing behind them.
+The last four top-down systems that were tabs in Moon Studio with nothing behind them.
 
 **People who come with you.** An NPC whose role is "Gun for hire" or "Joins you as an
 ally" can now be hired, for money or for a particular item, and will come along. The
@@ -408,13 +408,13 @@ game's data. A large game will reach it. Reducing it is the next piece of work.
 - **export** builds the cart and packs it into a **`.mbc` beside your project**, which is the file
   the emulator opens and the file you can send to somebody. It used to leave a folder of loose
   files and say nothing about what to do with it.
-- **> play** does that and opens it in the emulator sitting next to Apollo. If the emulator is not
+- **> play** does that and opens it in the emulator sitting next to Moon Studio. If the emulator is not
   there it says so, with the path it looked in, rather than doing nothing.
 - The command line does the same, so `--export` and the button cannot come to mean different things.
 - Packing goes through the same `mb_pack_dir` the emulator's `--pack` uses rather than a second copy
   in the editor. A second copy is how a cart once carried `sfx.txt` where the console wanted
   `sfx.bin` and played silence.
-- The export test now plays **the .mbc Apollo itself packed**, not one re-packed by the emulator,
+- The export test now plays **the .mbc Moon Studio itself packed**, not one re-packed by the emulator,
   because the path from the button to the emulator is the whole claim the editor makes.
 
 ## 0.9.1 - 2026-12-07
@@ -448,10 +448,10 @@ game's data. A large game will reach it. Reducing it is the next piece of work.
 - Drawing a note switches the shape sliders off for that sound, because the notes are now yours and
   nothing should write over them.
 
-**Added — a project saved today opens in a later Apollo**
+**Added — a project saved today opens in a later Moon Studio**
 - Project files carry a format number. Readers skip sections and keys they do not know and default
   the ones that are missing, so adding a field is safe in both directions; a file from a newer
-  Apollo opens here and says what this build has never heard of.
+  Moon Studio opens here and says what this build has never heard of.
 - `tests/project_v1.moon` is a real saved project frozen into the repository - six actors with
   their tags, a shape-driven sound, a painted map - and every build has to open it and find it
   intact. Renaming one field key makes it fail.
@@ -557,7 +557,7 @@ game's data. A large game will reach it. Reducing it is the next piece of work.
 - Version and build date on every binary, and this file.
 
 **Fixed**
-- Changing the editor's colours crashed Apollo. Both pickers cleared their own target
+- Changing the editor's colours crashed Moon Studio. Both pickers cleared their own target
   pointer in the middle of drawing their list, and the next row read through it. The
   sprite picker had the same bug. `ui_test` now clicks a colour, so neither can
   come back quietly.

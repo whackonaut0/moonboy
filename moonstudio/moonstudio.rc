@@ -1,0 +1,3 @@
+/* The Windows shell reads the first icon in the resources, so this one becomes Moon Studio.exe's face
+ * in Explorer, on the taskbar and in the title bar. */
+1 ICON "assets/moonstudio.ico"

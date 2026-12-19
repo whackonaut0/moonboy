@@ -1,11 +1,11 @@
-# Options memo — how LED behavior surfaces in Moonside Editor
+# Options memo — how LED behavior surfaces in Moon Studio
 
 **For the Director. Sent 2026-12-18 (UTC), Round 20 Order 3. Nothing in this memo has been built.**
 Facts behind it are in `docs/LED_DESIGN_SURVEY.md`.
 
 ## The question
 
-The Director ruled that LED strip behavior in Moonside Editor becomes a product priority once the
+The Director ruled that LED strip behavior in Moon Studio becomes a product priority once the
 editor can make full games, and that it is menu-programmed: a creator who never touches Lua can wire
 strip reactions to game events. The engine has no LED action or LED rule today, and its discrete
 events are not exposed to game data.
@@ -19,7 +19,7 @@ Two choices are needed before any build:
 ## Options for where it is authored
 
 1. **One "LED" action type with parameters.** Add an LED entry to the "What happens" action list
-   (`WHAT` in `apollo/gamedata.c`), with fields for which LEDs, colours, and duration. Triggers and
+   (`WHAT` in `moonstudio/gamedata.c`), with fields for which LEDs, colours, and duration. Triggers and
    conversations pick it like "Play a sound" today. This is the smallest change and reuses the
    existing trigger → action flow, but it only expresses reactions that a trigger or action can
    fire; it has no natural place for an always-on state mapping such as "enemy approaching".

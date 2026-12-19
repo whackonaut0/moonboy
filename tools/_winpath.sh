@@ -1,6 +1,6 @@
 # Shared by the check scripts. Source it, then wrap any path handed to a native binary in winpath.
 #
-# On the Windows CI runner the scripts run in an MSYS2 shell but moonboy-emu and apollo2 are native
+# On the Windows CI runner the scripts run in an MSYS2 shell but moonboy-emu and moonstudio are native
 # Windows programs. MSYS gives mktemp a path like /tmp/tmp.XYZ; a native program resolves that
 # against the current drive as C:\tmp\tmp.XYZ, which does not exist, so fopen fails, the file is
 # never written, and the test reports it missing without saying why. cart_brings_its_own_sound had

@@ -2,7 +2,7 @@
 
 **Status: vision only.** The decisions ledger still says *Moonbase — vision only, not designed until
 after v1*. This file is the holding pen, not a design. Nothing here is a promise, a spec or a
-decision; nothing here may leak into v1 firmware, SDK or Moonside Editor work until the Director
+decision; nothing here may leak into v1 firmware, SDK or Moon Studio work until the Director
 says so.
 
 Opened 2026-12-18. Source: whacko (Director), captured from two Picotron desktop screenshots.
@@ -109,17 +109,17 @@ porting project, not a switch.
 
 ---
 
-### MB-05 — A workstation: run Moonside Editor inside moonOS
+### MB-05 — A workstation: run Moon Studio inside moonOS
 **Tags:** editor · apps
-The Moonbase as a device that can make the games that run on itself. Inside moonOS: Moonside
+The Moonbase as a device that can make the games that run on itself. Inside moonOS: Moon Studio
 Editor, plus a **sprite editor** and a **music and sound effect editor**. Workhouse and playhouse.
 
-**Touches:** Moonside Editor today is an SDL2 desktop app in C, written for a mouse and a keyboard.
+**Touches:** Moon Studio today is an SDL2 desktop app in C, written for a mouse and a keyboard.
 A Moonbase build means: a different windowing/input layer, a screen the size of a small tablet, and
 touch or controller instead of a mouse. The limits doc already says maps bigger than 256×256 cells
 are "for the Moonbase or for export in sections" — so the Moonbase is already expected to be the
 bigger canvas.
-**Open:** is the in-OS editor a port of Moonside Editor, or a separate lighter editor that shares
+**Open:** is the in-OS editor a port of Moon Studio, or a separate lighter editor that shares
 its file format? (Porting is honest but expensive; a second editor means two codebases to keep in
 sync.)
 
@@ -214,7 +214,7 @@ candidates — carried here so the checklist does not miss them:
 |---|---|
 | **Denser multi-card launcher** | the single-card launcher is deliberate on a 2.8″ panel; a Moonbase-class screen is where density starts to make sense |
 | **Streaming cart audio** | costed: 8 KB a voice, 32 KB for four, ~9% of SD bandwidth, 5–10 ms to start |
-| **Lifting the editor's shell for another console** | waits until Moonside Editor settles — the same question MB-05 asks about porting it into moonOS |
+| **Lifting the editor's shell for another console** | waits until Moon Studio settles — the same question MB-05 asks about porting it into moonOS |
 
 ---
 
@@ -226,7 +226,7 @@ candidates — carried here so the checklist does not miss them:
 | 02 | Browser / fake internet / multiplayer | — | — | ☐ |
 | 03 | Dynamic wallpaper engine | — | — | ☐ |
 | 04 | Anaglyphic 3D | — | — | ☐ |
-| 05 | Moonside Editor + sprite + music editors in moonOS | — | — | ☐ |
+| 05 | Moon Studio + sprite + music editors in moonOS | — | — | ☐ |
 | 06 | Screensavers | — | — | ☐ |
 | 07 | Moonboy ↔ Moonbase link play | — | — | ☐ |
 | 08 | Moonbase Agents | — | — | ☐ |

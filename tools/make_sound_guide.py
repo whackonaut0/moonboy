@@ -76,9 +76,9 @@ S += [P("The three layers", H1),
               "instrument, with how they fade in and out.", "data/soundbank/ — WAV files plus a text "
               "file called bank.txt", "You, once. Every game then shares it."],
              ["<b>Sound effects</b>", "Short runs of notes on one instrument. A gunshot, a door, a pickup.",
-              "sfx.txt inside each cart, or Moonside Editor's Sound tab", "Whoever makes the game"],
+              "sfx.txt inside each cart, or Moon Studio's Sound tab", "Whoever makes the game"],
              ["<b>Music</b>", "Four lanes playing at once, each on its own instrument.",
-              "music.txt inside each cart, or Moonside Editor's Music tab", "Whoever makes the game"]],
+              "music.txt inside each cart, or Moon Studio's Music tab", "Whoever makes the game"]],
             [0.95*inch, 2.5*inch, 1.9*inch, 1.9*inch]),
       P("You only need Audacity for the first row. The other two are notes typed in a text file or clicked "
         "in the editor, and you can do those without ever opening an audio program.", BODY)]
@@ -216,7 +216,7 @@ S += [PageBreak(), P("Part 3 — Building and hearing it", H1),
                 "# or on Windows, whatever you normally use to build", CODE),
       P("If something is wrong it will tell you which line of bank.txt and why. It refuses to write a broken "
         "bank rather than letting you find out on the hardware.", BODY),
-      P("<b>Then hear it.</b> Open Moonside Editor, go to the Sound tab, pick your instrument number, "
+      P("<b>Then hear it.</b> Open Moon Studio, go to the Sound tab, pick your instrument number, "
         "click a few steps to set notes, press <b>Play it</b>. That runs through the console's real mixer, "
         "so what you hear is exactly what the hardware will do.", NOTE),
 
@@ -342,7 +342,7 @@ S += [PageBreak(), P("Part 6 — Writing sounds and music", H1),
       P("Music", H2),
       P("Four lanes play at once, each with its own instrument — so typically bass, drums, chords and "
         "melody. A pattern is up to 32 steps; a song is patterns chained together. Same note syntax.", BODY),
-      P("<b>The easier route:</b> Moonside Editor's Music tab does this with clicking instead of typing, and its "
+      P("<b>The easier route:</b> Moon Studio's Music tab does this with clicking instead of typing, and its "
         "Sound tab will audition anything through the real mixer. The text format is still there underneath "
         "and still readable — the editor writes exactly this.", BODY),
 
@@ -375,7 +375,7 @@ S += [PageBreak(), P("Part 6 — Writing sounds and music", H1),
         "tail, Normalize to -1.0 dB, export as 16-bit WAV into data/soundbank/samples/. <b>3.</b> Add an "
         "<font face='Courier'>instrument</font> and a <font face='Courier'>zone</font> line to bank.txt. "
         "<b>4.</b> Run <font face='Courier'>python3 tools/make_soundbank.py build</font> and rebuild. "
-        "<b>5.</b> Open Moonside Editor's Sound tab and press Play it. <b>6.</b> Write down where the sample came "
+        "<b>5.</b> Open Moon Studio's Sound tab and press Play it. <b>6.</b> Write down where the sample came "
         "from and its licence, in bank.txt, now rather than later.", NOTE)]
 
 doc.build(S)

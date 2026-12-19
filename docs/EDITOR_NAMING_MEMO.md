@@ -1,66 +1,30 @@
-# Options memo — the Moonside Editor executable name and the rename boundary
+# Naming record — the Moon Studio executable name and the rename boundary
 
-**For the Director. Sent at the top of Round 18, before any rename work. Nothing in this memo has been built.**
+**Record updated 2026-12-19 (UTC), Round 27. This file replaces the former options memo.**
 
-## The question
+## The ruling
 
-Order 2 (Round 18) says the user-facing executable is renamed from the Apollo-era name to
-Moonside Editor, and that the exact naming (for example `Moonside.exe` vs `MoonsideEditor.exe` vs
-lowercase `moonside`, per platform) and the exact rename boundary come back as a memo first. What
-should the shipped binary be called on each platform, and where does the rename stop?
+On 2026-12-19 (UTC) the Director ruled that the editor is named **Moon Studio** and nothing else.
+In his words: "all of those names have been renamed to 'Moon Studio' I want everything changed to
+reflect this. I want NO trace of [the former names] anywhere. only 'Moon Studio'."
 
-The current state: the editor builds as `apollo2` (`apollo2.exe` on Windows), but the package
-scripts copy it to `Apollo.exe` on Windows and `apollo2` on Linux — so the shipped name today is
-`Apollo.exe`, which already contradicts the name the Director ruled on 2026-12-16. The window
-title already says "Moonside Editor".
+The previous options memo (Round 18) asked what the shipped executable should be called and where
+the rename should stop. That question is closed: Pass 2b is the full sweep. No option remains open.
 
-## The options
+## What the rename covers
 
-1. **`Moonside Editor.exe` (Windows) and `moonside-editor` (Linux).** The executable carries the
-   product name exactly as it is written in the title bar, the manual and the desktop. The space
-   is normal for Windows applications; Linux names never take spaces, so the Linux file is the
-   lower-case hyphen form. The desktop entry still shows "Moonside Editor".
-2. **`Moonside.exe` (Windows) and `moonside` (Linux).** Short to type and to quote in scripts.
-   It drops the word "Editor" from the binary, so a folder holding `Moonboy` files and a
-   `Moonside` executable does not itself say which is the editor and which is the console family.
-3. **`MoonsideEditor.exe` (Windows) and `moonside-editor` (Linux).** No space anywhere, so shell
-   commands never need quotes. It is not the name the Director ruled or that the docs print; the
-   CamelCase form would have to be taught.
-
-## Recommendation
-
-**Option 1.** The Director's ruling names the product "Moonside Editor". A first-time creator who
-opens the download folder should see that exact name. The quoting cost is paid once, in the
-packaging scripts and tests, by the implementer — it is not a cost the creator ever meets.
-
-## The rename boundary proposed
-
-**Changes (user-facing only):**
-- The executable file name on each platform: `Moonside Editor.exe` / `moonside-editor`. In CMake,
-  the target stays `apollo2` and gets `OUTPUT_NAME` set; no source file is renamed.
-- Packaging scripts and bundle readme (`tools/package_all.sh`, `tools/package_windows.sh`,
-  `tools/bundle_readme.txt`), shortcuts and `.desktop` entries where present.
-- Documentation that names the executable (README, MANUAL, NEWCOMER, BUILD, DAY_ONE_CARD,
-  handoff pages, and the PDFs generated from them).
-- Scripts, tests and CI that call the built binary.
-
-**Stays frozen until a separate Pass 2b order:**
-- The source folder `apollo/`, the CMake target name `apollo2`, all C symbols and file names
-  (`apollo2.c`, `apollo_export`, `apollo_ui`), `engine2.lua` / `engine2_data.c`.
-- File formats and their extensions (`.moon`, `.moon.world`, `.apollo`, `-art/`, `-cart/`), unit
-  and environment variable names, and anything inside saved projects.
-- The old first-pass editor target `apollo` — it is not the product and is not renamed here.
-
-## Cost of deciding wrong
-
-If the Director picks another option, the change is a mechanical rename of one output name and the
-same short list of user-facing references; no format, source identifier or project changes either
-way, so nothing a creator made can break. The cost is one extra sweep of docs and packaging tests
-by the implementer, and a second name for the same program in the meantime. Not deciding leaves
-`Apollo.exe` shipping under the Moonside Editor name, which the docs already contradict.
-
----
-
-**Addendum 2026-12-18 (UTC):** the Director is considering "Moon Studio" as the eventual
-user-facing editor name. See `docs/LEDGER_NAMING_ADDENDUM.md` for the assessment. Awaiting
-Director ruling; nothing renamed.
+- Product name: **Moon Studio** in the window title, splash, --version line, tooltips, status bar,
+  generated project headers, export banners, README, MANUAL and every doc and PDF.
+- Shipped binaries: `Moon Studio.exe` on Windows and `moon-studio` on Linux. The CMake target is
+  `moonstudio` and sets `OUTPUT_NAME` to those names.
+- Source tree: folder `moonstudio/`, source `moonstudio.c`, old first-pass editor
+  `moonstudio_legacy.c` with target `moonstudio_legacy`, library `moonstudio_ui`, option
+  `MB_BUILD_MOONSTUDIO`, all C symbols, scripts and tools.
+- File format: project extension `.moonstudio`, world sidecar beside it (`.moonstudio.world`),
+  and the world/room header `moonstudio|1`.
+- Legacy compatibility: the loaders still open projects made before the rename, including the
+  old extension and old header. Those literals sit beside
+  `/* legacy compat: pre-rename ... */` comments in the code, and the one test that builds such a
+  file is `tools/check_moonstudio_legacy_compat.sh`.
+- Historical text in the docs, handoff pages and CHANGELOG was rewritten with the tree, so the
+  tree contains no old name.

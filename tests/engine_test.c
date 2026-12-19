@@ -16,8 +16,8 @@
 #include "lauxlib.h"
 #include "lualib.h"
 
-extern const unsigned char apollo_engine2_lua[];
-extern const unsigned int  apollo_engine2_lua_len;
+extern const unsigned char moonstudio_engine2_lua[];
+extern const unsigned int  moonstudio_engine2_lua_len;
 
 static uint32_t g_held;                      /* which buttons the test is holding this frame */
 static uint32_t g_last;
@@ -445,9 +445,9 @@ int main(void)
         "\n  if not a then return -1 end"
         "\n  local dx, dy = a.x - player.x, a.y - player.y"
         "\n  return math.sqrt(dx*dx + dy*dy) end";
-    size_t elen = apollo_engine2_lua_len;
+    size_t elen = moonstudio_engine2_lua_len;
     char *chunk = malloc(elen + strlen(PROBE) + 2);
-    memcpy(chunk, apollo_engine2_lua, elen);
+    memcpy(chunk, moonstudio_engine2_lua, elen);
     strcpy(chunk + elen, PROBE);
     if (luaL_loadbuffer(L, chunk, strlen(chunk), "engine") != LUA_OK ||
         lua_pcall(L, 0, 0, 0) != LUA_OK) {
@@ -1194,7 +1194,7 @@ int main(void)
     CHECK(lua_pcall(L, 0, 0, 0) == LUA_OK, "an empty decoration layer threw");
 
     /* ---- trigger "when" labels match the editor ---------------------------------------------- */
-    /* The editor's When dropdown offers eight labels (apollo/gamedata.c:713-716). The engine used
+    /* The editor's When dropdown offers eight labels (moonstudio/gamedata.c:713-716). The engine used
        to read only four values and with the wrong meanings; every label must now do what it says. */
 
     /* 0 "The player steps in": inside the box. Regression for the label that was always right. */

@@ -22,7 +22,7 @@ A DIY handheld games console — a spiritual successor to the Game Boy Color —
 **unmodified commercial dev board**, not a custom PCB. Plus the tools to make games for it:
 
 * **The console** — Waveshare ESP32-S3-Touch-LCD-2.8, 320 × 240, firmware in C/ESP-IDF.
-* **Apollo** — a free GB-Studio-style editor. Games can be made in it with no code at all.
+* **Moon Studio** — a free GB-Studio-style editor. Games can be made in it with no code at all.
 * **The SDK** — Lua 5.4, for people who do want code.
 
 Everything is free and open. The project is also explicitly designed so that **people can write
@@ -49,13 +49,13 @@ Needs CMake, a C compiler, SDL2, Python 3 with Pillow.
 
 ```
 build-linux/emu/moonboy-emu sdk/carts/diag        # run the diagnostics cart
-build-linux/apollo/apollo2                        # open the editor
+build-linux/moonstudio/moon-studio                        # open the editor
 ```
 
 Make a game:
 
 ```
-build-linux/apollo/apollo2 sdk/examples/hello/hello.apollo --export /tmp/hello
+build-linux/moonstudio/moon-studio sdk/examples/hello/hello.moonstudio --export /tmp/hello
 build-linux/emu/moonboy-emu /tmp/hello.mbc
 ```
 
@@ -70,7 +70,7 @@ Firmware (needs ESP-IDF 5.5.4+): `cd firmware && idf.py set-target esp32s3 && id
 | `core/` | the console itself — portable C, no platform code. Both the firmware and the emulator use it unchanged |
 | `firmware/` | ESP32-S3 firmware. The only platform-specific console code |
 | `emu/` | desktop emulator. Bit-identical to the console: all audio maths is integer-only |
-| `apollo/` | the editor. SDL2. `engine2.lua` is the game engine that Apollo-made carts run on |
+| `moonstudio/` | the editor. SDL2. `engine2.lua` is the game engine that Moon Studio-made carts run on |
 | `sdk/carts/` | `diag` (hardware diagnostics), `slope`, `storm` |
 | `sdk/examples/hello/` | the smallest possible game |
 | `system/` | the launcher — itself a Moonboy cart, not firmware code |
@@ -87,7 +87,7 @@ Firmware (needs ESP-IDF 5.5.4+): `cd firmware && idf.py set-target esp32s3 && id
 
 1. Build it, run `ctest`, see 37 pass.
 2. Run `sdk/carts/diag` in the emulator and press X through all six pages.
-3. Open `sdk/examples/hello/hello.apollo` in Apollo, export it, run it.
+3. Open `sdk/examples/hello/hello.moonstudio` in Moon Studio, export it, run it.
 4. Read the ledger.
 5. Then ask the director what he wants.
 

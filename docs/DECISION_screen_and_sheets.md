@@ -89,7 +89,7 @@ right one: it is about what is on screen together, not about how big the game is
 ## What this touches
 
 Core (`mb_gfx.c`, the sheet readers, cart loading), firmware (display, launcher), the SDK and its
-documents, the exporter, and Apollo (which already imports 12 sheets, so its half is largely done).
+documents, the exporter, and Moon Studio (which already imports 12 sheets, so its half is largely done).
 
 The framebuffer is indexed in three files and the sheet in five, so this is a contained change rather
 than a rewrite - but it is the biggest single change since the colour model, and it should land before

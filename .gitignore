@@ -13,10 +13,10 @@ firmware/dependencies.lock
 firmware/managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
-apollo-covers-tmp/
+moonstudio-covers-tmp/
 art-saved-tmp*
-apollo-play-tmp/
-apollo-import-test.png
+moonstudio-play-tmp/
+moonstudio-import-test.png
 Testing/            # CTest scratch when ctest is run from the repo root
 
 # Release bundles built by tools/package_all.sh

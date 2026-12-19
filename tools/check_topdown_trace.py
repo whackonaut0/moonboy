@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "apollo" / "engine2.lua"
+ENGINE = ROOT / "moonstudio" / "engine2.lua"
 BASELINE = ROOT / "tests" / "topdown_trace_baseline.txt"
 MAP_W, MAP_H = 60, 45
 FRAMES = 120

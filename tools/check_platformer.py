@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "apollo" / "engine2.lua"
+ENGINE = ROOT / "moonstudio" / "engine2.lua"
 EMPTY_TABLES = (
     "enemies={}, npcs={}, mounts={}, weapons={}, projectiles={}, items={},\n"
     " effects={}, statuses={}, quests={}, recipes={}, crops={}, factions={},\n"
@@ -147,9 +147,9 @@ def fmt_num(v):
 
 
 class Suite:
-    def __init__(self, emu: Path, apollo: Path | None):
+    def __init__(self, emu: Path, moonstudio: Path | None):
         self.emu = emu
-        self.apollo = apollo
+        self.moonstudio = moonstudio
         self.passed = 0
         self.failed = 0
 
@@ -932,12 +932,12 @@ def run_phase2(s: Suite, tmp: Path):
 
 # ---- exporter keep-zero tests -----------------------------------------------------
 
-def export_project(apollo: Path, tmp: Path, name: str, field: str, explicit_zero: bool,
+def export_project(moonstudio: Path, tmp: Path, name: str, field: str, explicit_zero: bool,
                    start_x: int, start_y: int) -> Path:
     proj_dir = tmp / f"proj_{name}"
     proj_dir.mkdir(parents=True, exist_ok=True)
     hello = (ROOT / "sdk" / "examples" / "hello").read_text(encoding="utf-8") if False else None
-    text = (ROOT / "sdk" / "examples" / "hello" / "hello.apollo").read_text(encoding="utf-8")
+    text = (ROOT / "sdk" / "examples" / "hello" / "hello.moonstudio").read_text(encoding="utf-8")
     text = text.replace("player_size = 1", "player_size = 0")
     text = text.replace("walk = 0.9", "walk = 1")
     text = text.replace("run = 1.6", "run = 1")
@@ -947,12 +947,12 @@ def export_project(apollo: Path, tmp: Path, name: str, field: str, explicit_zero
     if explicit_zero:
         extra += f"{field} = 0\n"
     text = text.replace("start_y = %d\n" % start_y, "start_y = %d\n%s" % (start_y, extra))
-    proj = proj_dir / "proj.apollo"
+    proj = proj_dir / "proj.moonstudio"
     proj.write_text(text, encoding="utf-8")
-    shutil.copyfile(ROOT / "sdk" / "examples" / "hello" / "hello.apollo.world",
-                    proj_dir / "proj.apollo.world")
+    shutil.copyfile(ROOT / "sdk" / "examples" / "hello" / "hello.moonstudio.world",
+                    proj_dir / "proj.moonstudio.world")
     out = proj_dir / "out"
-    p = subprocess.run([str(apollo), "proj.apollo", "--export", "out"],
+    p = subprocess.run([str(moonstudio), "proj.moonstudio", "--export", "out"],
                        cwd=str(proj_dir), capture_output=True, text=True, errors="replace")
     if p.returncode != 0 or not (out / "data.lua").exists():
         raise RuntimeError(f"export failed rc={p.returncode}: {p.stdout}\n{p.stderr}")
@@ -971,8 +971,8 @@ def exported_probe(emu: Path, tmp: Path, name: str, data_file: Path, solid, prob
 
 
 def run_exports(s: Suite, tmp: Path):
-    if s.apollo is None:
-        raise RuntimeError("--apollo is required for exporter keep-zero tests")
+    if s.moonstudio is None:
+        raise RuntimeError("--moonstudio is required for exporter keep-zero tests")
 
     def data_has_field(data_file: Path, key: str) -> bool:
         txt = data_file.read_text(encoding="utf-8")
@@ -984,7 +984,7 @@ def run_exports(s: Suite, tmp: Path):
     # gravity_on=0 (flight) vs absent (falls).
     def c_exp_gravity_on():
         for side, explicit in (("zero", True), ("absent", False)):
-            df = export_project(s.apollo, tmp, f"grav_{side}", "gravity_on", explicit, 1, 1)
+            df = export_project(s.moonstudio, tmp, f"grav_{side}", "gravity_on", explicit, 1, 1)
             present = data_has_field(df, "gravity_on")
             if explicit and not present:
                 raise AssertionError("explicit gravity_on=0 not written to data.lua")
@@ -1015,7 +1015,7 @@ def run_exports(s: Suite, tmp: Path):
     # coyote=0 (no grace) vs absent (6 frames).
     def c_exp_coyote():
         for side, explicit in (("zero", True), ("absent", False)):
-            df = export_project(s.apollo, tmp, f"coy_{side}", "coyote", explicit, 3, 5)
+            df = export_project(s.moonstudio, tmp, f"coy_{side}", "coyote", explicit, 3, 5)
             present = data_has_field(df, "coyote")
             if explicit and not present:
                 raise AssertionError("explicit coyote=0 not written to data.lua")
@@ -1040,7 +1040,7 @@ def run_exports(s: Suite, tmp: Path):
     # var_jump=0 (fixed height) vs absent (default 1: hold higher than tap).
     def c_exp_var_jump():
         def run(side, explicit, inp):
-            df = export_project(s.apollo, tmp, f"vj_{side}", "var_jump", explicit, 1, 5)
+            df = export_project(s.moonstudio, tmp, f"vj_{side}", "var_jump", explicit, 1, 5)
             present = data_has_field(df, "var_jump")
             if explicit and not present:
                 raise AssertionError("explicit var_jump=0 not written to data.lua")
@@ -1068,7 +1068,7 @@ def run_exports(s: Suite, tmp: Path):
     # jump=0 (cannot jump) vs absent (default 3 tiles).
     def c_exp_jump():
         for side, explicit in (("zero", True), ("absent", False)):
-            df = export_project(s.apollo, tmp, f"jmp_{side}", "jump", explicit, 1, 5)
+            df = export_project(s.moonstudio, tmp, f"jmp_{side}", "jump", explicit, 1, 5)
             present = data_has_field(df, "jump")
             if explicit and not present:
                 raise AssertionError("explicit jump=0 not written to data.lua")
@@ -1105,18 +1105,18 @@ def run_exports(s: Suite, tmp: Path):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--emu", required=True, help="path to moonboy-emu")
-    ap.add_argument("--apollo", help="path to apollo2, needed for exporter tests")
+    ap.add_argument("--moonstudio", help="path to moonstudio, needed for exporter tests")
     args = ap.parse_args()
     emu = Path(args.emu).resolve()
-    apollo = Path(args.apollo).resolve() if args.apollo else None
-    s = Suite(emu, apollo)
+    moonstudio = Path(args.moonstudio).resolve() if args.moonstudio else None
+    s = Suite(emu, moonstudio)
     with tempfile.TemporaryDirectory(prefix="mb_platformer_") as td:
         tmp = Path(td)
         run_phase1(s, tmp)
         run_phase2(s, tmp)
         run_ruling1(s, tmp)
         run_ruling2(s, tmp)
-        if apollo is not None:
+        if moonstudio is not None:
             try:
                 run_exports(s, tmp)
             except Exception as exc:
