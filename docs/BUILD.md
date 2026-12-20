@@ -34,8 +34,56 @@ schematic and demo code are built in; where those sources disagree, the disagree
 | 3.7 V 1000 mAh lithium battery (loose on the bench, no case) | 1 (of 2) | Battery header J1 |
 | **MCP23017** I2C expander (breakout board) | 1 | Button expander at 0x20 on the shared I2C bus (§3) |
 | Buttons, 240-piece set | as needed | Active-low buttons to GND on the expander; no direct GPIO buttons on the prototype (§3) |
-| Solder, iron, solder paste, hookup wire | - | LED strip, level shifter and boost module only |
+| 0.1 uF ceramic capacitor (100 nF) | 1 | Decouples SN74AHCT125N VCC pin 14 to GND (§4) |
+| 100-1000 uF electrolytic capacitor (>= 6.3 V) | 1 | Bulk capacitor across strip 5 V and GND for LED current spikes (Round 31) |
+| 330-470 ohm resistor | 1 | Series resistor on the strip DIN data line (§4) |
+| 14-pin DIP socket | 1 | Holds the SN74AHCT125N without soldering the IC directly |
+| Perfboard or DIP-14 breakout | 1 | Mounts the shifter, resistor, capacitors and expander |
+| Hookup wire 22-24 AWG (red/black) and thin wire 26-30 AWG | - | Power/battery wiring and strip/expander wiring |
+| MX1.25 2-pin pigtail/connector pair | 1 | Battery plug for header J1 (§6) |
+| USB-C data cable | 1 | Flashing and native USB serial (no CH343P on SKU 27690) |
+| Heat-shrink tubing, Kapton tape, isopropyl alcohol + swabs | - | Insulate joints, hold wiring, clean flux |
+| 12-pin header pins (if the board did not ship with them) | 1 | J8 break-out; [TO VERIFY] whether SKU 27690 ships with pins fitted |
 | microSD card, FAT32, 8-32 GB | 1 | Optional for games; carts load from SD only |
+
+### Kit checklist - tick off on the bench before you start
+
+**PARTS TO BUY**
+
+- [ ] Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690, with 2030 speaker) - the console.
+- [ ] WS2812B ECO 5 V strip, 60 LEDs/m, one spool - cut the 8-LED prototype segment (~13.3 cm), §5.
+- [ ] SN74AHCT125N quad bus buffer, DIP-14 - shifts the 3.3 V LED data signal up to 5 V, §4.
+- [ ] MT3608 5 V boost module (rated >= 1 A at 5 V) - 5 V for the strip and shifter from the battery; set to 5.0 V before connecting the strip, §4.
+- [ ] MCP23017 I2C expander breakout - button expander at 0x20, A0/A1/A2 to GND, §3.
+- [ ] 0.1 uF ceramic capacitor (100 nF) - decouples SN74AHCT125N VCC pin 14 to GND, §4.
+- [ ] 100-1000 uF electrolytic capacitor (>= 6.3 V) - bulk capacitor across strip 5 V and GND, §4.
+- [ ] 330-470 ohm resistor - series resistor on the strip DIN data line, §4.
+- [ ] 14-pin DIP socket - lets you fit the SN74AHCT125N without soldering the IC directly.
+- [ ] Perfboard or DIP-14 breakout - mounting and wiring for the shifter, resistor, capacitors and expander.
+- [ ] Buttons, 240-piece set (as needed) - active-low buttons to GND on the expander, §3.
+- [ ] 3.7 V 1000 mAh lithium battery (one of the two) - bench power, fitted last, §6.
+- [ ] MX1.25 2-pin pigtail/connector pair - battery plug for header J1; check pin 1 = BAT +, pin 2 = GND, §6.
+- [ ] Hookup wire 22-24 AWG (red/black) - 5 V, GND and battery wiring.
+- [ ] Thin wire 26-30 AWG - LED strip pads and expander button wiring.
+- [ ] microSD card (8-32 GB, FAT32) - carts load from SD only; optional for board checks.
+- [ ] USB-C data cable - flashing and native USB serial.
+- [ ] Heat-shrink tubing - insulate soldered joints and connectors.
+- [ ] Kapton tape - hold the strip and wiring without shorting pads.
+- [ ] Isopropyl alcohol + swabs - clean flux from the board and joints.
+- [ ] 12-pin header pins, if the board did not ship with them [TO VERIFY] - J8 break-out for VBus, GND, 3V3, GPIO18 and SDA/SCL.
+
+**TOOLS**
+
+- [ ] Soldering iron with fine tip - strip pads, DIP socket pins, header and expander joints.
+- [ ] Solder (0.6 mm) - small electronic joints.
+- [ ] Flux pen - helps solder the strip pads and header pins cleanly.
+- [ ] Desoldering wick + pump - correct a wrong joint without lifting pads.
+- [ ] Multimeter with continuity beep - check 5.0 V boost output before the strip, polarity and continuity.
+- [ ] Wire strippers - clean wire ends for 22-30 AWG wire.
+- [ ] Side cutters - trim component leads and wire ends.
+- [ ] Tweezers - place small parts and hold wires.
+- [ ] Helping hands or a small vice - hold the board or strip while soldering.
+- [ ] USB power meter (optional) - read USB current draw against the §4 current budget.
 
 The case/enclosure is **not** part of this round. The board does **not** make 5 V from the
 battery: the strip runs from USB 5 V (J8 pin 2 VBus) or, on battery, from the external 5 V
@@ -253,7 +301,9 @@ GND common: board GND, shifter pin 7, strip GND, and the 5 V source GND (boost G
 
 Only one gate is used. VCC must be 5 V: 3.3 V is below the AHCT125's 4.5 V minimum. The
 300-500 Ω series resistor on the data line is standard WS2812B practice (Adafruit NeoPixel
-guide; 330-470 Ω is inside that range).
+guide; 330-470 Ω is inside that range). Add the **100-1000 uF electrolytic capacitor
+(>= 6.3 V)** across the strip 5 V and GND close to the strip as a bulk capacitor for LED
+current spikes (§1 checklist).
 
 ### Where 5 V comes from — the important truth
 

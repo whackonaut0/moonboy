@@ -19,6 +19,7 @@ Date: ____________   Board: Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690, 240 x 3
 | Fit nothing yet: no LED strip and no button expander for the first run (BOOT = A, hold BOOT = START). | [ ] |
 | FAT32 microSD: copy the day-one `carts/` to the card root; insert before boot (optional for board checks). | ____ |
 | Battery is fitted LAST. Check cell polarity against J1 (schematic pin 1 = BAT +, pin 2 = GND). | ____ |
+| Kit ticked off (docs/BUILD.md §1): 8-LED strip, boost, MCP23017, SN74AHCT125N, tools. | [ ] |
 
 ## 1. BUILD AND FLASH
 

@@ -21,6 +21,7 @@ STEPS = [
         ("Fit nothing yet: no LED strip and no button expander for the first run (BOOT = A, hold BOOT = START).", "[ ]"),
         ("FAT32 microSD: copy the day-one `carts/` to the card root; insert before boot (optional for board checks).", "____"),
         ("Battery is fitted LAST. Check cell polarity against J1 (schematic pin 1 = BAT +, pin 2 = GND).", "____"),
+        ("Kit ticked off (docs/BUILD.md §1): 8-LED strip, boost, MCP23017, SN74AHCT125N, tools.", "[ ]"),
     ]),
     ("1. BUILD AND FLASH", [
         ("ESP-IDF 5.5.x.  cd firmware  ->  idf.py set-target esp32s3  ->  idf.py build", "app size ____"),
