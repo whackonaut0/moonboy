@@ -8,6 +8,19 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# Generated docs must be plain ASCII: a Windows Python wrote a cp1252 section sign in Round 31,
+# and Linux CI read the file as UTF-8 and failed. Fail with the file and line of the first
+# offending byte. (tools/make_bringup_onepage.py --check also reports the exact column.)
+for f in docs/BRINGUP_ONE_PAGE.md; do
+  [ -f "$f" ] || continue
+  if LC_ALL=C grep -n '[^ -~]' "$f" >/tmp/.doc_nonascii.$$; then
+    line=$(sed -n '1s/:.*//p' /tmp/.doc_nonascii.$$)
+    rm -f /tmp/.doc_nonascii.$$
+    echo "$f: non-ASCII character at line $line; generated docs must be plain ASCII" >&2
+    exit 1
+  fi
+  rm -f /tmp/.doc_nonascii.$$
+done
 bad=0
 # Only paths under directories we own, so prose like "path/to/cart-folder" is not mistaken for one.
 for f in README.md CONSTITUTION.md docs/*.md handoff/*.md; do

@@ -8,6 +8,35 @@ import os, sys
 
 VERSION = open(os.path.join(os.path.dirname(__file__), '..', 'VERSION')).read().strip()
 
+
+def ascii_only(text, name):
+    """Fail loudly if `text` contains any non-ASCII character.
+
+    A Windows Python wrote a section sign as cp1252 byte 0xA7 in Round 31, and Linux CI read the
+    file as UTF-8 and failed. The generated page must stay plain ASCII so every platform reads the
+    same bytes. The error names the file and the exact line, column and code point.
+    """
+    for lineno, line in enumerate(text.splitlines(True), 1):
+        for col, ch in enumerate(line, 1):
+            if ord(ch) > 127:
+                sys.exit("FAIL: non-ASCII character U+%04X at %s line %d, column %d.\n"
+                         "      The generated page must be plain ASCII so Linux reads the same bytes; "
+                         "replace it with an ASCII equivalent." % (ord(ch), name, lineno, col))
+    return text
+
+
+def check_ascii_bytes(raw, name):
+    """Check committed bytes before decoding: a cp1252 byte fails with its line and column."""
+    for pos, b in enumerate(raw):
+        if b > 127:
+            line = raw.count(b'\n', 0, pos) + 1
+            col = pos - (raw.rfind(b'\n', 0, pos) + 1) + 1
+            sys.exit("FAIL: non-ASCII byte 0x%02X at %s line %d, column %d.\n"
+                     "      The checked-in page must be plain ASCII; regenerate it from tools/make_bringup_onepage.py."
+                     % (b, name, line, col))
+    # A Windows checkout may have CRLF in the working tree; .gitattributes stores LF. Compare text.
+    return raw.decode('utf-8').replace('\r\n', '\n')
+
 STOP = [
     ("STOP", "PSRAM reads 0 in the boot report, or diag page 6 says NONE FOUND.",
      "The build is not configured for the 8 MB part. Nothing below this means anything until it is fixed."),
@@ -99,6 +128,15 @@ def pdf(path):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas
+
+    # Every text drawn in the PDF comes from these strings; refuse non-ASCII before drawing.
+    pdf_source = [VERSION, PREAMBLE, SEND_BACK, "MOONBOY BRING-UP - ONE PAGE", "firmware v%s" % VERSION,
+                  "STOP CONDITIONS - agreed in advance, so nobody improvises at midnight",
+                  "Long form with every optional check: docs/BRINGUP.md.    What is settled and what the "
+                  "fallbacks are: docs/DECISIONS_LEDGER.md."]
+    pdf_source += [x for t in STOP for x in t]
+    pdf_source += [title for title, _ in STEPS] + [x for _, rows in STEPS for row in rows for x in row]
+    ascii_only("\n".join(pdf_source), "docs/BRINGUP_ONE_PAGE.pdf source")
 
     W, H = A4
     c = canvas.Canvas(path, pagesize=A4)
@@ -207,14 +245,19 @@ if __name__ == "__main__":
     # --check: the committed page still matches this script. The PDF carries a timestamp so it
     # cannot be compared byte for byte; the Markdown is deterministic and holds the same content,
     # so checking it is enough to catch an edit made to the page instead of to its source.
+    rel_md = 'docs/BRINGUP_ONE_PAGE.md'
     if "--check" in sys.argv:
-        on_disk = open(md).read() if os.path.exists(md) else ""
-        if on_disk != markdown():
+        raw = open(md, 'rb').read() if os.path.exists(md) else b""
+        on_disk = check_ascii_bytes(raw, rel_md)
+        generated = ascii_only(markdown(), rel_md + ' (generated source)')
+        if on_disk != generated:
             sys.exit("docs/BRINGUP_ONE_PAGE.md is not what tools/make_bringup_onepage.py produces.\n"
                      "Edit the script, not the page, then run it to regenerate both files.")
-        print("one-page bring-up checklist matches its generator")
+        print("one-page bring-up checklist matches its generator (ASCII only)")
         raise SystemExit(0)
-    open(md, 'w').write(markdown())
+    content = ascii_only(markdown(), rel_md)
+    with open(md, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(content)
     out_pdf = os.path.join(root, 'docs', 'BRINGUP_ONE_PAGE.pdf')
     left = pdf(out_pdf)
     print("wrote %s and %s (%.0f pt of margin left at the foot)" % (md, out_pdf, left))
