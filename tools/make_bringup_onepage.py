@@ -18,7 +18,7 @@ STOP = [
 STEPS = [
     ("0. BEFORE ANY POWER - measure the board, prepare the card", [
         ("Measure the board: Waveshare lists 73.06 x 50.54 mm. Record what you actually measure (prototype measurement ask).", "____ x ____ mm"),
-        ("Fit nothing yet: no LED strip and no buttons for the first run (BOOT = A, hold BOOT = START).", "[ ]"),
+        ("Fit nothing yet: no LED strip and no button expander for the first run (BOOT = A, hold BOOT = START).", "[ ]"),
         ("FAT32 microSD: copy the day-one `carts/` to the card root; insert before boot (optional for board checks).", "____"),
         ("Battery is fitted LAST. Check cell polarity against J1 (schematic pin 1 = BAT +, pin 2 = GND).", "____"),
     ]),
@@ -34,12 +34,12 @@ STEPS = [
         ("SD card mounted: <name>   (or: no usable SD card (...))", "____"),
         ("ST7789 ready, landscape 320x240, orientation A", "____"),
         ("I2S -> PCM5101 at <rate> Hz, data out on GPIO47", "____"),
-        ("I2C: expect 0x51 (RTC), 0x6B (IMU); 0x20 only if a button expander is fitted. Unknown = most interesting line.", "____"),
+        ("I2C: expect 0x51 (RTC), 0x6B (IMU), and 0x20 when the expander is fitted. Unknown = most interesting line.", "____"),
         ("battery <n> mV (multimeter ____ mV); battery power hold on / off", "____ mV"),
     ]),
     ("3. DIAG - six pages. X = next, Y = back, START held 3 s = leave", [
         ("1 SCREEN   TOP arrow at top, amber square top-left; bars ORANGE GREEN BLUE WHITE. Orange looks blue = CONFIG_MB_LCD_SWAP_BYTES; TOP not at top = CONFIG_MB_LCD_ORIENTATION.", "[ ]"),
-        ("2 BUTTONS  Every box lights (only BOOT works until buttons are fitted); X and Y change the page.", "[ ]"),
+        ("2 BUTTONS  Every box lights (only BOOT works until the 0x20 expander is fitted); X and Y change the page.", "[ ]"),
         ("3 TOUCH    Cross exactly under the finger; far corner reads 319,239. Mirrored = CONFIG_MB_TOUCH_MIRROR_X / _Y.", "[ ]"),
         ("4 PALETTES All 50 columns present, none black; shades run dark (1) to light (5).", "[ ]"),
         ("5 SOUND    Reads INSTRUMENT 0: Diag Tone and INSTRUMENT 19: NONE; A = twelve notes at once, B = sweep.", "[ ]"),
@@ -56,14 +56,15 @@ STEPS = [
         ("8 LEDs: 0.48 A worst case full white, 0.29 A typical ECO, 0.24 A at brightness cap 128. On a 500 mA USB 2.0 port use cap 128; on battery there is no 5 V (no boost).", "[ ]"),
         ("Firmware drives 8 LEDs (led index 0..7, ledall all eight); 0.48 A worst case full white, 0.24 A at cap 128 (TO VERIFY).", "[ ]"),
     ]),
-    ("6. BUTTONS - PENDING DIRECTOR RULING - do not fit yet", [
-        ("Spare pins: GPIO15, GPIO43, GPIO44 (max 3 direct, active-low to GND, internal pull-ups). More than 3 needs an I2C expander at 0x20.", "PENDING"),
+    ("6. BUTTONS - MCP23017 expander at 0x20 (DECIDED); no direct GPIO buttons", [
+        ("MCP23017: VDD 3V3, GND, SDA GPIO11, SCL GPIO10, A0/A1/A2 GND (0x20). Buttons active-low to GND; internal pull-ups (no external resistors).", "[ ]"),
+        ("Map (firmware): GPA0-3 Up/Down/Left/Right, GPA4 A, GPA5 B, GPA6 X, GPB0 Y, GPB1 START; no SELECT. No spare GPIO used.", "[ ]"),
     ]),
     ("7. DAY-ONE CARD, SOUND AND SPEED", [
         ("DIAGNOSTICS (embedded) then SD carts; SLOPE and STORM are SD samples, not embedded. Games load from SD only, 5 MB max.", "[ ]"),
         ("Sound on diag 5: A = twelve notes at once, B = sweep; the boot sound plays on the home screen.", "[ ]"),
         ("Monitor line every 240 frames (home / diag / slope / storm): fps ____ core ____ ms present ____ ms", "____"),
-        ("START held 3 s closes the cart and returns home; BOOT held 1.5 s stands in until buttons are fitted.", "[ ]"),
+        ("START held 3 s closes the cart and returns home; BOOT held 1.5 s stands in until the expander is fitted.", "[ ]"),
     ]),
 ]
 

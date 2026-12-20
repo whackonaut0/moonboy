@@ -36,7 +36,7 @@ int mbfw_system_cart_check(unsigned long size, unsigned limit_kb, char *err, siz
 
 /* Button expander: two bytes read from MCP23017 GPIOA, GPIOB. A pressed button pulls its pin to GND (bit = 0).
  * Returns a mask with bit MB_xxx set for every pressed button.
- * Pin assignment is the PROPOSED map from the working document (section 5, "Button map"). */
+ * Pin assignment is the firmware's fixed map (GPA0-3 D-pad, GPA4 A, GPA5 B, GPA6 X, GPB0 Y, GPB1 START; no SELECT). */
 uint32_t mbfw_buttons_from_mcp(uint8_t gpioa, uint8_t gpiob);
 
 /* Battery voltage in millivolts from the calibrated ADC pin voltage in millivolts (0..3300).

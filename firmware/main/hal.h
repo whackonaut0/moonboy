@@ -57,7 +57,7 @@ extern "C" {
 #define PIN_PWR_KEY     GPIO_NUM_6    /* [WS] [SCH] PWR_KEY_Input, power key (active low): demo PWR_Key.h line 4 */
 #define PIN_PWR_HOLD    GPIO_NUM_7    /* [WS] [SCH] PWR_Control, holds battery power through T2: demo PWR_Key.h line 5 */
 
-#define I2C_ADDR_MCP23017   0x20      /* [PROP] button expander, A2:A0 = 000 */
+#define I2C_ADDR_MCP23017   0x20      /* button expander, A2:A0 = 000 (DECIDED Round 30) */
 #define I2C_ADDR_QMI8658    0x6B      /* [WS] IMU */
 #define I2C_ADDR_PCF85063   0x51      /* [WS] real time clock */
 /* Two touch controllers, because this board has two revisions. V1 has a CST328 at 0x1A with

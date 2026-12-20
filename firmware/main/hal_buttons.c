@@ -1,8 +1,8 @@
 /* Buttons.
- * - D-pad, A, B, X, Y, START come from an MCP23017 at I2C 0x20 [PROP]: the expander is the working document's proposal
- *   and is not built yet. Register numbers are from the MCP23017 datasheet (IOCON.BANK = 0 power-up map):
+ * - D-pad, A, B, X, Y, START come from an MCP23017 at I2C 0x20 (DECIDED Round 30, 2026-12-19 UTC;
+ *   A2:A0 = GND). Register numbers are from the MCP23017 datasheet (IOCON.BANK = 0 power-up map):
  *   IODIRA 0x00, IODIRB 0x01, GPPUA 0x0C, GPPUB 0x0D, GPIOA 0x12, GPIOB 0x13.
- * - If no expander answers, the firmware still runs: the BOOT button (GPIO9 [WS]) then acts as button A so the
+ * - If no expander answers, the firmware still runs: the BOOT button (GPIO0, PIN_BOOT) then acts as button A so the
  *   bare board can start a cart. */
 #include "hal.h"
 #include "mb_fw_pure.h"

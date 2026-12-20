@@ -31,7 +31,8 @@ schematic and demo code are built in; where those sources disagree, the disagree
 | WS2812B **ECO** strip, 5 V, 60 LEDs/m, cuttable every LED | 1 spool | The prototype uses an **8-LED segment (~13.3 cm)** cut from it. (GRB, 800 kHz) |
 | **SN74AHCT125N** quad bus buffer, DIP-14 | 1 | Shifts the 3.3 V LED data signal up to 5 V |
 | 3.7 V 1000 mAh lithium battery (loose on the bench, no case) | 1 (of 2) | Battery header J1 |
-| Buttons, 240-piece set | as ruled | Button count is **PENDING DIRECTOR RULING** (see §3) |
+| **MCP23017** I2C expander (breakout board) | 1 | Button expander at 0x20 on the shared I2C bus (§3) |
+| Buttons, 240-piece set | as needed | Active-low buttons to GND on the expander; no direct GPIO buttons on the prototype (§3) |
 | Solder, iron, solder paste, hookup wire | - | LED strip and level shifter only |
 | microSD card, FAT32, 8-32 GB | 1 | Optional for games; carts load from SD only |
 
@@ -135,31 +136,72 @@ After the LED data line takes **GPIO18**, the free pins are:
 
 ---
 
-## 3. Buttons — PENDING DIRECTOR RULING
+## 3. Buttons — MCP23017 expander at 0x20 (DECIDED Round 30)
 
-**Do not solder buttons yet.** The Director has not decided the button count. This section
-reports the budget and the options; it does not pick one.
+**Director ruling 2026-12-19 (UTC): fit the MCP23017 I2C expander at 0x20 for a full button
+set. No direct-wired buttons on the prototype.** No spare GPIO is spent on buttons: GPIO15,
+GPIO43 and GPIO44 stay free, and the UART0 console stays on GPIO43/44.
 
-The budget is **3 direct GPIO pins** at most: GPIO15, GPIO43, GPIO44. The existing BOOT
-button (GPIO0) already works as the firmware's fallback A / hold-START button. The firmware
-today reads **BOOT and the MCP23017 expander at 0x20 only**; extra direct GPIO buttons would
-need firmware work after the ruling.
+### Wiring
 
-| Option | Pins | What it costs | Notes |
-|---|---|---|---|
-| A — 1 direct button | GPIO15 | None | Keeps the UART0 header and its console. Simplest prototype: one game button plus BOOT |
-| B — up to 3 direct buttons | GPIO15, GPIO43, GPIO44 | UART0 header console lost | All active-low to GND with internal pull-ups. No extra parts |
-| C — I2C expander | GPIO10/11 (SDA/SCL, shared bus) | An expander board (e.g. MCP23017 at 0x20) and wiring | Required for **more than 3 buttons** (for example a 6-9 button gamepad). The firmware already probes MCP23017 at 0x20 and supports up to 9 buttons |
+The expander sits on the shared I2C bus (GPIO10/11), which also carries the RTC and IMU:
 
-**Wiring style for direct buttons:** each switch between the GPIO and GND, active-low, GPIO
-input with the ESP32-S3 internal pull-up enabled; no external resistors. Only use pins that
-are free (§2), never a strapping pin (0 is the existing BOOT button) and never GPIO6/7.
+| MCP23017 pin | Connect to |
+|---|---|
+| VDD | **3V3** (12-pin header J8 pin 6) |
+| VSS / GND | **GND** (board GND) |
+| SDA | **GPIO11** (J8 pin 8, shared I2C) |
+| SCL | **GPIO10** (J8 pin 7, shared I2C) |
+| A0, A1, A2 | **GND** (sets address 0x20) |
+| RESET | high (3V3) — a breakout normally pulls it up; on a bare chip tie it to 3V3 [TO VERIFY] |
+| GPA0..GPA6, GPB0, GPB1 | buttons (see map below) |
+| INT, GPA7, GPB2..GPB7 | leave unconnected |
 
-**Recommendation for the Director:** decide the count first. If 1-3 buttons are enough,
-option B is the cheapest and uses no extra parts; if the console keeps a 6-9 button layout,
-option C (MCP23017 expander on the shared I2C bus) is required because only three spare pins
-exist. Do not mix an expander with button work on GPIO43/44 unless the UART console is not
-needed.
+The firmware probes `I2C_ADDR_MCP23017` = **0x20** (`firmware/main/hal.h` line 60; probe at
+`firmware/main/hal_buttons.c` line 31) and sets both ports as inputs with the **MCP23017
+internal pull-ups enabled** (`GPPUA`/`GPPUB` = 0xFF, `hal_buttons.c` lines 32-39). **No
+external pull-up resistors are needed.** Each button is wired **active-low: switch between
+the expander pin and GND**.
+
+### Button map — follow the firmware
+
+The firmware's fixed map (`firmware/main/mb_fw_pure.c` lines 55-68) is:
+
+| Button | MCP23017 pin | Bit |
+|---|---|---|
+| Up | GPA0 | 0x01 of GPIOA |
+| Down | GPA1 | 0x02 of GPIOA |
+| Left | GPA2 | 0x04 of GPIOA |
+| Right | GPA3 | 0x08 of GPIOA |
+| A | GPA4 | 0x10 of GPIOA |
+| B | GPA5 | 0x20 of GPIOA |
+| X | GPA6 | 0x40 of GPIOA |
+| Y | GPB0 | 0x01 of GPIOB |
+| START | GPB1 | 0x02 of GPIOB |
+
+This is 9 buttons: D-pad 4 + A, B, X, Y, START. The console has **no SELECT** button
+(`CONSTITUTION.md`; `core/mb_config.h`: "Moonboy has no SELECT button: D-pad, A, B, X, Y,
+START"). That differs from the 8-button proposal (D-pad, A, B, START, SELECT): follow the
+firmware map above. The Director can adjust the **button labels** (which physical button
+you wire to which pin), but the mapping is fixed in firmware and no firmware change is made
+in this round. Unused pins: GPA7 and GPB2..GPB7.
+
+### Firmware coverage check (Round 30 Task 2)
+
+Confirmed in the source, no gap found:
+
+* **Both 8-bit ports read (16 bits):** `hal_buttons_read()` reads GPIOA (0x12) and GPIOB
+  (0x13) and combines both through `mbfw_buttons_from_mcp(a, b)` (`hal_buttons.c` lines
+  45-52; two byte reads, not one 16-bit transaction). Only the 9 map bits above are used.
+* **Internal pull-ups enabled:** `GPPUA`/`GPPUB` = 0xFF in `hal_buttons_init()`
+  (`hal_buttons.c` lines 32-39).
+* **Startup I2C scan:** `hardware_report()` scans 0x08..0x77 and labels 0x51 as the RTC
+  (expected), 0x6A/0x6B as the IMU (expected) and 0x20 as "(MCP23017 button expander,
+  ours)" only when it answers (`firmware/main/main.c` lines 75-89). It does not fail when
+  0x20 is absent.
+* **Fallback:** without the expander the firmware logs "no button expander at 0x20: BOOT
+  button acts as A" (`hal_buttons.c` lines 40-41); BOOT (GPIO0) still starts a cart and
+  hold-BOOT stands in for START.
 
 ---
 
@@ -353,7 +395,7 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 4. **Boot report to write down:** firmware version; touch chip (CST328 at 0x1A for V1, or
    CST3530 at 0x58 for V2); PSRAM free/total; SD mount or `no usable SD card`; `ST7789
    ready, landscape 320x240, orientation A`; `I2S -> PCM5101 ... data out on GPIO47`;
-   I2C scan (expect 0x51 RTC and 0x6B IMU; 0x20 only if a button expander is fitted);
+   I2C scan (expect 0x51 RTC, 0x6B IMU, and 0x20 when the expander is fitted);
    `battery <n> mV` and the `battery power hold` line.
 5. **Diag cart:** page 1 SCREEN (TOP arrow at top, orange/green/blue/white bars), page 2
    BUTTONS, page 3 TOUCH (cross under finger, far corner 319,239), page 4 PALETTES, page 5
@@ -364,7 +406,8 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
    only)** or a separate 5 V supply of the rating in §4, common ground with the board, and
    GPIO18 -> SN74AHCT125N -> 330-470 Ω -> DIN. The prototype segment is 8 LEDs (~13.3 cm);
    on a 500 mA USB 2.0 port use the firmware cap 128 (0.24 A).
-8. **Buttons:** do not fit until the Director rules on the count (see §3).
+8. **Buttons (after the board boots):** fit the MCP23017 expander per §3. The boot log must
+   show `MCP23017 button expander found at 0x20`; diag page 2 BUTTONS lights each box.
 9. **Manual charge check:** see §6.
 
 ---
@@ -375,10 +418,8 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
    and record; this is the prototype measurement ask.
 2. **Strip power on battery:** no 5 V exists without an external boost — Director ruling
    requested (USB-only vs add a 5 V boost).
-3. **Button count and wiring:** PENDING DIRECTOR RULING (§3); firmware currently reads BOOT
-   and MCP23017 only.
-4. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
-5. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
+3. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
+4. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
    current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
 
 ---
