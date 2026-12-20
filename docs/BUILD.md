@@ -497,6 +497,9 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 
 ## 8. Hardware-day list (still [TO VERIFY], needs the physical board)
 
+The single running list of every deliberately deferred or open item (including this list) is
+`docs/BUILD_READINESS_OPEN.md`.
+
 Closed from documentation in Round 31: console route (`firmware/sdkconfig.defaults` line 22:
 USB Serial/JTAG) and the 12-pin interface (SH1.0-12P connector with an SH1.0 12PIN cable in the
 box; no loose pin headers). Everything below still needs the board or the parts in hand.
