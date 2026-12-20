@@ -39,6 +39,7 @@ The firmware prints a hardware report between `---- hardware report ----` lines.
 | `I2C scan (shared bus): N device(s)` | [ ] | N = ____ ; addresses: __________ |
 | ...with `0x51  (PCF85063 RTC, expected)` | [ ] | |
 | ...with `0x6B  (QMI8658 IMU, expected)` | [ ] | |
+| ...with `0x7E` - Waveshare wiki lists 0x51, 0x6B and 0x7E as occupied onboard addresses; the firmware does not name the 0x7E device | [ ] | |
 | ...and **no** `0x20 (MCP23017 button expander, ours)` yet - the expander is not attached for the first run | [ ] | |
 | `touch bus: CST328 at 0x1A (V1 board)` **or** `CST3530 at 0x58 (V2 board)` | [ ] | which: __________ |
 | `battery <n> mV`, or `battery not present (0 mV)` if nothing is fitted (or `no battery reading on this board` if the ADC fails to start) | [ ] | reads ____ mV (multimeter: ____ mV) |

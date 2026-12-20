@@ -39,7 +39,7 @@ Date: ____________   Board: Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690, 240 x 3
 | SD card mounted: <name>   (or: no usable SD card (...)) | ____ |
 | ST7789 ready, landscape 320x240, orientation A | ____ |
 | I2S -> PCM5101 at <rate> Hz, data out on GPIO47 | ____ |
-| I2C: expect 0x51 (RTC), 0x6B (IMU), and 0x20 when the expander is fitted. Unknown = most interesting line. | ____ |
+| I2C: expect 0x51 (RTC), 0x6B (IMU), 0x7E (wiki), and 0x20 with the expander. Unknown = most interesting line. | ____ |
 | battery <n> mV (multimeter ____ mV); battery power hold on / off | ____ mV |
 
 ## 3. DIAG - six pages. X = next, Y = back, START held 3 s = leave

@@ -43,7 +43,7 @@ schematic and demo code are built in; where those sources disagree, the disagree
 | MX1.25 2-pin pigtail/connector pair | 1 | Battery plug for header J1 (§6) |
 | USB-C data cable | 1 | Flashing and native USB serial (no CH343P on SKU 27690) |
 | Heat-shrink tubing, Kapton tape, isopropyl alcohol + swabs | - | Insulate joints, hold wiring, clean flux |
-| 12-pin header pins (if the board did not ship with them) | 1 | J8 break-out; [TO VERIFY] whether SKU 27690 ships with pins fitted |
+| SH1.0 12-pin cable (supplied with the board; spare if lost) | 1 | J8 break-out; the board's 12-pin interface is an SH1.0 connector, not loose pin headers (Waveshare product page: "SH1.0 12PIN header"; package list includes an SH1.0 12PIN cable ~100 mm) |
 | microSD card, FAT32, 8-32 GB | 1 | Optional for games; carts load from SD only |
 
 ### Kit checklist - tick off on the bench before you start
@@ -70,7 +70,7 @@ schematic and demo code are built in; where those sources disagree, the disagree
 - [ ] Heat-shrink tubing - insulate soldered joints and connectors.
 - [ ] Kapton tape - hold the strip and wiring without shorting pads.
 - [ ] Isopropyl alcohol + swabs - clean flux from the board and joints.
-- [ ] 12-pin header pins, if the board did not ship with them [TO VERIFY] - J8 break-out for VBus, GND, 3V3, GPIO18 and SDA/SCL.
+- [ ] SH1.0 12-pin cable (supplied with the board; spare if lost) - J8 break-out for VBus, GND, 3V3, GPIO18 and SDA/SCL; the interface is SH1.0-12P, not loose pin headers.
 
 **TOOLS**
 
@@ -158,9 +158,9 @@ Source: wiki "Interface Description" table and schematic J8.
 | 12 | IO15 | **GPIO15 — free** |
 
 There is **no CH343P** on SKU 27690; USB-C is wired straight to the ESP32-S3's native USB
-(GPIO19/20). The CH343P belongs to the 2.8C board. **[TO VERIFY]** which console route the
-firmware build uses (`idf.py menuconfig`), because that decides whether logs appear on USB-C,
-the UART header, or both.
+(GPIO19/20). The CH343P belongs to the 2.8C board. **Console route (closed from source):**
+`firmware/sdkconfig.defaults` line 22 sets `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`, so logs and
+the console appear on USB-C (native USB Serial/JTAG, GPIO19/20), not on the UART0 header.
 
 ### Truly free pins
 
@@ -203,7 +203,7 @@ The expander sits on the shared I2C bus (GPIO10/11), which also carries the RTC 
 | SDA | **GPIO11** (J8 pin 8, shared I2C) |
 | SCL | **GPIO10** (J8 pin 7, shared I2C) |
 | A0, A1, A2 | **GND** (sets address 0x20) |
-| RESET | high (3V3) — a breakout normally pulls it up; on a bare chip tie it to 3V3 [TO VERIFY] |
+| RESET | high (3V3) — the MCP23017 RESET pin **must be externally biased** (Microchip DS20001952 pin 18); on a bare chip tie it to 3V3. Check whether the breakout has its own pull-up [TO VERIFY] |
 | GPA0..GPA6, GPB0, GPB1 | buttons (see map below) |
 | INT, GPA7, GPB2..GPB7 | leave unconnected |
 
@@ -449,8 +449,8 @@ idf.py -p <PORT> flash monitor
 ```
 
 If flashing fails, hold BOOT, press RESET, try again. USB-C is native USB (GPIO19/20, no
-CH343P) — check the port appears as a serial device; if the firmware console is on UART0
-instead, use the UART header. [TO VERIFY] which console route this build uses.
+CH343P) — check the port appears as a serial device. The console is on native USB Serial/JTAG
+(`firmware/sdkconfig.defaults` line 22, `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`), not UART0.
 
 **First power-on checklist** — the full long form is `docs/BRINGUP.md`; the printable bench
 page is `docs/BRINGUP_ONE_PAGE.pdf`.
@@ -468,7 +468,8 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 4. **Boot report to write down:** firmware version; touch chip (CST328 at 0x1A for V1, or
    CST3530 at 0x58 for V2); PSRAM free/total; SD mount or `no usable SD card`; `ST7789
    ready, landscape 320x240, orientation A`; `I2S -> PCM5101 ... data out on GPIO47`;
-   I2C scan (expect 0x51 RTC, 0x6B IMU, and 0x20 when the expander is fitted);
+   I2C scan (expect 0x51 RTC, 0x6B IMU, 0x7E — Waveshare wiki lists 0x51, 0x6B and 0x7E as
+   occupied onboard addresses — and 0x20 when the expander is fitted);
    `battery <n> mV` and the `battery power hold` line.
 5. **Diag cart:** page 1 SCREEN (TOP arrow at top, orange/green/blue/white bars), page 2
    BUTTONS, page 3 TOUCH (cross under finger, far corner 319,239), page 4 PALETTES, page 5
@@ -494,13 +495,32 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 
 ---
 
-## 8. Open questions / measurement asks
+## 8. Hardware-day list (still [TO VERIFY], needs the physical board)
+
+Closed from documentation in Round 31: console route (`firmware/sdkconfig.defaults` line 22:
+USB Serial/JTAG) and the 12-pin interface (SH1.0-12P connector with an SH1.0 12PIN cable in the
+box; no loose pin headers). Everything below still needs the board or the parts in hand.
 
 1. **Board dimensions:** expected 73.06 x 50.54 mm (Waveshare wiki Specifications). Measure
    and record; this is the prototype measurement ask.
-2. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
-3. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
-   current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
+2. **Board current draw:** USB and battery draw against the §4 current budget.
+3. **Battery reading:** compare `battery <n> mV` with a multimeter at the cell.
+4. **Actual LED current:** measure the 8-LED strip at cap 128 and full white.
+5. **Boost battery input current:** higher than the 5 V output current (efficiency not
+   measured).
+6. **MCP23017 RESET:** confirm whether the breakout has its own pull-up; tie RESET high
+   (datasheet requires external bias).
+7. **Strip spool:** actual LED pitch (nominal 16.7 mm) and cut-pad markings/silkscreen.
+8. **Battery plug polarity:** check the cell's plug wiring against J1 and the board
+   silkscreen.
+9. **Charge LED:** on while charging, off when full, including with no battery fitted.
+10. **Battery-only boot:** hold the power key to latch power; confirm it stays on.
+11. **Firmware drives all 8 LEDs** on the real strip (indices 0..7).
+12. **SD alternate labels:** IO15/IO18 show SD_D2/SD_D1 in the schematic; confirm the card
+    slot stays in 1-bit mode if it is ever put in a wider mode.
+
+**Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
+current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
 
 ---
 
