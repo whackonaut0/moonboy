@@ -30,14 +30,16 @@ schematic and demo code are built in; where those sources disagree, the disagree
 | Waveshare ESP32-S3-Touch-LCD-2.8 (**SKU 27690**) | 1 | The console. 240 x 320 ST7789, touch, PCM5101 DAC, amp, microSD, battery charger, native USB-C. Comes with the 2030 speaker |
 | WS2812B **ECO** strip, 5 V, 60 LEDs/m, cuttable every LED | 1 spool | The prototype uses an **8-LED segment (~13.3 cm)** cut from it. (GRB, 800 kHz) |
 | **SN74AHCT125N** quad bus buffer, DIP-14 | 1 | Shifts the 3.3 V LED data signal up to 5 V |
+| **MT3608** 5 V boost module (or similar; rated >= 1 A at 5 V) | 1 | 5 V for the strip + SN74AHCT125N from the battery; set to 5.0 V with a multimeter before connecting the strip (§4) |
 | 3.7 V 1000 mAh lithium battery (loose on the bench, no case) | 1 (of 2) | Battery header J1 |
 | **MCP23017** I2C expander (breakout board) | 1 | Button expander at 0x20 on the shared I2C bus (§3) |
 | Buttons, 240-piece set | as needed | Active-low buttons to GND on the expander; no direct GPIO buttons on the prototype (§3) |
-| Solder, iron, solder paste, hookup wire | - | LED strip and level shifter only |
+| Solder, iron, solder paste, hookup wire | - | LED strip, level shifter and boost module only |
 | microSD card, FAT32, 8-32 GB | 1 | Optional for games; carts load from SD only |
 
-The case/enclosure is **not** part of this round. You need a 5 V supply or USB-C source for the
-LED strip: the board does **not** make 5 V from the battery (see §4).
+The case/enclosure is **not** part of this round. The board does **not** make 5 V from the
+battery: the strip runs from USB 5 V (J8 pin 2 VBus) or, on battery, from the external 5 V
+boost module (set to 5.0 V, rated >= 1 A). See §4.
 
 ---
 
@@ -208,10 +210,16 @@ Confirmed in the source, no gap found:
 ## 4. LED data path and 5 V power
 
 ```
+Data path (always):
 GPIO18 (J8 pin 11) ──► SN74AHCT125N 1A (pin 2)
                        SN74AHCT125N 1Y (pin 3) ──► 330-470 Ω ──► strip DIN
-strip 5 V ◄── 5 V rail (J8 pin 2 VBus, USB only)  ──► also SN74AHCT125N VCC (pin 14)
-GND common: board GND, shifter pin 7, strip GND, 5 V supply GND
+
+Power path (choose ONE - never connect both):
+ USB:     J8 pin 2 VBus (USB 5 V only) ──► strip 5 V and SN74AHCT125N VCC (pin 14)
+ Battery: battery (J1 / battery connector) ──► MT3608 boost IN;
+          boost OUT 5.0 V ──► strip 5 V and SN74AHCT125N VCC (pin 14)
+
+GND common: board GND, shifter pin 7, strip GND, and the 5 V source GND (boost GND on battery)
 ```
 
 ### Why a level shifter
@@ -267,42 +275,57 @@ From schematic page 1:
   **500 mA**; a USB-C charger or 5 V supply rated 1.5-2 A can give more. The board's own
   current draw is unmeasured. **[TO VERIFY]**
 
-**Open decision for the Director:** the strip + shifter need 5 V, so on battery they are
-dead unless an external 5 V boost from the battery is added (not in the parts list). Options:
-(A) strip runs on USB 5 V only; (B) add an external 5 V boost for battery use. Recorded in
-`docs/DECISIONS_LEDGER.md` as UNASSIGNED. Do not wire the strip to 3V3 or to `5V_PCM` on
-battery.
+**Director ruling 2026-12-19 (UTC): add an external 5 V boost module (MT3608 type, set to
+5.0 V, rated >= 1 A) for battery use.** The boost is **not onboard**. Wiring: battery ->
+boost IN (battery + to IN+, battery - to IN-), boost OUT 5 V -> strip 5 V and SN74AHCT125N
+pin 14, common ground. The strip still runs on USB 5 V (VBus) when USB is plugged in, in the
+USB configuration below.
 
-### Strip current budget (8-16 LEDs)
+**Two power configurations - never both at once:**
+
+* **USB-powered:** J8 pin 2 VBus (USB 5 V only) -> strip 5 V and SN74AHCT125N pin 14;
+  common ground. Use this when the board is on USB.
+* **Battery-powered:** battery -> boost IN; boost OUT 5.0 V -> strip 5 V and SN74AHCT125N
+  pin 14; common ground. Use this when the board is on battery (USB not connected).
+
+**What NOT to do:**
+
+* **Never connect the strip 5 V (or SN74AHCT125N pin 14) to J8 pin 2 VBus and to the boost
+  output at the same time.** Two 5 V sources tied together can fight and damage the boost or
+  the USB source. Choose one configuration and disconnect or switch off the other source
+  before connecting.
+* **Never feed the boost input from J8 pin 2 VBus or USB 5 V.** The boost input is the
+  battery (J1 / battery connector) only.
+* **Never connect 3V3 or the raw battery rail (3.7-4.2 V) directly to the strip or to
+  SN74AHCT125N pin 14.**
+
+### Strip current budget (8 LEDs, ~13.3 cm)
 
 Assumed worst case: **60 mA per LED at full white** (20 mA per channel; WS2812B datasheet /
 Adafruit NeoPixel guide). Note: the BTF-Lighting WS2812B-ECO listing gives 60 LEDs/m max
 11 W/m, about **36.7 mA per LED**; and a mixed-colour animation averages about **20 mA per
 LED**. Use 60 mA for sizing the supply.
 
-| LEDs | 60 mA/LED (size the supply) | 36.7 mA/LED (ECO listing) | 20 mA/LED (mixed animation) | 60 mA/LED with firmware cap 128/255 |
-|---|---|---|---|---|
-| 8 | 0.48 A | 0.29 A | 0.16 A | 0.24 A |
-| 12 | 0.72 A | 0.44 A | 0.24 A | 0.36 A |
-| 16 | 0.96 A | 0.59 A | 0.32 A | 0.48 A |
+| 8 LEDs | Current |
+|---|---|
+| 60 mA/LED (size the supply) | **0.48 A** |
+| 36.7 mA/LED (ECO listing) | **0.29 A** |
+| 20 mA/LED (mixed animation) | **0.16 A** |
+| 60 mA/LED with firmware cap 128/255 | **0.24 A** |
 
 Firmware brightness cap default is 128 of 255 (`CONFIG_MB_LED_BRIGHTNESS_CAP`), which halves
-the per-channel duty; the last column is the worst case with that cap.
+the per-channel duty; the last row is the worst case with that cap.
 
-**Chosen prototype segment: 8 LEDs (~13.3 cm).** For 8 LEDs the numbers are **0.48 A**
-worst case full white (60 mA/LED, size the supply to this), **0.29 A** typical ECO listing
-(36.7 mA/LED), **0.24 A** at the firmware cap 128, and **0.16 A** mixed animation (20 mA/LED).
+**Power budget for the 8-LED segment:**
 
-**Safe segment lengths:**
-
-* **On battery:** none, without an external 5 V boost (no 5 V exists on the board).
-* **USB 2.0 port (500 mA guarantee):** no segment at full white — 8 LEDs alone are 0.48 A,
-  leaving ~20 mA for the board. With cap 128, **8 LEDs** leaves real margin; 12 is marginal;
-  16 (0.48 A) is not safe. Do not run a full-white test on a 500 mA port.
-* **5 V source rated 1.5 A:** **8 or 12 LEDs** at full white (0.48 / 0.72 A) with room for
-  the board; 16 (0.96 A) leaves only ~0.5 A for the board.
-* **5 V source rated 2 A:** **16 LEDs** at full white (0.96 A) is within budget. [TO VERIFY]
-  that the source really delivers 5 V at that current.
+* **USB 2.0 port (500 mA guarantee):** at full white 0.48 A leaves ~20 mA for the board —
+  do not run a full-white test on a 500 mA port. With cap 128, **0.24 A** leaves margin for
+  the board. [TO VERIFY] board draw.
+* **USB source rated 1.5 A or more:** 8 LEDs at full white (0.48 A) with room for the board.
+* **Battery with the boost module (rated >= 1 A at 5 V):** covers 8 LEDs at full white
+  (0.48 A). The current drawn from the battery is higher than the 5 V output current (boost
+  conversion; not measured). [TO VERIFY]
+* **Battery without the boost:** no 5 V rail on the board; the strip does not run.
 
 **GPIO18 is free:** the wiki 12-pin table lists IO18 as "spare pinout"; schematic, wiki and
 demo agree it is not used by LCD, touch, IMU, RTC, SD (1-bit), USB, UART, audio or power
@@ -402,10 +425,19 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
    SOUND, page 6 FACTS (photograph it; it includes the BATTERY row).
 6. **Battery boot check:** with the battery fitted, unplug USB, hold the power key, confirm
    the board stays on after release. On USB it boots without the key.
-7. **LED strip (only after the board boots on USB):** wire 5 V from **J8 pin 2 (VBus, USB
-   only)** or a separate 5 V supply of the rating in §4, common ground with the board, and
-   GPIO18 -> SN74AHCT125N -> 330-470 Ω -> DIN. The prototype segment is 8 LEDs (~13.3 cm);
-   on a 500 mA USB 2.0 port use the firmware cap 128 (0.24 A).
+7. **LED strip (only after the board boots on USB):**
+   * **Mandatory first step: set the boost output to 5.0 V with a multimeter BEFORE
+     connecting the strip.** Connect the battery to the boost input (battery + to IN+,
+     battery - to IN-), put the multimeter on boost OUT+ / OUT-, and adjust the trimpot
+     until it reads **5.0 V**. Do not connect the strip until this is done.
+   * Data path: GPIO18 -> SN74AHCT125N -> 330-470 Ω -> strip DIN; SN74AHCT125N pin 7 to
+     common ground, pin 14 to the same 5 V rail as the strip.
+   * **USB configuration:** J8 pin 2 VBus (USB 5 V only) -> strip 5 V and AHCT pin 14.
+     Prototype segment is 8 LEDs (~13.3 cm); on a 500 mA USB 2.0 port use the firmware cap
+     128 (0.24 A).
+   * **Battery configuration:** battery -> boost IN; boost OUT 5.0 V -> strip 5 V and AHCT
+     pin 14; common ground. Boost rated >= 1 A covers 8 LEDs at full white (0.48 A).
+   * **Never connect strip 5 V to J8 pin 2 VBus and to the boost output at the same time.**
 8. **Buttons (after the board boots):** fit the MCP23017 expander per §3. The boot log must
    show `MCP23017 button expander found at 0x20`; diag page 2 BUTTONS lights each box.
 9. **Manual charge check:** see §6.
@@ -416,10 +448,8 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
 
 1. **Board dimensions:** expected 73.06 x 50.54 mm (Waveshare wiki Specifications). Measure
    and record; this is the prototype measurement ask.
-2. **Strip power on battery:** no 5 V exists without an external boost — Director ruling
-   requested (USB-only vs add a 5 V boost).
-3. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
-4. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
+2. **Console route:** which USB/UART console the firmware build uses — check `menuconfig`.
+3. **Unmeasured values:** board current draw, battery voltage vs a multimeter, actual LED
    current, charge LED behaviour, battery-only boot — all [TO VERIFY] at bring-up.
 
 ---
@@ -431,7 +461,12 @@ page is `docs/BRINGUP_ONE_PAGE.pdf`.
   USB-C as above; never leave it charging unattended; never use a damaged or swollen cell.
 * The battery is loose on the bench in this prototype. Do not short the cell or its leads.
 * **LED strip:** check polarity and 5 V twice before power; a reversed strip gets hot. Do
-  not power a 5 V strip from 3V3 or from the battery rail.
-* **Common ground:** the 5 V supply, the shifter, the strip and the board must share GND.
-* The board is powered from USB 5 V only for the LED strip in this prototype; nothing in
-  this build opens or modifies a mains supply.
+  not power a 5 V strip from 3V3 or directly from the battery rail (3.7-4.2 V); use USB 5 V
+  (VBus) or the boost output.
+* **Boost module:** set the output to 5.0 V with a multimeter before connecting the strip.
+  Never connect the strip 5 V to J8 pin 2 VBus and to the boost output at the same time.
+  Never feed the boost input from USB VBus; it is battery-powered only.
+* **Common ground:** the 5 V supply (or boost ground), the shifter, the strip and the board
+  must share GND.
+* The LED strip runs from USB 5 V (VBus) or the external boost module, one at a time; nothing
+  in this build opens or modifies a mains supply.

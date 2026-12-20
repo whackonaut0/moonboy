@@ -86,9 +86,15 @@ goal is that somebody else can build one from a parts list and a guide, not fabr
 | Size | 73.06 × 50.54 mm |
 
 **What you add:** a short 5 V WS2812B ECO LED segment (8 LEDs, about 13.3 cm) with an SN74AHCT125N level
-shifter, a 3.7 V lithium battery, and an MCP23017 I2C button expander with a button set. The
+shifter and an MT3608-type 5 V boost module (set to 5.0 V, rated 1 A or more) for battery
+power, a 3.7 V lithium battery, and an MCP23017 I2C button expander with a button set. The
 speaker comes with the board. This is a bench prototype for now: no case. The build guide is
 `docs/BUILD.md`; the first-power-on checklist is `docs/BRINGUP_ONE_PAGE.pdf`.
+
+**LED strip power:** the strip runs from USB 5 V (J8 pin 2 VBus) or, on battery, from the
+boost module. Set the boost output to 5.0 V with a multimeter before connecting the strip.
+Never connect the strip 5 V to VBus and to the boost output at the same time (see
+`docs/BUILD.md` §4).
 
 **Buttons:** the prototype uses an MCP23017 I2C expander at 0x20 on the shared I2C bus
 (GPIO10/11), with active-low buttons to GND on GPA0-GPA6, GPB0 and GPB1: D-pad (GPA0-3), A

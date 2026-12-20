@@ -51,10 +51,11 @@ STEPS = [
         ("BATTERY / NOT PRESENT reflects a 0 mV reading only; it does not reliably detect an absent cell with USB connected.", "[ ]"),
     ]),
     ("5. LED STRIP - only after USB boot; 8-LED WS2812B ECO segment (~13.3 cm), 5 V only", [
+        ("Set MT3608-type boost output to 5.0 V with a multimeter BEFORE connecting the strip (rated >= 1 A).", "____ V"),
         ("GPIO18 (J8 pin 11) -> SN74AHCT125N (VCC pin 14 = 5 V, GND pin 7) -> 330-470 ohm -> strip DIN.", "[ ]"),
-        ("5 V from J8 pin 2 VBus (USB only) or an external 5 V supply of adequate current; common ground.", "[ ]"),
-        ("8 LEDs: 0.48 A worst case full white, 0.29 A typical ECO, 0.24 A at brightness cap 128. On a 500 mA USB 2.0 port use cap 128; on battery there is no 5 V (no boost).", "[ ]"),
-        ("Firmware drives 8 LEDs (led index 0..7, ledall all eight); 0.48 A worst case full white, 0.24 A at cap 128 (TO VERIFY).", "[ ]"),
+        ("USB: J8 pin 2 VBus 5 V -> strip 5 V + AHCT pin 14. Battery: battery -> boost IN; boost OUT 5 V -> strip 5 V + AHCT pin 14. Common ground.", "[ ]"),
+        ("NEVER connect strip 5 V to VBus and boost OUT at the same time. NEVER feed boost IN from VBus.", "[ ]"),
+        ("8 LEDs: 0.48 A worst case full white, 0.29 A typical ECO, 0.24 A at cap 128; on a 500 mA USB 2.0 port use cap 128. Firmware drives 8 LEDs (TO VERIFY).", "[ ]"),
     ]),
     ("6. BUTTONS - MCP23017 expander at 0x20 (DECIDED); no direct GPIO buttons", [
         ("MCP23017: VDD 3V3, GND, SDA GPIO11, SCL GPIO10, A0/A1/A2 GND (0x20). Buttons active-low to GND; internal pull-ups (no external resistors).", "[ ]"),

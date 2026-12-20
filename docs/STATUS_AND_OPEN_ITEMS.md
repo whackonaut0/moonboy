@@ -85,7 +85,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 | Largest cart the firmware loads from SD into RAM | 5 MB (`MB_CART_MAX_BYTES`) | Matches the documented game-cart ceiling; RAM headroom not measured. Embedded system carts have a separate `CONFIG_MB_SYSTEM_CART_MAX_KB` guard, default 128 KB, not a game limit |
 | Cart menu: BOOT tap / hold, leave cart by holding BOOT or START for 3 s | | Moonboy design choice |
 | Button count and wiring | | **DECIDED Round 30 (2026-12-19 UTC):** MCP23017 I2C expander at 0x20 on the shared I2C bus (GPIO10/11, 3V3, GND, A0/A1/A2 to GND). Active-low buttons to GND on GPA0-GPA3 (D-pad), GPA4 A, GPA5 B, GPA6 X, GPB0 Y, GPB1 START; MCP23017 internal pull-ups enabled by firmware. No direct GPIO buttons; GPIO15/43/44 unaffected, UART0 stays. Without the expander only BOOT works |
-| LED data pin | | **DECIDED Round 29:** GPIO18 (12-pin header pin 11) through an SN74AHCT125N level shifter; WS2812B ECO 5 V strip, 8-LED segment (~13.3 cm; `MB_NUM_LEDS` = 8). Supersedes the old GPIO4 / J4 pin 7 note |
+| LED data pin | | **DECIDED Round 29:** GPIO18 (12-pin header pin 11) through an SN74AHCT125N level shifter; WS2812B ECO 5 V strip, 8-LED segment (~13.3 cm; `MB_NUM_LEDS` = 8). Strip 5 V from USB J8 pin 2 VBus or an external MT3608-type boost (set 5.0 V, >= 1 A) from the battery on battery power; never both at once. Supersedes the old GPIO4 / J4 pin 7 note |
 | LED timing (T0H 0.3 µs, T0L 0.9 µs, T1H 0.9 µs, T1L 0.6 µs, reset 300 µs) | | Firmware timing for 800 kHz WS2812B; not yet tried on hardware |
 | Flash image layout | 16 MB: 4 MB app, ~12 MB FAT `carts` partition | Settled by the move to the S3 board (ESP32-S3R8, 16 MB flash / 8 MB PSRAM) |
 
