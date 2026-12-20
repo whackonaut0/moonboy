@@ -8,6 +8,9 @@ CST328 touch at 0x1A (V2 boards carry a CST3530 at 0x58; the firmware probes for
 This page replaces the old build notes. Corrections from the board's own wiki,
 schematic and demo code are built in; where those sources disagree, the disagreement is stated.
 
+**Device self-test gate:** the single pass/fail checklist the bench runs is
+`docs/SELFTEST_GATE.md`.
+
 **Sources used for the pin map and power claims** (retrieved 2026-12-19 UTC):
 
 * Waveshare docs: <https://docs.waveshare.com/ESP32-S3-Touch-LCD-2.8> and the wiki page

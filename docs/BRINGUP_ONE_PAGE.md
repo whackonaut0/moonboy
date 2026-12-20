@@ -91,4 +91,4 @@ Date: ____________   Board: Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690, 240 x 3
 
 Send back: serial log from reset, this page with notes, photo of diag page 6 FACTS, measured board size.
 
-The long form, with every optional check, is `docs/BRINGUP.md`. What is already settled and what the fallbacks are: `docs/DECISIONS_LEDGER.md`.
+Long form: `docs/BRINGUP.md`. Device self-test gate: `docs/SELFTEST_GATE.md`. Settled facts and fallbacks: `docs/DECISIONS_LEDGER.md`.

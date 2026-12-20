@@ -119,8 +119,8 @@ def markdown():
         for text, blank in rows:
             out.append("| %s | %s |" % (text.replace('|', '\\|'), blank))
     out += ["", "---", "", SEND_BACK, "",
-            "The long form, with every optional check, is `docs/BRINGUP.md`. "
-            "What is already settled and what the fallbacks are: `docs/DECISIONS_LEDGER.md`."]
+            "Long form: `docs/BRINGUP.md`. Device self-test gate: `docs/SELFTEST_GATE.md`. "
+            "Settled facts and fallbacks: `docs/DECISIONS_LEDGER.md`."]
     return "\n".join(out) + "\n"
 
 
@@ -132,8 +132,8 @@ def pdf(path):
     # Every text drawn in the PDF comes from these strings; refuse non-ASCII before drawing.
     pdf_source = [VERSION, PREAMBLE, SEND_BACK, "MOONBOY BRING-UP - ONE PAGE", "firmware v%s" % VERSION,
                   "STOP CONDITIONS - agreed in advance, so nobody improvises at midnight",
-                  "Long form with every optional check: docs/BRINGUP.md.    What is settled and what the "
-                  "fallbacks are: docs/DECISIONS_LEDGER.md."]
+                  "Long form: docs/BRINGUP.md.    Device self-test gate: docs/SELFTEST_GATE.md.    "
+                  "Settled facts and fallbacks: docs/DECISIONS_LEDGER.md."]
     pdf_source += [x for t in STOP for x in t]
     pdf_source += [title for title, _ in STEPS] + [x for _, rows in STEPS for row in rows for x in row]
     ascii_only("\n".join(pdf_source), "docs/BRINGUP_ONE_PAGE.pdf source")
@@ -229,8 +229,8 @@ def pdf(path):
     c.line(L, y + 3, R, y + 3)
     y -= 5
     y = para(SEND_BACK, "Helvetica-Bold", 8.8, y)
-    y = para("Long form with every optional check: docs/BRINGUP.md.    What is settled and what the "
-             "fallbacks are: docs/DECISIONS_LEDGER.md.", "Helvetica", 8.0, y)
+    y = para("Long form: docs/BRINGUP.md.    Device self-test gate: docs/SELFTEST_GATE.md.    "
+             "Settled facts and fallbacks: docs/DECISIONS_LEDGER.md.", "Helvetica", 8.0, y)
     if y < 8 * mm:
         sys.exit("FAIL: the one-page checklist no longer fits on one page (ran %.0f pt past the margin)"
                  % (8 * mm - y))
