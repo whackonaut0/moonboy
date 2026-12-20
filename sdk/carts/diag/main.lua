@@ -308,5 +308,5 @@ function _draw()
   -- The LED walk runs on every page: if the strip is fitted it should always be moving, so a dead
   -- strip is obvious whichever page you happen to be looking at.
   ledall(0, 0, 0)
-  led((t // 20) % 4, 255, 255, 255)
+  led((t // 20) % 8, 255, 255, 255)
 end

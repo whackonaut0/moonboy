@@ -129,10 +129,11 @@ The strip is **already drawn on screen** in the emulator's shell view. Measured 
   `flush_leds` in `core/mb_core.c:96-100`, callback type in `core/moonboy.h:47`. On a cart error the
   core clears all LEDs and marks them dirty (`core/mb_core.c:92-95`). The documented API is
   `docs/API.md:210-218`.
-- **Emulator.** `h_led` copies the four RGB values into `g_led` (`emu/main.c:32-33`), wired as
-  `host.led_write` at `emu/main.c:1473`. The shell draws a dark LED window and four LEDs with an
-  additive halo using `g_led` (`emu/main.c:1155-1172`); the window and LED positions are in
-  `emu/shell_layout.h:18-21` (`LED_Y`, `LED_CX`, `LED_HH`, `LED_XS[4]`). The window is part of the
+- **Emulator.** `h_led` copies all eight RGB values (`MB_NUM_LEDS`) into `g_led`
+  (`emu/main.c:32-33`), wired as `host.led_write` at `emu/main.c:1473`. The shell draws a dark
+  LED window and the first four LED positions with an additive halo using `g_led`
+  (`emu/main.c:1155-1172`); the window and LED positions are in `emu/shell_layout.h:18-21`
+  (`LED_Y`, `LED_CX`, `LED_HH`, `LED_XS[4]`), so the shell geometry still shows four positions. The window is part of the
   shell view; `F2` toggles shell/clean view (`emu/main.c:1566`) and fullscreen forces the clean
   view (`emu/main.c:1567-1573`), so the strip is not visible in clean view. `--view-png` writes
   `shell`, `clean` and `pad` pictures (`emu/main.c:1494-1505`).
@@ -143,8 +144,8 @@ The strip is **already drawn on screen** in the emulator's shell view. Measured 
   on/off setting (`firmware/main/main.c:65`, `196-197`), and switches the LEDs off below the
   battery threshold (`firmware/main/Kconfig.projbuild:77-84`, `firmware/main/main.c:158-159`).
   Those firmware-side limits are **not** simulated in the emulator. The strip hardware itself is
-  `[PROP]` (four WS2812B-V6 on GPIO18, `firmware/main/hal_leds.c:1-2`), and LED brightness is an
-  AWAITING HARDWARE row in the ledger.
+  `[PROP]` (WS2812B ECO 8-LED segment on GPIO18, `firmware/main/hal_leds.c:1-2`; Round 29/30
+  rulings), and LED brightness is an AWAITING HARDWARE row in the ledger.
 - The editor itself has no live LED preview and no LED strings (`moonstudio/` has no LED references);
   its test run opens the exported cart in `moonboy-emu` (`moonstudio/moonstudio.c:259-261`).
 

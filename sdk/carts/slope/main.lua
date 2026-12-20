@@ -1,6 +1,6 @@
 -- MOON SLOPE: a downhill skiing placeholder game for Moonboy (original; not a copy of any other game).
 -- LEFT/RIGHT turn   DOWN straight down   A tuck (faster)   B or UP brake   START pause
--- Outrun the avalanche behind you. The four LEDs light up as it gets closer.
+-- Outrun the avalanche behind you. The eight LEDs light up as it gets closer.
 --
 -- ART: sheet.png is a PLACEHOLDER made by tools/make_slope_sprites.py. Replace it with real art that keeps the same layout
 -- (see the SPRITES table below). The sheet only holds shades (1 to 5 in the palette's listed order; usually 1 darkest .. 5 lightest);
@@ -116,8 +116,8 @@ end
 local function leds()
   if state ~= "play" then ledall(0, 0, 0); return end
   if crash > 0 then ledall(255, 70, 0); return end
-  for i = 0, 3 do
-    if gap < 80 - i * 15 then led(i, 120, 180, 255) else led(i, 0, 0, 0) end
+  for i = 0, 7 do
+    if gap < 80 - i * 10 then led(i, 120, 180, 255) else led(i, 0, 0, 0) end
   end
 end
 

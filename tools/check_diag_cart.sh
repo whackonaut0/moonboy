@@ -67,6 +67,56 @@ if ra.tobytes() == rb.tobytes():
 print("diag FACTS battery row: shown for 3710 mV, different for 0")
 PY
 
+# 1c. The LED walk must light all eight LEDs (0..7), not only the first four. The emulator shell
+#     draws the first four positions, so the check instruments the cart's own led()/ledall() calls
+#     with a test-only prelude and reads the lit mask printed on every change.
+LED="$T/diag_led"; mkdir -p "$LED"
+cp "$CART"/* "$LED"/
+cat > "$T/led_prelude.lua" <<'LUA'
+local _led_on = {}
+for _i = 0, 7 do _led_on[_i] = false end
+local _led_mask, _led_last, _led_addr, _led_addr_last = 0, -1, 0, -1
+local _led_real, _ledall_real = led, ledall
+local function _led_bits()
+  local m = 0
+  for _k = 0, 7 do if _led_on[_k] then m = m | (1 << _k) end end
+  return m
+end
+local function _led_print()
+  local m = _led_bits()
+  if m ~= _led_last then print("LEDMASK " .. m); _led_last = m end
+  if _led_addr ~= _led_addr_last then print("LEDADDR " .. _led_addr); _led_addr_last = _led_addr end
+end
+led = function(i, r, g, b)
+  if i >= 0 and i <= 7 then
+    _led_addr = _led_addr | (1 << i)
+    _led_on[i] = (r ~= 0 or g ~= 0 or b ~= 0)
+    _led_print()
+  end
+  return _led_real(i, r, g, b)
+end
+ledall = function(r, g, b)
+  _led_addr = 0xff
+  local on = (r ~= 0 or g ~= 0 or b ~= 0)
+  for _k = 0, 7 do _led_on[_k] = on end
+  _led_print()
+  return _ledall_real(r, g, b)
+end
+LUA
+cat "$T/led_prelude.lua" "$CART/main.lua" > "$LED/main.lua"
+"$EMU" --pack "$(winpath "$T/diag_led.mbc")" "$(winpath "$LED")" >/dev/null
+out="$("$EMU" "$(winpath "$T/diag_led.mbc")" --headless --frames 170 2>&1 || true)"
+printf '%s\n' "$out" | tr -d '\r' | sed -n 's/^\[cart\] LEDMASK \([0-9]*\)$/\1/p' > "$T/ledmasks.txt"
+python3 -I - "$(winpath "$T/ledmasks.txt")" <<'PY'
+import sys
+masks = [int(x) for x in open(sys.argv[1]).read().split()]
+union = 0
+for m in masks: union |= m
+if union != 0xFF:
+    sys.exit("FAIL: diag LED walk lit mask 0x%02X, expected all eight LEDs (0xFF); masks seen %s" % (union, masks))
+print("diag LED walk: all eight LEDs (0..7) lit")
+PY
+
 # 2. Twelve voices. Page 5 is four X presses away; A is the twelve-note chord.
 "$EMU" "$(winpath "$T/diag.mbc")" --headless --frames 120 \
     --input "6-7:X;12-13:X;18-19:X;24-25:X;40-41:A" --wav "$(winpath "$T/chord.wav")" >/dev/null 2>&1

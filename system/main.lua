@@ -467,7 +467,7 @@ function _update()
   elseif scene == S_SETTINGS then update_settings()
   else update_credits() end
   local b = 18 + (math.sin(t * 0.035) + 1) * 14
-  if sys.get("leds") == 1 then led(0, 0, math.floor(b), math.floor(b * 0.6)); led(1, 0, 0, 0); led(2, 0, 0, 0); led(3, 0, 0, 0) else ledall(0, 0, 0) end
+  if sys.get("leds") == 1 then ledall(0, 0, 0); led(0, 0, math.floor(b), math.floor(b * 0.6)) else ledall(0, 0, 0) end
 end
 
 function _draw()
