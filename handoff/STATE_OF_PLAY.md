@@ -1,6 +1,6 @@
 # State of play — reviewed 2026-12-22 (UTC), v0.22.0
 
-**40 tests green on Windows (47 on Linux; 764 checks: 389 core + 375 firmware helpers). Nothing has run on real hardware.**
+**41 tests green on Windows (48 on Linux; 764 checks: 389 core + 375 firmware helpers). Nothing has run on real hardware.**
 
 ---
 

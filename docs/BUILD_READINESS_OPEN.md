@@ -1,6 +1,6 @@
 # Build readiness: the running open-items list
 
-**Status: open list as of 2026-12-19 (UTC), Round 32 Task 1. Nothing here has run on a real board.**
+**Status: open list as of 2026-12-22 (UTC), Round 33. Nothing here has run on a real board.**
 
 This is the one place to look to see what is deliberately still open before the bench day. It
 gathers every item that was deliberately left unchanged or reported out of scope in Rounds 28-31,
@@ -59,6 +59,9 @@ documented streaming and diag gaps.
 | Battery-only boot: hold the power key to latch power; confirm it stays on | `docs/BUILD.md` section 8 item 10 | `[TO VERIFY]`; hardware-day item | hardware-day |
 | Firmware drives all 8 LEDs on the real strip (indices 0 to 7) | `docs/BUILD.md` section 8 item 11; `docs/BRINGUP_ONE_PAGE.md` | `[TO VERIFY]`; emulator checks pass, real strip not fitted yet | hardware-day |
 | SD alternate D1/D2 labels on IO15/IO18 if the card slot is ever put in a wider mode | `docs/BUILD.md` section 8 item 12 | `[TO VERIFY]`; schematic and wiki disagree; 1-bit mode is used now | hardware-day |
+| Waveshare board connector positions on the build-guide board figure | `docs/BUILD_GUIDE.md` Step 2 figure; `docs/BUILD_GUIDE.pdf` | Nobody has measured connector positions on the board; the figure is labelled not to scale and draws the board outline only. Block diagrams elsewhere are also labelled not to scale | hardware-day (after the board is measured) |
+| One-pager footer link to `docs/BUILD_GUIDE.md` | `tools/make_bringup_onepage.py`; `docs/BRINGUP_ONE_PAGE.md` | Round 33 Order 3: adding the build-guide link to the one-page footer made the checklist run 7 pt past the one-page margin, so the one-pager was left unchanged; the link lives in `docs/BUILD.md` and `README.md` | UNASSIGNED |
+| `moonstudio/` tree: rename / repurpose to Questboy | `docs/DECISIONS_LEDGER.md` (UNASSIGNED); `docs/EDITORS.md`; `docs/MOONSTUDIO.md` | Round 33 Order 2: Moon Studio is retired as the plan, but no folder, file, symbol, target or format renames while the pause holds; the tree keeps its name and code untouched | UNASSIGNED |
 
 ## Rules
 

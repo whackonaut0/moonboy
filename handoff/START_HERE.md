@@ -42,7 +42,7 @@ git clone <the repo>
 cd moonboy
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
 cmake --build build-linux
-ctest --test-dir build-linux          # 47 tests must pass (40 on Windows)
+ctest --test-dir build-linux          # 48 tests must pass (41 on Windows)
 ```
 
 Needs CMake, a C compiler, SDL2, Python 3 with Pillow.
@@ -85,7 +85,7 @@ Firmware (needs ESP-IDF 5.5.4+): `cd firmware && idf.py set-target esp32s3 && id
 
 ## Your first day
 
-1. Build it, run `ctest`, see 47 pass on Linux (40 on Windows).
+1. Build it, run `ctest`, see 48 pass on Linux (41 on Windows).
 2. Run `sdk/carts/diag` in the emulator and press X through all six pages.
 3. Open `sdk/examples/hello/hello.moonstudio` in Moon Studio, export it, run it.
 4. Read the ledger.
