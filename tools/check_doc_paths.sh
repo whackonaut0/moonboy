@@ -11,7 +11,7 @@ cd "$ROOT"
 # Generated docs must be plain ASCII: a Windows Python wrote a cp1252 section sign in Round 31,
 # and Linux CI read the file as UTF-8 and failed. Fail with the file and line of the first
 # offending byte. (tools/make_bringup_onepage.py --check also reports the exact column.)
-for f in docs/BRINGUP_ONE_PAGE.md; do
+for f in docs/BRINGUP_ONE_PAGE.md docs/BUILD_GUIDE.md; do
   [ -f "$f" ] || continue
   if LC_ALL=C grep -n '[^ -~]' "$f" >/tmp/.doc_nonascii.$$; then
     line=$(sed -n '1s/:.*//p' /tmp/.doc_nonascii.$$)

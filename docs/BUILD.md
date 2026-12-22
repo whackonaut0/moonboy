@@ -9,7 +9,8 @@ This page replaces the old build notes. Corrections from the board's own wiki,
 schematic and demo code are built in; where those sources disagree, the disagreement is stated.
 
 **Device self-test gate:** the single pass/fail checklist the bench runs is
-`docs/SELFTEST_GATE.md`.
+`docs/SELFTEST_GATE.md`. **Bench build guide (printable, step by step, with figures):**
+`docs/BUILD_GUIDE.md` (PDF: `docs/BUILD_GUIDE.pdf`).
 
 **Sources used for the pin map and power claims** (retrieved 2026-12-19 UTC):
 

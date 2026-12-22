@@ -46,7 +46,8 @@ build-linux/emu/moonboy-emu sdk/carts/diag        # the diagnostics cart; slope 
 ```
 
 **New here?** `docs/MANUAL.md` (and `docs/MANUAL.pdf`) is the whole system explained with
-pictures — the console, the firmware, the SDK and every tab of the editor. If you are taking
+pictures — the console, the firmware, the SDK and every tab of the editor. The bench build guide
+is `docs/BUILD_GUIDE.md` (and `docs/BUILD_GUIDE.pdf`). If you are taking
 over the project rather than using it, start at `handoff/README.md`.
 
 To make a game rather than run one, open `sdk/examples/hello/hello.moonstudio` in Moon Studio. It is the

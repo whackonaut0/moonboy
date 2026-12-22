@@ -121,8 +121,10 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND TARGET moonboy-emu)
   # failed for being unable to launch Python, not for the page drifting.
   if(Python3_Interpreter_FOUND)
     add_test(NAME bringup_onepage COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
+    add_test(NAME build_guide_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_build_guide.py --check)
   else()
     add_test(NAME bringup_onepage COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_bringup_onepage.py --check)
+    add_test(NAME build_guide_check COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/make_build_guide.py --check)
   endif()
   # A doc that points at a missing file is worse than one that says nothing.
   add_test(NAME doc_paths COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_doc_paths.sh)
