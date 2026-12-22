@@ -14,7 +14,7 @@ All game logic lives in one portable C library, `core/`. It knows nothing about 
 ```
 
 * **Emulator (`emu/`)** uses SDL2 for the window, keyboard, sound and files. The same source builds for Linux and Windows. It also contains the cart packer (`host/mb_pack.c`) and a headless mode for automated tests and screenshots.
-* **Android (`android/`)** wraps the same emulator code in an SDL2 Android project (touch controls drawn on screen). It has **not been built yet**; see `STATUS_AND_OPEN_ITEMS.md`.
+* **Android (`android/`)** wraps the same emulator code in an SDL2 Android project (touch controls drawn on screen). The CI `android` job builds a debug APK on every push to main and publishes it on the `apk` branch; see `STATUS_AND_OPEN_ITEMS.md`.
 * **Firmware (`firmware/`)** is an ESP-IDF 5.5 project. Its component `moonboy_core` compiles the very same `core/*.c` files plus Lua. Everything else in `firmware/main/` is hardware code (the "HAL").
 
 Because the core is shared, a cart that runs in the emulator runs the same logic on the device. What can differ is **speed and memory**, which only measurements on the real board can settle.
@@ -51,7 +51,7 @@ Each frame the host:
 | `hal_panel.c` | backlight through LEDC, the panel and touch reset lines, and the battery reading (this board has no helper chip: the C6 board's CH32V003 is gone, and with it `hal_ch32.c`) |
 | `hal_display.c` | ST7789 over SPI; a 320 x 240 frame goes out pixel for pixel in 20-row strips with DMA, double-buffered, and a 160 x 120 cart is doubled into the same panel |
 | `hal_buttons.c` | MCP23017 expander reader (proposed hardware) with the BOOT button as a fallback |
-| `hal_leds.c` | WS2812B-V6 LED chain on GPIO18 through the RMT peripheral, brightness cap |
+| `hal_leds.c` | WS2812B ECO LED chain on GPIO18 through the RMT peripheral, brightness cap |
 
 ### Where memory comes from
 
@@ -85,7 +85,7 @@ Audio is mono, 22050 Hz, integer-only. The sequencer ticks every 184 samples (ab
 
 ## Tests
 
-`ctest` in the Linux build runs 47 tests (Windows registers 40; the seven UNIX-only tests are in `emu/CMakeLists.txt:24-37`; the test list is in `CMakeLists.txt:72-153` and `moonstudio/CMakeLists.txt:93-160`). They include the core tests (cart loading and the art rules, the 50-palette graphics, the palette/map/sheet API, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 739 checks (383 core, 356 firmware helpers). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
+`ctest` in the Linux build runs 47 tests (Windows registers 40; the seven UNIX-only tests are in `emu/CMakeLists.txt:24-37`; the test list is in `CMakeLists.txt:72-153` and `moonstudio/CMakeLists.txt:93-160`). They include the core tests (cart loading and the art rules, the 50-palette graphics, the palette/map/sheet API, Lua API, the sequencer and instrument audio, the sfx/music text formats, saves, limits), the firmware-helper tests, a check that the embedded home screen matches `system/`, and a check that `core/mb_soundbank.c` and `docs/INSTRUMENTS.md` match `data/soundbank/`. Together 764 checks (389 core, 375 firmware helpers; measured 2026-12-22 UTC, Round 33). `tools/check_examples.sh` also runs every SDK example and sample cart for 200 frames. The firmware's hardware code cannot be tested on a PC; it is compile-checked only.
 
 ## Settings and the home screen
 

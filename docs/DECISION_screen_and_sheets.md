@@ -1,5 +1,22 @@
 # Two limits that were mine, not the hardware's
 
+**STATUS NOTE (2026-12-22 UTC, Round 33): historical memo, partly settled. Do not read the
+numbers below as current.**
+
+* **Hardware:** this memo was written for the ESP32-C6 board (512 KB SRAM, no PSRAM). The console
+  moved to the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690) on 2026-12-14: ESP32-S3R8, 8 MB
+  PSRAM, 16 MB flash (see `docs/DECISIONS_LEDGER.md`, Board row). The C6 RAM arithmetic below
+  therefore describes the old board, not the current one.
+* **Screen:** settled. The screen is 320 x 240 by default and a cart may ask for 160 x 120
+  (`screen:` in `meta.txt`); see `core/mb_config.h`, `docs/API.md` and `docs/ARCHITECTURE.md`.
+  The 160 x 120-doubled world is gone.
+* **Sheets:** not adopted. The console still holds one 512 x 512 sheet per cart (4096 sprites of
+  8 x 8); the shared-bank/map-bank proposal in section 2 below was not built. See
+  `docs/ARCHITECTURE.md` Core limits.
+* The rest of this page is kept as the original memo text.
+
+---
+
 Both of these were choices I made without putting them in front of you, and both cap what anyone can
 build on this console. This is what changing them actually costs, measured rather than guessed.
 

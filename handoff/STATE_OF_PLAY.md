@@ -1,6 +1,6 @@
-# State of play — 2026-12-17, v0.22.0
+# State of play — reviewed 2026-12-22 (UTC), v0.22.0
 
-**35 tests green on Windows (42 on Linux). Working tree clean. Nothing has run on real hardware.**
+**40 tests green on Windows (47 on Linux; 764 checks: 389 core + 375 firmware helpers). Nothing has run on real hardware.**
 
 ---
 
@@ -42,13 +42,14 @@ platformer entries are gone; `title` and `move` were exposed as genuinely unread
 no event for them, so a game made entirely in the editor cannot light them. In the ledger as
 UNASSIGNED.
 
-**Every exported cart carries a 1.1 MB soundfont** whether it uses one instrument or 48. The hello
-example is 1.4 MB, of which the game is a few KB. In the ledger as REVISIT-IF-LIBRARY-GROWS, with
-the number recorded.
+**Exported soundfonts are trimmed** (implemented in C in the exporter, `mb_banktrim`): `bank.mbsf`
+carries only the instruments the project's sounds use, original numbers kept. Measured on `hello`:
+`bank.mbsf` 26,151 B, cart 268,967 B (the full 48-instrument set is 1,108 KB). The editor starts
+every project from the 48-instrument default, so the full set is what it starts with, not what ships.
 
-**Task #79, never done:** sweep the engine's ~97 non-zero fallbacks where 0 is a legitimate author
-choice. The walk-speed crash was one instance of this class found by accident. There are probably
-more.
+**Task #79 is complete** (Phase B): 60 SAFE sites fixed, 35 KEEP and 4 FOOTGUN documented, and
+`tools/check_fallbacks.py` (ctest `moonstudio_engine2_fallbacks`) guards the swept sites. See
+`docs/TASK79_FALLBACK_INVENTORY.md`.
 
 ---
 

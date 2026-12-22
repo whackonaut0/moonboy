@@ -16,7 +16,7 @@ first. Record the raw value, not only pass/fail.
 - microSD card formatted FAT32 with the day-one sample card copied to its root
   (`docs/DAY_ONE_CARD.md`; built at `build/day_one_card/carts/`). For the streaming gates,
   a known test file of at least 8 MB and the bench harness described in `docs/STREAMING_DESIGN.md`.
-- Optional later, not for the first power-on: MCP23017 button expander and WS2812B-V6 LED strip
+- Optional later, not for the first power-on: MCP23017 button expander and 8-LED WS2812B ECO 5 V strip (SN74AHCT125N shifter, MT3608 boost for battery; see docs/BUILD.md sections 3 and 4)
   (see `docs/BRINGUP.md` safety first). Record what was fitted.
 - No battery is needed for first power-on. If a protected LiPo is fitted, follow the safety rules
   in `docs/BRINGUP.md` and never leave charging unattended.

@@ -2,9 +2,9 @@
 
 **Start with [`CONSTITUTION.md`](CONSTITUTION.md): what is settled about the console and what is still open.**
 
-A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. A free drag-and-drop editor, **Moon Studio**, is planned and **not started**.
+A DIY, open-source, retro-inspired handheld game console (spiritual successor to the Game Boy Color era), built around an unmodified commercial board: the Waveshare ESP32-S3-Touch-LCD-2.8 (SKU 27690). Games are written in Lua (Pico-8 style). The console has **50 fixed palettes of 5 colours**; games pick palettes, they never define colours. All sound comes from a **fixed built-in bank of recorded instruments** that games pick by number. Game makers are a family of editors; see `docs/MOONSTUDIO.md` for the Moon Studio editor that exists in this tree.
 
-**Status: version 0.3, pre-hardware.** The core, the desktop emulator and the firmware exist. The firmware has been compiled but has never run on a real board. Read `docs/STATUS_AND_OPEN_ITEMS.md` first.
+**Status: version 0.22.0, pre-hardware.** The core, the desktop emulator, the editor (`moonstudio/`, Moon Studio) and the firmware exist. The firmware has been compiled but has never run on a real board. Read `docs/STATUS_AND_OPEN_ITEMS.md` first.
 
 ## What is in this folder
 
@@ -12,7 +12,7 @@ A DIY, open-source, retro-inspired handheld game console (spiritual successor to
 |---|---|
 | `core/` | The portable C game engine (Lua 5.4, graphics, sound, carts). Shared by emulator and firmware |
 | `emu/`, `host/` | SDL2 emulator for Linux and Windows, and the cart packer |
-| `android/` | Android project for the emulator (not built yet) |
+| `android/` | Android project for the emulator (built by CI and published on the `apk` branch) |
 | `firmware/` | ESP-IDF project for the ESP32-S3 board |
 | `docs/DECISIONS_LEDGER.md` | what is settled, what waits for a measurement, and what nobody has decided |
 | `sdk/` | `template/` starter cart, `carts/` sample carts, `examples/` small teaching examples |
@@ -61,9 +61,9 @@ build-linux/moonstudio/moon-studio sdk/examples/hello/hello.moonstudio --export 
 build-linux/emu/moonboy-emu /tmp/hello.mbc                                      # and run what came out
 ```
 
-**Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package, **but it has never been started** (see the status page). Keep both files in the same folder. The CI workflow can also build it with MSYS2.
+**Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package. Keep both files in the same folder. The CI workflow builds it with MSYS2 and runs the Windows tests (40 of 47); the interactive window has not been reviewed by hand.
 
-**Android:** run `tools/android_prepare.sh <path to a built moonboy-emu>`, then `cd android && ./gradlew assembleDebug` (needs the Android SDK and NDK). **Never built so far.**
+**Android:** run `tools/android_prepare.sh <path to a built moonboy-emu>`, then `cd android && ./gradlew assembleDebug` (needs the Android SDK and NDK). The CI `android` job builds a debug APK on every push to main and publishes it on the `apk` branch.
 
 Emulator keys: arrows = D-pad, Z = A, X = B, A = X, S = Y, Enter = START, F5 restart, F2 screen only, F9 screenshot, F11 fullscreen, Tab fast-forward, Esc menu/quit.
 

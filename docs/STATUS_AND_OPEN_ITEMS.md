@@ -1,4 +1,8 @@
-# Moonboy build status and open items (v0.3, 2026-11-30)
+# Moonboy build status and open items (v0.22.0, reviewed 2026-12-22 UTC)
+
+**Status note (2026-12-22 UTC, Round 33):** the tables and current-state claims below were
+brought up to date. Sections 2a to 2g are dated history (2026-11-30) and their test counts
+and hardware references describe the tree at that date; the current counts are in section 1.
 
 **The Waveshare board has not arrived. Nothing in this project has run on real hardware.** This page separates what was actually checked from what was not.
 
@@ -6,7 +10,7 @@
 
 | Item | How it was checked |
 |---|---|
-| Core library (50-palette graphics, Lua API, audio mixer, cart loader, saves) | 739 automated checks pass (`ctest`: 383 core + 356 firmware-helper checks, plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`) |
+| Core library (50-palette graphics, Lua API, audio mixer, cart loader, saves) | 764 automated checks pass (`ctest`: 389 core + 375 firmware-helper checks, measured 2026-12-22 UTC; plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`). `ctest` registers 47 tests on Linux and 40 on Windows |
 | Same checks under AddressSanitizer / UBSan | build-asan configuration (memory-error checks) |
 | Linux emulator | Built and run headless; screenshots of the sample carts inspected |
 | Sample carts (`storm slope diag`), the template, and examples (`dots tiles coroutine hello`) | `tools/check_examples.sh`: each runs headless for 200 frames without Lua errors. This shows they start and run, not that they are fun or that the colours look right on the real panel |
@@ -17,9 +21,9 @@
 
 | Item | State |
 |---|---|
-| Windows emulator (`moonboy-emu.exe` + `SDL2.dll`) | Cross-compiled on Linux. **Never started**, because the Wine test environment here is broken. Please run it on a Windows PC and report |
-| Android app | Project files written (`android/`). **Never built.** It needs the Android SDK/NDK and SDL2 sources; see `tools/android_prepare.sh` |
-| GitHub Actions workflow (`.github/workflows/build.yml`) | Written, **never run** |
+| Windows emulator (`moonboy-emu.exe` + `SDL2.dll`) | Built and tested on Windows CI (40 of 47 tests) and by hand under MSYS2; headless tests pass. The interactive window has not been reviewed by hand on Windows |
+| Android app | Built by the CI `android` job (`./gradlew assembleDebug`) and published as an APK on the `apk` branch; see `.github/workflows/build.yml` and `tools/android_prepare.sh`. Not checked on a device here |
+| GitHub Actions workflow (`.github/workflows/build.yml`) | Runs on every push (linux, linux sanitizers, windows, android, firmware jobs) |
 | Firmware | Compiled only. Flash/boot/display/audio/buttons/LEDs/SD/battery are all untested |
 | ESP-IDF version | Built with v5.5.6. Waveshare's own examples state v5.5.4. Not checked on 5.5.4 |
 
@@ -77,7 +81,7 @@ These are in `firmware/main/Kconfig.projbuild` and can be changed with `idf.py m
 |---|---|---|
 | LCD orientation | A (swap XY + mirror X) | Panel orientation is unverified; the `diag` cart shows a TOP arrow |
 | Display byte swap | on | Unverified; wrong value shows wrong colours |
-| I2S audio data pin | GPIO2 (Waveshare's code) | **Conflicts with the schematic, see 4.1** |
+| I2S audio data pin | DOUT GPIO47, BCLK GPIO48, LRCK GPIO38 (PCM5101) | Closed from the Waveshare wiki, schematic and demo in Round 29; see `docs/BUILD.md` section 2 |
 | Audio volume | 60 | Not tuned against the real speaker |
 | LED brightness cap | 128 of 255 | Current budget of the J4 pin is unknown (open item O-13) |
 | LED cut-off battery voltage | 3500 mV (100 mV hysteresis) | Not measured on the real battery |
@@ -109,6 +113,10 @@ compared named features **with each other** and so could never see a feature mer
 ## 4. Open problems
 
 ### 4.1 I2S data pins contradict working document v0.2
+
+**Closed 2026-12-19 (UTC), Round 29:** the board moved to the ESP32-S3 SKU 27690, which has a
+PCM5101 DAC on BCLK GPIO48, LRCK GPIO38 and DOUT GPIO47 (`docs/BUILD.md` section 2). The GPIO2
+question belonged to the old codec board. The original note is kept below as history.
 The schematic names GPIO2 `I2S_ASDOUT` (the codec's output, i.e. the microphone line) and GPIO20 `I2S_DSDIN` (the codec's input, i.e. the speaker line). Waveshare's example code does the opposite: the ESP32 sends speaker audio on GPIO2 and reads the microphone on GPIO20. Working document v0.2 (pin table) follows the schematic wording and therefore **needs a correction or a note**. The firmware defaults to Waveshare's code; `MB_I2S_DATA_PINS` switches. Only a test on the board can settle it. A question for Waveshare should be added after O-15 in the question list (call it O-16; the list in v0.2 ends at O-15).
 
 ### 4.2 RAM fit is not measured
