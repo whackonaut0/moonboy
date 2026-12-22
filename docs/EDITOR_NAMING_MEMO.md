@@ -2,6 +2,10 @@
 
 **Record updated 2026-12-19 (UTC), Round 27. This file replaces the former options memo.**
 
+Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan; the Director's editor
+family and roadmap are in `docs/EDITORS.md`. The naming record below is kept as history; the
+`moonstudio/` tree and its name are unchanged.
+
 ## The ruling
 
 On 2026-12-19 (UTC) the Director ruled that the editor is named **Moon Studio** and nothing else.

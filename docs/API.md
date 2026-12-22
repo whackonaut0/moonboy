@@ -150,7 +150,7 @@ There is no SELECT button.
 
 ## 6. Sound
 
-Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** Moon Studio exports a trimmed soundfont (`bank.mbsf`) containing only the instruments the project's sounds use, with their original numbers kept; it starts from the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A project with no sounds carries no `bank.mbsf`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
+Every sound on the Moonboy is a **recorded instrument**: piano, strings, bass, drums and so on. **A game brings its own instruments.** The Moon Studio editor in this tree exports a trimmed soundfont (`bank.mbsf`) containing only the instruments the project's sounds use, with their original numbers kept; it starts from the 48-instrument `data/soundfonts/default.mbsf`, and the list of instruments with the keys each one has sound for is in `docs/INSTRUMENTS.md`. A project with no sounds carries no `bank.mbsf`. A cart's soundfont replaces the console's bank wholesale while the cart runs; a cart with no `bank.mbsf` falls back to the console's own three instruments (Concert Harp 6, Marimba 19, Vibraphone 20), which exist for the launcher and menu sounds. A game picks an instrument by its number from the soundfont in its cart. Sound is generated with integer maths at 22050 Hz, so every platform produces identical audio.
 
 There are four **lanes**. Music and sound effects (sfx) play on lanes; a sfx that plays on a lane replaces the music on that lane for as long as it lasts. Notes that you play directly with `inote()` do not use a lane. Altogether 12 notes can sound at once (see "Things to know").
 
@@ -173,7 +173,7 @@ The functions `tone()`, `note()` and `duty()` do not exist on the Moonboy. Calli
 
 ### Music and sound effects (sfx.txt and music.txt)
 
-For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (Moon Studio, the editor, reads and writes the same files.)
+For real sound design, put two text files next to `main.lua`. The packer turns them into data inside the cart. (The Moon Studio editor in this tree reads and writes the same files; the Director's editor family is in `docs/EDITORS.md`.)
 
 **`sfx.txt`** holds up to 64 sound effects (numbers 0..63). Each starts with a header line, followed by its steps (at most 32):
 
@@ -269,13 +269,13 @@ A cart is made from a folder with these files and packed with `moonboy-emu --pac
 | `flags.txt` | Optional. Up to 4096 numbers (0..255), one per sprite, separated by commas, spaces or new lines. |
 | `meta.txt` | Recommended. Up to 1024 bytes of `key: value` lines: `title:` (max 23 characters), `author:` (23), `version:` (11), `description:` (63), `palette:` (0..49, the palette the home screen draws the cart's icon in, default 0) and `id:` (see below). Lines starting with `;` or `#` are comments. The console's home screen shows the title. The old two-line form (title, then description) still works. |
 | `icon.png` | Optional. At most 24 x 24 (smaller is centred). Same art rules as `sheet.png`; it is shown on the home screen in the palette named by `palette:` in `meta.txt`. Transparent pixels are see-through. |
-| `cover.png` | Optional. At most 64 x 96 (smaller is centred). Same art rules as `sheet.png`, drawn in the palette named by `palette:` in `meta.txt`. The launcher carousel shows it on the cart's panel; without one the panel shows a clean placeholder. Make it look good: it is what players browse their library by. Moon Studio copies a `cover.png` kept beside the project into its cart. |
+| `cover.png` | Optional. At most 64 x 96 (smaller is centred). Same art rules as `sheet.png`, drawn in the palette named by `palette:` in `meta.txt`. The launcher carousel shows it on the cart's panel; without one the panel shows a clean placeholder. Make it look good: it is what players browse their library by. The Moon Studio editor copies a `cover.png` kept beside the project into its cart. |
 | `sfx.txt` | Optional. Sound effects, see section 6. |
 | `music.txt` | Optional. Music patterns, see section 6. Needs `sfx.txt`. |
 
 A cart's `cover.png` is optional and is only for the launcher carousel; a cart without one works unchanged and shows the clean placeholder panel.
 
-Moon Studio chooses that cover for a project on its ART tab: drop a PNG onto the **PROJECT COVER** box (64 x 96 maximum; bigger images are refused with a plain message, non-guide colours warn but are allowed). The editor keeps it as `cover.png` beside the project, shows it in the project, refreshes it in place on a re-drop, and its existing export pass-through copies it into the cart folder as `cover.png`.
+The Moon Studio editor chooses that cover for a project on its ART tab: drop a PNG onto the **PROJECT COVER** box (64 x 96 maximum; bigger images are refused with a plain message, non-guide colours warn but are allowed). The editor keeps it as `cover.png` beside the project, shows it in the project, refreshes it in place on a re-drop, and its existing export pass-through copies it into the cart folder as `cover.png`.
 
 A cart folder with a `palette.txt` (or a cart file that carries a `palette.bin`) is refused: games cannot define colours. Carts packed by the first (16-colour) SDK, format `MBC1`, are refused with a message asking you to repack them; this version writes format `MBC2`.
 

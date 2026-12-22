@@ -11,7 +11,7 @@
 | **Core console** | works. Drawing, sprites, maps, input, sound, save |
 | **Emulator** | works, bit-identical to the console by design |
 | **Firmware** | builds; **never flashed to a board** |
-| **Moon Studio** | 23 tabs, authoring works end to end for top-down games and side-on platformers |
+| **Moon Studio** | 23 tabs, authoring works end to end for top-down games and side-on platformers. Retired as the product plan (2026-12-22 UTC); the `moonstudio/` tree still exists and builds. Editor family and roadmap: `docs/EDITORS.md` |
 | **Engine (`engine2.lua`)** | top-down games and side-on platformers work end to end (player physics; actors stay top-down in side-on — see below) |
 | **Launcher** | works, 320 × 240 |
 | **Sound** | works. 3 console instruments, carts bring their own |

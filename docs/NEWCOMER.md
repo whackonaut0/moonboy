@@ -6,6 +6,10 @@ path from "I have the files" to "the console runs".
 The rest of `README.md` assumes a source checkout when it talks about `build-linux/`. That is true
 for a git clone and for the source zip inside the bundle, but not for the download bundle itself.
 
+The editor in this tree is **Moon Studio** (`moonstudio/`). The Director's editor family and
+roadmap are in `docs/EDITORS.md`; Moon Studio is retired as the product plan but still exists
+and builds.
+
 ## The two shapes
 
 | | Distribution bundle (`Moonboy-<version>/`) | Source tree (git clone, or the bundle's source zip unpacked) |

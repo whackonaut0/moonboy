@@ -1,5 +1,9 @@
 # Moonboy architecture (v0.3)
 
+Editor context (2026-12-22 UTC): the Director's editor family and roadmap are in `docs/EDITORS.md`.
+The Moon Studio editor in `moonstudio/` still exists and still builds; Moon Studio is retired as
+its product plan (see `docs/MOONSTUDIO.md`).
+
 ## One core, three hosts
 
 All game logic lives in one portable C library, `core/`. It knows nothing about windows, speakers or pins. A *host* supplies those through the callbacks in `mb_host_t` (see `core/moonboy.h`).
@@ -25,7 +29,7 @@ Because the core is shared, a cart that runs in the emulator runs the same logic
 |---|---|
 | Screen | 320 x 240, one byte per pixel holding a colour id (50 palettes x 5 shades: id = palette x 5 + shade - 1). 160 x 120 is still available for a cart that wants it. The 250 colours are fixed in the console (`data/palettes.txt` is the only source; `tools/gen_palettes.py` generates `core/mb_palettes.c` and `docs/PALETTES.md`) |
 | Sprite sheet / map | 512 x 512 pixels of shades 0..4 (4096 sprites of 8 x 8) / 256 x 256 cells, each a tile and a palette (0..49), 256 flag bytes |
-| Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices. The console's bank has three instruments (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`); a cart brings its own soundfont (`bank.mbsf`), and Moon Studio writes a trimmed copy of the default 48-instrument one, keeping only the instruments the game's sounds use (see `docs/SOUNDBANK.md`) |
+| Audio | 22050 Hz mono, integer maths so output is identical everywhere. 12 sampled-instrument voices. The console's bank has three instruments (`core/mb_soundbank.c`, generated from `data/soundbank/` by `tools/make_soundbank.py`); a cart brings its own soundfont (`bank.mbsf`), and the Moon Studio editor in this tree writes a trimmed copy of the default 48-instrument one, keeping only the instruments the game's sounds use (see `docs/SOUNDBANK.md`) |
 | Lua | 5.4.8 with 32-bit integers and 32-bit floats; heap limit 2 MB, in PSRAM on the device; 5,000,000 instruction guard per callback |
 | Cart | at most 80 files, 5 MB for a game cart from the SD card; format "MBC2" (the old 16-colour "MBC1" is refused with a message). Held whole in PSRAM and pointed into, so it is paired with the 2 MB Lua heap. Games are never built into the firmware; embedded carts are system software only (launcher and diagnostics cart) |
 | Save | 4096 bytes per cart, keyed by a checksum (FNV-1a) of the whole cart file |

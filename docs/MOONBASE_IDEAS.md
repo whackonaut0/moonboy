@@ -7,6 +7,11 @@ says so.
 
 Opened 2026-12-18. Source: whacko (Director), captured from two Picotron desktop screenshots.
 
+Note (2026-12-22 UTC): the Director's editor roadmap (`docs/WHACKO_WORLD_ROADMAP.md`, summarised in
+`docs/EDITORS.md`) now names the Moonbase editors (SoulSphere, NotEnoughMana, MerlinScroll,
+RandomSelect, ClickingBooks, Moonpal Studio) and the retro/romhacking suites. This draft is still
+an unedited holding pen.
+
 ---
 
 ## How to read this

@@ -1,5 +1,14 @@
 # Moon Studio — first-pass design, and where it meets the hardware
 
+**STATUS (2026-12-22 UTC, Round 33): SUPERSEDED as the product plan by `docs/EDITORS.md`.**
+Moon Studio is retired as the plan; the Director's roadmap (`docs/WHACKO_WORLD_ROADMAP.md`) replaces
+it with a family of editors. This page is kept as the record of the retired Moon Studio editor
+and the `moonstudio/` tree it documents. **The `moonstudio/` tree still exists, still builds and
+is unchanged** (executable `Moon Studio.exe` / `moon-studio`); nothing in Round 33 renames or
+retires the code. Some limits quoted in this historical memo (128 x 128 sprite sheet, 128 KB
+cart, 160 x 120 screen) predate later decisions; current limits are in `docs/LIMITS.md` and
+`docs/ARCHITECTURE.md`, and current editor plans are in `docs/EDITORS.md`.
+
 The director's brief, 2026-12-01, and the rulings needed to build it. He asked for the technical kinks
 ironed out rather than handed back, so the rulings below are made, not proposed. Any of them can be changed;
 none of them should be changed silently.

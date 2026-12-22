@@ -2,11 +2,12 @@
 
 # Moonboy — the manual
 
-**Version 0.22.0 · 2026-12-15**
+**Version 0.22.0 · reviewed 2026-12-22 (UTC)**
 
 Moonboy is a handheld games console you build yourself, and the tools to make games for it. This
 manual covers all three pieces: the **console** (hardware and firmware), the **SDK** (what a game
-can do), and **Moon Studio**, the editor you make games in.
+can do), and **Moon Studio**, the editor in this tree you make games in. The Director's wider
+editor family and roadmap are in `docs/EDITORS.md`.
 
 > **Nothing in this manual has been run on real hardware yet.** Everything described here works in
 > the emulator and is built from the firmware source, but the first board has not been assembled.
@@ -43,7 +44,7 @@ made for it lives inside the same ones.
 | | What it is | Where it runs |
 |---|---|---|
 | **The console** | an ESP32-S3 dev board in a printed shell, 320 × 240 screen | in your hands |
-| **Moon Studio** | the editor — maps, sprites, sound, game logic, no code required | your computer |
+| **Moon Studio** | the editor in this tree (`moonstudio/`) — maps, sprites, sound, game logic, no code required (editor family roadmap: `docs/EDITORS.md`) | your computer |
 | **The SDK** | the Lua API a cart can call, for people who do want code | inside a cart |
 
 ### The one rule that shapes everything
@@ -62,7 +63,7 @@ On 2026-12-19 (UTC) the palette roster was amended and the palettes were reorder
 ### What the three names mean
 
 * **Moonboy** — the console.
-* **Moon Studio** — the editor.
+* **Moon Studio** — the editor in this tree (`moonstudio/`); the Director's editor family and roadmap are in `docs/EDITORS.md`.
 * **Moon of the Dead** — the game being made to prove the whole chain works. Its art is in this manual.
 
 ---
@@ -306,6 +307,10 @@ rather than a zero that looks like a measurement.
 ---
 
 ## 6. Moon Studio: the editor
+
+> **Note (2026-12-22 UTC):** Moon Studio is retired as the product plan; the Director's editor
+> family and roadmap are in `docs/EDITORS.md`. The `moonstudio/` tree and the Moon Studio editor
+> described in this section still exist and still build.
 
 Moon Studio is where games get made. You can build a complete Moonboy game in it without writing a line
 of code — and if you want code, the Lua is right there underneath.

@@ -3,6 +3,9 @@
 **For the Director. Sent 2026-12-18 (UTC), Round 20 Order 3. Nothing in this memo has been built.**
 Facts behind it are in `docs/LED_DESIGN_SURVEY.md`.
 
+Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan (`docs/EDITORS.md`);
+the `moonstudio/` tree this memo cites still exists and builds.
+
 ## The question
 
 The Director ruled that LED strip behavior in Moon Studio becomes a product priority once the

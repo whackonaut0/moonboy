@@ -3,6 +3,9 @@
 What works, what does not, and the order to do things in. Everything here is measured from the build you
 have, not promised.
 
+Editor context: the Moon Studio editor in `moonstudio/` still builds; the Director's editor family
+and roadmap are in `docs/EDITORS.md`.
+
 ---
 
 ## The five numbers to hold in your head
@@ -13,7 +16,7 @@ have, not promised.
 | **512 x 512 px** | the console's map | at 16px tiles that is **32 x 32 tiles a map** |
 | **320 x 240** | the screen | **20 x 15 tiles** visible at once |
 | **2 MB** | your game's Lua memory | in PSRAM, shared with the cart ceiling |
-| **12 sheets** | what Moon Studio imports | they all merge into the one 256 at export |
+| **12 sheets** | what the Moon Studio editor imports | they all merge into the one 256 at export |
 
 The tile budget is the one that will bite. Export prints where you stand every time:
 

@@ -3,6 +3,9 @@
 **Round 20, Order 2. Survey only: facts with file and line citations, no design decisions.**
 Date: 2026-12-18 (UTC).
 
+Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan (`docs/EDITORS.md`);
+the `moonstudio/` tree this survey cites still exists and builds.
+
 The Director's ruling is recorded in `docs/DECISIONS_LEDGER.md`: LED strip behavior in Moon Studio
 Editor becomes a product priority once the editor can make full games; behavior is menu-programmed;
 the console-side Lua calls (`led()` and `ledall()`) already exist. Hardware note: the strip is still

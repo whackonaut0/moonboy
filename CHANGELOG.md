@@ -6,6 +6,10 @@ Every binary prints its version and build date (`moonboy-emu --version`), Moon S
 both in its title bar and in the bottom right corner, and every package is named with
 the version, so two zips on a desktop can always be told apart.
 
+**Editor note (2026-12-22 UTC):** entries below that mention Moon Studio describe the editor
+in this tree (the `moonstudio/` code still exists and builds). Moon Studio is retired as the
+product plan; the Director's editor family and roadmap are in `docs/EDITORS.md`.
+
 ## 0.21.0 - 2026-12-14
 
 **The launcher draws at 320 x 240.** Every position on the home screen and in

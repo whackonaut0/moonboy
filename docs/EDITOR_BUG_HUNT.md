@@ -48,7 +48,7 @@ This is stated as a limit of the test, not as a pass.
 ## Standing reminders in this wave
 
 - `sfx 8` and the boot chime untouched.
-- Internal Pass 2 identifiers untouched. The user-facing rename waits for the Director's ruling on
-  `docs/EDITOR_NAMING_MEMO.md`.
+- Internal Pass 2 identifiers untouched. (Historical note from that wave: the user-facing rename to
+  Moon Studio was ruled in Round 27, 2026-12-19 UTC. Editor family and roadmap: `docs/EDITORS.md`.)
 - No engine, physics or cart-API change.
 - No tool attribution anywhere.

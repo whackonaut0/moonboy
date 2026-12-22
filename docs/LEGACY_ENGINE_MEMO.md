@@ -3,6 +3,9 @@
 **For the Director. Sent 2026-12-18 (UTC), Round 22 Order 2. Nothing in this memo has been built.**
 Facts behind it were gathered at tip `743411b`.
 
+Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan (`docs/EDITORS.md`);
+the `moonstudio/` tree this memo cites still exists and builds.
+
 ## The question
 
 The legacy editor target `moonstudio_legacy` (`moonstudio/engine.lua`, generated into `moonstudio/engine.c`) offers six

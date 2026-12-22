@@ -2,6 +2,9 @@
 
 **Record updated 2026-12-19 (UTC), Round 27. Pass 2b is complete.**
 
+Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan; the Director's editor
+family and roadmap are in `docs/EDITORS.md`. The `moonstudio/` tree keeps its name and builds.
+
 ## What was decided
 
 The Round 20 addendum (2026-12-18, UTC) considered **"Moon Studio"** as a candidate name for the
