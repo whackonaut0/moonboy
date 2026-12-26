@@ -1,6 +1,6 @@
 # Build readiness: the running open-items list
 
-**Status: open list as of 2026-12-22 (UTC), Round 33. Nothing here has run on a real board.**
+**Status: open list as of 2026-12-26 (UTC), Round 34. Nothing here has run on a real board.**
 
 This is the one place to look to see what is deliberately still open before the bench day. It
 gathers every item that was deliberately left unchanged or reported out of scope in Rounds 28-31,
@@ -44,8 +44,8 @@ documented streaming and diag gaps.
 | Battery/power-key questions open with Waveshare (O-1 to O-5, O-9) and LED current limit open (O-13) | `docs/HARDWARE_DAY.md` section 10; `docs/HARDWARE_DAY_GAPS.md` | Vendor questions and current-limit measurement are not answered in the docs | hardware-day |
 | Error sound, sfx 8 reserved and unwritten | `docs/DECISIONS_LEDGER.md` (UNASSIGNED); `docs/CONSOLE_SOUNDS.md` | Director is writing it in Moon Studio; deliberately left untouched | parked feature |
 | Physical cartridge not specified | `docs/DECISIONS_LEDGER.md` (UNASSIGNED) | Carts are `.mbc` files on a microSD; no physical cartridge design exists | parked feature |
+| Tile budget distinct-block counting has no test with known answers after `moonstudio_budget` retired | `moonstudio/export.c` (`intern()`, tile budget report); `docs/DECISIONS_LEDGER.md` (Round 34 Order 1) | Round 34 Order 1 retired the legacy editor's known-answer budget test (repeated 8x8 blocks cost once: 45/400/0). `moonstudio_export_cart` checks the report line and refuses an over-budget project, but does not assert that repeated blocks are counted once | UNASSIGNED |
 | LED event/menu action in Moon Studio | `docs/DECISIONS_LEDGER.md` (UNASSIGNED); `docs/LED_ACTION_MEMO.md` | Awaiting Director ruling on the behaviour fork; no LED code, editor actions or emulator LED display built | parked feature |
-| Legacy engine trigger labels (`moonstudio/engine.lua`, legacy executable) | `docs/DECISIONS_LEDGER.md` (UNASSIGNED); `docs/LEGACY_ENGINE_MEMO.md` | Options memo sent; awaiting Director ruling; no legacy engine code changed | parked feature |
 | Moonbase | `docs/DECISIONS_LEDGER.md` (UNASSIGNED); `docs/MOONBASE_IDEAS.md` | Vision only; not designed until after v1 | parked feature |
 | Board dimensions: Waveshare lists 73.06 x 50.54 mm; measure the board and record | `docs/BUILD.md` section 8 item 1 | `[TO VERIFY]`; hardware-day item | hardware-day |
 | Board current draw (USB and battery) against the section 4 budget | `docs/BUILD.md` section 8 item 2 | `[TO VERIFY]`; hardware-day item | hardware-day |

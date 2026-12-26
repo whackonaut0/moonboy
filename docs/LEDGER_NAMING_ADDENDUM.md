@@ -5,6 +5,10 @@
 Editor context (2026-12-22 UTC): Moon Studio is retired as the product plan; the Director's editor
 family and roadmap are in `docs/EDITORS.md`. The `moonstudio/` tree keeps its name and builds.
 
+**Update (2026-12-26 UTC, Round 34 Order 1):** the old first-pass editor target
+`moonstudio_legacy` was retired under the Director's Option B ruling (`docs/LEGACY_ENGINE_MEMO.md`).
+The product target `moonstudio` is unchanged.
+
 ## What was decided
 
 The Round 20 addendum (2026-12-18, UTC) considered **"Moon Studio"** as a candidate name for the

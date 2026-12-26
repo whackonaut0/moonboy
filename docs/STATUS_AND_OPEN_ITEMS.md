@@ -1,8 +1,9 @@
 # Moonboy build status and open items (v0.22.0, reviewed 2026-12-22 UTC)
 
-**Status note (2026-12-22 UTC, Round 33):** the tables and current-state claims below were
-brought up to date. Sections 2a to 2g are dated history (2026-11-30) and their test counts
-and hardware references describe the tree at that date; the current counts are in section 1.
+**Status note (2026-12-26 UTC, Round 34):** the legacy first-pass editor and its four tests were
+retired (Order 1), so the counts in section 1 are lower. Sections 2a to 2g are dated history
+(2026-11-30) and their test counts and hardware references describe the tree at that date; the
+current counts are in section 1.
 
 **The Waveshare board has not arrived. Nothing in this project has run on real hardware.** This page separates what was actually checked from what was not.
 
@@ -10,7 +11,7 @@ and hardware references describe the tree at that date; the current counts are i
 
 | Item | How it was checked |
 |---|---|
-| Core library (50-palette graphics, Lua API, audio mixer, cart loader, saves) | 764 automated checks pass (`ctest`: 389 core + 375 firmware-helper checks, measured 2026-12-22 UTC; plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`). `ctest` registers 48 tests on Linux and 41 on Windows |
+| Core library (50-palette graphics, Lua API, audio mixer, cart loader, saves) | 764 automated checks pass (`ctest`: 389 core + 375 firmware-helper checks, measured 2026-12-26 UTC; plus a check that the embedded home screen matches `system/` and a check that the compiled sound bank matches `data/soundbank/`). `ctest` registers 44 tests on Linux and 37 on Windows |
 | Same checks under AddressSanitizer / UBSan | build-asan configuration (memory-error checks) |
 | Linux emulator | Built and run headless; screenshots of the sample carts inspected |
 | Sample carts (`storm slope diag`), the template, and examples (`dots tiles coroutine hello`) | `tools/check_examples.sh`: each runs headless for 200 frames without Lua errors. This shows they start and run, not that they are fun or that the colours look right on the real panel |
@@ -21,7 +22,7 @@ and hardware references describe the tree at that date; the current counts are i
 
 | Item | State |
 |---|---|
-| Windows emulator (`moonboy-emu.exe` + `SDL2.dll`) | Built and tested on Windows CI (41 of 48 tests) and by hand under MSYS2; headless tests pass. The interactive window has not been reviewed by hand on Windows |
+| Windows emulator (`moonboy-emu.exe` + `SDL2.dll`) | Built and tested on Windows CI (37 of 44 tests) and by hand under MSYS2; headless tests pass. The interactive window has not been reviewed by hand on Windows |
 | Android app | Built by the CI `android` job (`./gradlew assembleDebug`) and published as an APK on the `apk` branch; see `.github/workflows/build.yml` and `tools/android_prepare.sh`. Not checked on a device here |
 | GitHub Actions workflow (`.github/workflows/build.yml`) | Runs on every push (linux, linux sanitizers, windows, android, firmware jobs) |
 | Firmware | Compiled only. Flash/boot/display/audio/buttons/LEDs/SD/battery are all untested |

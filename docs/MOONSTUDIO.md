@@ -1,5 +1,10 @@
 # Moon Studio — first-pass design, and where it meets the hardware
 
+**STATUS (2026-12-26 UTC, Round 34 Order 1):** the legacy first-pass editor target
+`moonstudio_legacy` and its engine (`engine.lua`/`engine.c`), `tabs.c` and `mu_sdl.c` were retired
+under the Director's Option B ruling (`docs/LEGACY_ENGINE_MEMO.md`). The Moon Studio product
+(`moonstudio` / `Moon Studio.exe`) still builds unchanged.
+
 **STATUS (2026-12-22 UTC, Round 33): SUPERSEDED as the product plan by `docs/EDITORS.md`.**
 Moon Studio is retired as the plan; the Director's roadmap (`docs/WHACKO_WORLD_ROADMAP.md`) replaces
 it with a family of editors. This page is kept as the record of the retired Moon Studio editor

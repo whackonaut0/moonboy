@@ -77,18 +77,6 @@ if(NOT MSVC)
   target_compile_options(moonstudio PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
-add_executable(moonstudio_legacy moonstudio_legacy.c tabs.c engine.c mu_sdl.c)
-target_compile_definitions(moonstudio_legacy PRIVATE SDL_MAIN_HANDLED)
-target_include_directories(moonstudio_legacy PRIVATE
-  ${CMAKE_SOURCE_DIR}/core
-  ${CMAKE_SOURCE_DIR}/third_party/stb
-  ${CMAKE_SOURCE_DIR}/third_party/microui
-  ${CMAKE_SOURCE_DIR}/host)
-target_link_libraries(moonstudio_legacy PRIVATE mb_host microui SDL2::SDL2)
-if(NOT MSVC)
-  target_compile_options(moonstudio_legacy PRIVATE -Wall -Wextra -Wno-unused-parameter)
-endif()
-
 if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME moonstudio_widgets_respond COMMAND ui_test)
   # Out-of-range test flags (--tab 999, --skin 9999, negative --frames) must not crash the editor.
@@ -97,7 +85,7 @@ if(MB_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME moonstudio_engine2_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_engine2_current.sh)
   add_test(NAME moonstudio_project_compat COMMAND moonstudio --check-compat ${CMAKE_SOURCE_DIR}/tests/project_v1.moon)
   add_test(NAME moonstudio_legacy_compat COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_moonstudio_legacy_compat.sh
-           $<TARGET_FILE:moonstudio_legacy> $<TARGET_FILE:moonstudio>)
+           $<TARGET_FILE:moonstudio>)
   # The soundfont a new project starts with, put beside the editor so it finds it the same way it
 # finds the emulator. It is a file rather than something compiled in because the whole point is that
 # instruments travel with the work and this one should be replaceable.
@@ -128,17 +116,12 @@ add_test(NAME moonstudio_undo COMMAND moonstudio --check-undo)
   endif()
   add_test(NAME moonstudio_import_rules COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:moonstudio>)
   add_test(NAME moonstudio_schema_roundtrip COMMAND moonstudio --selftest)
-  add_test(NAME moonstudio_budget COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_moonstudio_budget.sh $<TARGET_FILE:moonstudio_legacy>)
-  add_test(NAME moonstudio_autotile COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_autotile.sh $<TARGET_FILE:moonstudio_legacy>)
-  add_test(NAME moonstudio_engine_current COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_engine_current.sh)
   if(Python3_Interpreter_FOUND)
     add_test(NAME moonstudio_engine2_fallbacks COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_fallbacks.py)
   else()
     add_test(NAME moonstudio_engine2_fallbacks COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/check_fallbacks.py)
   endif()
   if(TARGET moonboy-emu)
-    add_test(NAME moonstudio_export_runs COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_moonstudio_export.sh
-             $<TARGET_FILE:moonstudio_legacy> $<TARGET_FILE:moonboy-emu>)
     # The whole claim of the change: a cart brings its own instruments and one of them plays that
     # the console has never heard of.
     add_test(NAME cart_brings_its_own_sound COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_cart_soundfont.sh
@@ -148,7 +131,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(moonstudio_widgets_respond moonstudio_cli_args moonstudio_undo moonstudio_export_covers moonstudio_palette_picker moonstudio_art_saved moonstudio_sound_audible moonstudio_export_cart moonstudio_import_rules moonstudio_schema_roundtrip moonstudio_legacy_compat moonstudio_budget moonstudio_autotile moonstudio_engine_current moonstudio_export_runs moonstudio_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(moonstudio_widgets_respond moonstudio_cli_args moonstudio_undo moonstudio_export_covers moonstudio_palette_picker moonstudio_art_saved moonstudio_sound_audible moonstudio_export_cart moonstudio_import_rules moonstudio_schema_roundtrip moonstudio_legacy_compat moonstudio_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.

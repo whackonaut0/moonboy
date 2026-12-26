@@ -33,7 +33,7 @@ To have an AI model write the game, paste `docs/LLM_GUIDE.md` into your chat and
 **Starting from the download bundle?** Read `docs/NEWCOMER.md` first. The bundle already has
 prebuilt binaries in `windows/` and `linux/`, and no `build-linux/` folder. The build commands
 below are for a git clone or for the `source/` zip unpacked out of the bundle; `cmake` creates the
-build folder. That page also explains why Windows `ctest` registers 41 of 48 tests (the seven
+build folder. That page also explains why Windows `ctest` registers 37 of 44 tests (the seven
 UNIX-gated tests can be run by hand under MSYS2, with the commands written down).
 
 **Linux** (needs a C compiler, CMake, SDL2 development files; on Debian/Ubuntu: `sudo apt install build-essential cmake libsdl2-dev`):
@@ -62,7 +62,7 @@ build-linux/moonstudio/moon-studio sdk/examples/hello/hello.moonstudio --export 
 build-linux/emu/moonboy-emu /tmp/hello.mbc                                      # and run what came out
 ```
 
-**Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package. Keep both files in the same folder. The CI workflow builds it with MSYS2 and runs the Windows tests (41 of 48); the interactive window has not been reviewed by hand.
+**Windows:** a cross-compiled `moonboy-emu.exe` with `SDL2.dll` is provided in the download package. Keep both files in the same folder. The CI workflow builds it with MSYS2 and runs the Windows tests (37 of 44); the interactive window has not been reviewed by hand.
 
 **Android:** run `tools/android_prepare.sh <path to a built moonboy-emu>`, then `cd android && ./gradlew assembleDebug` (needs the Android SDK and NDK). The CI `android` job builds a debug APK on every push to main and publishes it on the `apk` branch.
 
