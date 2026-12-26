@@ -116,6 +116,7 @@ add_test(NAME moonstudio_undo COMMAND moonstudio --check-undo)
   endif()
   add_test(NAME moonstudio_import_rules COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_import_rules.sh $<TARGET_FILE:moonstudio>)
   add_test(NAME moonstudio_schema_roundtrip COMMAND moonstudio --selftest)
+  add_test(NAME moonstudio_tile_budget COMMAND bash ${CMAKE_SOURCE_DIR}/tools/check_tile_budget.sh $<TARGET_FILE:moonstudio>)
   if(Python3_Interpreter_FOUND)
     add_test(NAME moonstudio_engine2_fallbacks COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_fallbacks.py)
   else()
@@ -131,7 +132,7 @@ endif()
 
 # the sanitiser build needs the third-party leak suppressions; harmless otherwise
 if(MB_LSAN_ENV)
-  set_tests_properties(moonstudio_widgets_respond moonstudio_cli_args moonstudio_undo moonstudio_export_covers moonstudio_palette_picker moonstudio_art_saved moonstudio_sound_audible moonstudio_export_cart moonstudio_import_rules moonstudio_schema_roundtrip moonstudio_legacy_compat moonstudio_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
+  set_tests_properties(moonstudio_widgets_respond moonstudio_cli_args moonstudio_undo moonstudio_export_covers moonstudio_palette_picker moonstudio_art_saved moonstudio_sound_audible moonstudio_export_cart moonstudio_import_rules moonstudio_schema_roundtrip moonstudio_tile_budget moonstudio_legacy_compat moonstudio_platformer_e2e PROPERTIES ENVIRONMENT "${MB_LSAN_ENV}")
 endif()
 
 # The runtime, exercised in a plain Lua state with the console stubbed out. See tests/engine_test.c.
