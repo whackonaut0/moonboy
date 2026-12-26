@@ -176,8 +176,8 @@ a folder called `carts`. Games load from the SD card only and are never built in
 
 | File | What it is |
 |---|---|
-| `main.lua` | the game. **This is the only required file** besides `meta.txt` |
-| `meta.txt` | title, id, author, screen size, icon |
+| `main.lua` | the game. **This is the only required file** |
+| `meta.txt` | recommended: title, author, screen size, palette and id. A cart without it still loads |
 | `sheet.png` | the sprite and tile art |
 | `map0.lua` … | the maps |
 | `data.lua` | everything Moon Studio authored — enemies, items, triggers, dialogue |
