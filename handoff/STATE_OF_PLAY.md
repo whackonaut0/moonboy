@@ -104,6 +104,18 @@ with the arithmetic.
 
 ---
 
+## Working disk: one copy, one build
+
+Director rule (2026-12-26 UTC, Round 34 Order 3):
+
+- **One working tree:** `moonboy-git/` is the live tree and the only source tree on the disk.
+- **One build directory:** keep only the current build (`build-r33/` at this tree). `build/` holds the
+  round logs the ledger cites and stays.
+- **One older copy as backup:** `C:\moonboy\Moonboy-0.22.0\` (the shipped bundle).
+- **Delete the oldest build each time a new build is made.**
+
+---
+
 ## Things in flight that nobody has picked up
 
 | | |
