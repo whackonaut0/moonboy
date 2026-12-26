@@ -2,7 +2,7 @@
 
 # Moonboy — the manual
 
-**Version 0.22.0 · reviewed 2026-12-22 (UTC)**
+**Version 0.22.0 · reviewed 2026-12-26 (UTC)**
 
 Moonboy is a handheld games console you build yourself, and the tools to make games for it. This
 manual covers all three pieces: the **console** (hardware and firmware), the **SDK** (what a game

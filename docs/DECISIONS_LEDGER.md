@@ -10,7 +10,7 @@ Three states and nothing in between:
 | **AWAITING HARDWARE** | the design is chosen; a measurement on a real board confirms or breaks it. The fallback is written down *before* the measurement, so nobody improvises on a bench at midnight. |
 | **UNASSIGNED** | nobody has decided. Not a bug, not an oversight — just open. |
 
-Last reviewed: **2026-12-22 (UTC)**, at v0.22.0 (Round 33). Nothing in here has run on a real board.
+Last reviewed: **2026-12-26 (UTC)**, at v0.22.0 (Round 35). Nothing in here has run on a real board.
 
 Open items that are deliberately deferred or out of scope are tracked in one running list:
 `docs/BUILD_READINESS_OPEN.md`.

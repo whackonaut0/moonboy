@@ -1,4 +1,4 @@
-# Moonboy build status and open items (v0.22.0, reviewed 2026-12-22 UTC)
+# Moonboy build status and open items (v0.22.0, reviewed 2026-12-26 UTC)
 
 **Status note (2026-12-26 UTC, Round 34):** the legacy first-pass editor and its four tests were
 retired (Order 1), so the counts in section 1 are lower. Sections 2a to 2g are dated history
