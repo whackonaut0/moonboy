@@ -136,3 +136,12 @@ wrong pick changes what every side-on creator and player feels at the controls a
 default mapping, the editor rows and the remap menu. The scheme shipped without the memo; the
 Director ratified it as-is on 2026-12-17 (UTC) and added rule §11 so the next such choice comes
 back as a memo first.
+
+## 13. Rebuild a generated document in the same round
+
+**Standing rule, effective 2026-12-26 (UTC), Round 35 Order 2.** A round that edits a generated
+document's source (`docs/MANUAL.md` -> `docs/MANUAL.pdf`, `Moonboy_dev_guide.pdf`,
+`Moonboy_art_templates.pdf`, `docs/Moonboy_sound_guide.pdf`, `docs/LLM_GUIDE.md`,
+`docs/CONSOLE_SOUNDS.md`, `docs/INSTRUMENTS.md`, `docs/BUILD_GUIDE.md` -> `.pdf`,
+`docs/BRINGUP_ONE_PAGE.md` -> `.pdf`) regenerates it in the same round, or says in its report why
+it did not.
