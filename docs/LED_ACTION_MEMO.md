@@ -1,5 +1,11 @@
 # Options memo — how LED behavior surfaces in Moon Studio
 
+**CLOSING NOTE (2026-12-26 UTC, Round 34 Order 2): ANSWERED BY THE DIRECTOR — nothing built.**
+The Director ruled that LED behaviour is to be fully customizable in every editor that relates to
+Moonboy: a developer can send many actions to the LED board in a single scene, and the list of
+possibilities is nuanced, not one effect. This is beyond the A/B/C fork below — a full LED action
+system with many actions per scene. The build is frozen (feature freeze); direction only.
+
 **For the Director. Sent 2026-12-18 (UTC), Round 20 Order 3. Nothing in this memo has been built.**
 Facts behind it are in `docs/LED_DESIGN_SURVEY.md`.
 
